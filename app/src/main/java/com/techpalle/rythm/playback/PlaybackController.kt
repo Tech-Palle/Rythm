@@ -98,6 +98,38 @@ class PlaybackController(context: Context) {
         if (controller == null) pendingQueue = play else play()
     }
 
+    /** Inserts [song] directly after the current item, leaving playback untouched. */
+    fun playNext(song: Song) {
+        val play = {
+            controller?.let { c ->
+                songsById = songsById + (song.id to song)
+                if (c.mediaItemCount == 0) {
+                    playQueue(listOf(song), 0, false)
+                } else {
+                    val index = (c.currentMediaItemIndex + 1).coerceAtMost(c.mediaItemCount)
+                    c.addMediaItem(index, song.toMediaItem())
+                }
+            }
+            Unit
+        }
+        if (controller == null) pendingQueue = play else play()
+    }
+
+    /** Removes deleted songs from the queue. Removing the current item advances to the next. */
+    fun removeFromQueue(songIds: Set<Long>) {
+        val act = {
+            controller?.let { c ->
+                val indices = (0 until c.mediaItemCount)
+                    .filter { c.getMediaItemAt(it).mediaId.toLongOrNull() in songIds }
+                    .sortedDescending()
+                indices.forEach { c.removeMediaItem(it) }
+                songsById = songsById - songIds
+            }
+            Unit
+        }
+        if (controller == null) pendingQueue = act else act()
+    }
+
     fun togglePlayPause() {
         controller?.let { if (it.isPlaying) it.pause() else it.play() }
     }

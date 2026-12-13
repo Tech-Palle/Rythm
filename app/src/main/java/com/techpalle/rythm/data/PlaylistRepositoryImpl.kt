@@ -146,6 +146,19 @@ class PlaylistRepositoryImpl(
         Unit
     }
 
+    /** Used after a song file is deleted: drop it from every playlist and reindex. */
+    override suspend fun removeSongEverywhere(songId: Long) = withContext(Dispatchers.IO) {
+        val playlistIds = dao.playlistIdsContaining(songId)
+        dao.deleteItemsBySong(songId)
+        playlistIds.forEach { playlistId ->
+            dao.reorder(playlistId, dao.items(playlistId).map { it.id })
+            dao.getById(playlistId)?.let {
+                dao.update(it.copy(updatedAt = System.currentTimeMillis()))
+            }
+        }
+        Unit
+    }
+
     override suspend fun clear(playlistId: Long) = withContext(Dispatchers.IO) {
         dao.clearItems(playlistId)
         dao.getById(playlistId)?.let {

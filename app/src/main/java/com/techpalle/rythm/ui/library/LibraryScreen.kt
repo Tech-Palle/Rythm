@@ -15,10 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -43,6 +40,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -61,7 +59,10 @@ import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.components.CountActionHeader
+import androidx.compose.material3.AlertDialog
 import com.techpalle.rythm.ui.components.RythmTopBar
+import com.techpalle.rythm.ui.components.SongDetailsSheet
+import com.techpalle.rythm.ui.components.SongRow
 import com.techpalle.rythm.ui.components.SortMenu
 import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.components.formatDuration
@@ -73,6 +74,17 @@ private val TAB_LABELS = listOf(
     R.string.tab_genres,
 )
 
+/** Overflow-menu actions shared by every song row on Library surfaces. */
+private data class SongRowHandlers(
+    val onPlayNext: (Song) -> Unit,
+    val onGoToAlbum: (Album) -> Unit,
+    val onGoToArtist: (Artist) -> Unit,
+    val onAddToPlaylist: (Song) -> Unit,
+    val onDetails: (Song) -> Unit,
+    val onShare: (Song) -> Unit,
+    val onDelete: (Song) -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
@@ -80,21 +92,34 @@ fun LibraryScreen(
     onEvent: (LibraryEvent) -> Unit,
     onSongClick: (Song, List<Song>) -> Unit,
     onOpenSettings: () -> Unit = {},
-    favouriteIds: Set<Long> = emptySet(),
-    onToggleFavourite: (Long) -> Unit = {},
     onAddToPlaylist: (Song) -> Unit = {},
     onPlayAll: (List<Song>) -> Unit = {},
     onShuffleAll: (List<Song>) -> Unit = {},
+    currentSongId: Long? = null,
+    onPlayNext: (Song) -> Unit = {},
+    onShareSong: (Song) -> Unit = {},
+    onDeleteSong: (Song) -> Unit = {},
 ) {
+    var detailsSong by remember { mutableStateOf<Song?>(null) }
+    var deleteCandidate by remember { mutableStateOf<Song?>(null) }
+    val handlers = SongRowHandlers(
+        onPlayNext = onPlayNext,
+        onGoToAlbum = { onEvent(LibraryEvent.OpenAlbum(it.id)) },
+        onGoToArtist = { onEvent(LibraryEvent.OpenArtist(it.id)) },
+        onAddToPlaylist = onAddToPlaylist,
+        onDetails = { detailsSong = it },
+        onShare = onShareSong,
+        onDelete = { deleteCandidate = it },
+    )
+
     if (state.detail != null) {
         BackHandler { onEvent(LibraryEvent.Back) }
         DetailScreen(
             state = state,
             onEvent = onEvent,
             onSongClick = onSongClick,
-            favouriteIds = favouriteIds,
-            onToggleFavourite = onToggleFavourite,
-            onAddToPlaylist = onAddToPlaylist,
+            handlers = handlers,
+            currentSongId = currentSongId,
         )
     } else {
         LibraryHome(
@@ -102,11 +127,33 @@ fun LibraryScreen(
             onEvent = onEvent,
             onSongClick = onSongClick,
             onOpenSettings = onOpenSettings,
-            favouriteIds = favouriteIds,
-            onToggleFavourite = onToggleFavourite,
             onAddToPlaylist = onAddToPlaylist,
             onPlayAll = onPlayAll,
             onShuffleAll = onShuffleAll,
+            handlers = handlers,
+            currentSongId = currentSongId,
+        )
+    }
+
+    detailsSong?.let { song ->
+        SongDetailsSheet(song = song, onDismiss = { detailsSong = null })
+    }
+    deleteCandidate?.let { song ->
+        AlertDialog(
+            onDismissRequest = { deleteCandidate = null },
+            title = { Text(stringResource(R.string.delete_song_title)) },
+            text = { Text(stringResource(R.string.delete_song_message, song.title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteCandidate = null
+                    onDeleteSong(song)
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteCandidate = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
         )
     }
 }
@@ -118,11 +165,11 @@ private fun LibraryHome(
     onEvent: (LibraryEvent) -> Unit,
     onSongClick: (Song, List<Song>) -> Unit,
     onOpenSettings: () -> Unit,
-    favouriteIds: Set<Long>,
-    onToggleFavourite: (Long) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
     onPlayAll: (List<Song>) -> Unit,
     onShuffleAll: (List<Song>) -> Unit,
+    handlers: SongRowHandlers,
+    currentSongId: Long?,
 ) {
     val q = state.query.trim().lowercase()
     val songs = if (q.isEmpty()) state.songs else state.songs.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q) }
@@ -195,7 +242,7 @@ private fun LibraryHome(
                     state.isLoading && state.songs.isEmpty() -> Loading()
                     state.songs.isEmpty() -> EmptyLibrary()
                     else -> when (state.tab) {
-                        0 -> SongList(songs, onSongClick, favouriteIds, onToggleFavourite, onAddToPlaylist)
+                        0 -> SongList(songs, onSongClick, handlers, currentSongId)
                         1 -> AlbumList(albums) { onEvent(LibraryEvent.OpenAlbum(it)) }
                         2 -> ArtistList(artists) { onEvent(LibraryEvent.OpenArtist(it)) }
                         3 -> GenreList(genres) { onEvent(LibraryEvent.OpenGenre(it)) }
@@ -302,9 +349,8 @@ private fun DetailScreen(
     state: LibraryUiState,
     onEvent: (LibraryEvent) -> Unit,
     onSongClick: (Song, List<Song>) -> Unit,
-    favouriteIds: Set<Long>,
-    onToggleFavourite: (Long) -> Unit,
-    onAddToPlaylist: (Song) -> Unit,
+    handlers: SongRowHandlers,
+    currentSongId: Long?,
 ) {
     Scaffold(
         topBar = {
@@ -343,12 +389,11 @@ private fun DetailScreen(
                     )
                 }
                 items(state.detailSongs, key = { it.id }) { song ->
-                    SongRow(
+                    LibrarySongRow(
                         song = song,
+                        handlers = handlers,
+                        currentSongId = currentSongId,
                         onClick = { onSongClick(song, state.detailSongs) },
-                        isFavourite = song.id in favouriteIds,
-                        onToggleFavourite = onToggleFavourite,
-                        onAddToPlaylist = onAddToPlaylist,
                     )
                 }
             }
@@ -360,21 +405,42 @@ private fun DetailScreen(
 private fun SongList(
     songs: List<Song>,
     onSongClick: (Song, List<Song>) -> Unit,
-    favouriteIds: Set<Long>,
-    onToggleFavourite: (Long) -> Unit,
-    onAddToPlaylist: (Song) -> Unit,
+    handlers: SongRowHandlers,
+    currentSongId: Long?,
 ) {
     LazyColumn {
         items(songs, key = { it.id }) { song ->
-            SongRow(
+            LibrarySongRow(
                 song = song,
-                onClick = { clicked -> onSongClick(clicked, songs) },
-                isFavourite = song.id in favouriteIds,
-                onToggleFavourite = onToggleFavourite,
-                onAddToPlaylist = onAddToPlaylist,
+                handlers = handlers,
+                currentSongId = currentSongId,
+                onClick = { onSongClick(song, songs) },
             )
         }
     }
+}
+
+/** The uniform song row, wired to this screen's overflow handlers. */
+@Composable
+private fun LibrarySongRow(
+    song: Song,
+    handlers: SongRowHandlers,
+    currentSongId: Long?,
+    onClick: () -> Unit,
+) {
+    SongRow(
+        song = song,
+        isCurrentlyPlaying = song.id == currentSongId,
+        isUnavailable = !song.isAvailable,
+        onClick = onClick,
+        onPlayNext = handlers.onPlayNext,
+        onGoToAlbum = handlers.onGoToAlbum,
+        onGoToArtist = handlers.onGoToArtist,
+        onAddToPlaylist = handlers.onAddToPlaylist,
+        onDetails = handlers.onDetails,
+        onShare = handlers.onShare,
+        onDelete = handlers.onDelete,
+    )
 }
 
 @Composable
@@ -435,42 +501,6 @@ private fun GenreList(genres: List<Genre>, onClick: (Long) -> Unit) {
             )
         }
     }
-}
-
-@Composable
-private fun SongRow(
-    song: Song,
-    onClick: (Song) -> Unit,
-    isFavourite: Boolean = false,
-    onToggleFavourite: (Long) -> Unit = {},
-    onAddToPlaylist: (Song) -> Unit = {},
-) {
-    ListItem(
-        headlineContent = { Text(song.title) },
-        supportingContent = {
-            Text(stringResource(R.string.song_item, song.artist, formatDuration(song.durationMs)))
-        },
-        leadingContent = { Artwork(uri = song.artworkUri) },
-        trailingContent = {
-            Row {
-                IconButton(onClick = { onToggleFavourite(song.id) }) {
-                    Icon(
-                        imageVector = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = stringResource(
-                            if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
-                        ),
-                    )
-                }
-                IconButton(onClick = { onAddToPlaylist(song) }) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.add_to_playlist),
-                    )
-                }
-            }
-        },
-        modifier = Modifier.clickable { onClick(song) },
-    )
 }
 
 @Composable

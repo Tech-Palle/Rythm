@@ -63,6 +63,12 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_item WHERE id = :itemId")
     suspend fun deleteItem(itemId: Long)
 
+    @Query("SELECT DISTINCT playlistId FROM playlist_item WHERE songId = :songId")
+    suspend fun playlistIdsContaining(songId: Long): List<Long>
+
+    @Query("DELETE FROM playlist_item WHERE songId = :songId")
+    suspend fun deleteItemsBySong(songId: Long)
+
     @Query("DELETE FROM playlist_item WHERE playlistId = :playlistId")
     suspend fun clearItems(playlistId: Long)
 

@@ -70,6 +70,9 @@ fun RythmNavHost(
     onAddToPlaylist: (Song) -> Unit,
     onPlayAll: (List<Song>) -> Unit,
     onShuffleAll: (List<Song>) -> Unit,
+    onPlayNextSong: (Song) -> Unit,
+    onShareSong: (Song) -> Unit,
+    onDeleteSong: (Song) -> Unit,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -124,11 +127,13 @@ fun RythmNavHost(
                         onPlaySong(list, index)
                     },
                     onOpenSettings = onOpenSettings,
-                    favouriteIds = favouriteIds,
-                    onToggleFavourite = onToggleFavourite,
                     onAddToPlaylist = onAddToPlaylist,
                     onPlayAll = onPlayAll,
                     onShuffleAll = onShuffleAll,
+                    currentSongId = playerState.currentSong?.id,
+                    onPlayNext = onPlayNextSong,
+                    onShareSong = onShareSong,
+                    onDeleteSong = onDeleteSong,
                 )
             }
             composable(Route.PLAYLISTS) {

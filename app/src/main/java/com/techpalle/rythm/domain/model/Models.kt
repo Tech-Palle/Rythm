@@ -20,6 +20,9 @@ data class Song(
     val mimeType: String,
     val displayName: String,
     val artworkUri: String?,
+    val bitrateKbps: Int = 0,
+    val sizeBytes: Long = 0,
+    val folder: String = "",
 ) {
     val isAvailable: Boolean get() = id >= 0
 }

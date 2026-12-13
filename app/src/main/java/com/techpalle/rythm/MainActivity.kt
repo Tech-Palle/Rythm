@@ -1,16 +1,22 @@
 package com.techpalle.rythm
 
 import android.Manifest
+import android.app.Activity
+import android.app.RecoverableSecurityException
+import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -37,6 +43,10 @@ import com.techpalle.rythm.ui.playlists.PlaylistViewModel
 import com.techpalle.rythm.ui.player.PlayerEvent
 import com.techpalle.rythm.ui.player.PlayerViewModel
 import com.techpalle.rythm.ui.theme.RythmTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -51,6 +61,10 @@ class MainActivity : ComponentActivity() {
     private var favouriteViewModel: FavouriteViewModel? = null
     private var playlistViewModel: PlaylistViewModel? = null
     private var pendingPlay: (() -> Unit)? = null
+    private var container: AppContainer? = null
+    private val deleteScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val pendingDeleteQueue = ArrayDeque<Song>()
+    private var pendingDeleteBatch: List<Song> = emptyList()
 
     private val requestStorage = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -65,11 +79,42 @@ class MainActivity : ComponentActivity() {
         pendingPlay = null
     }
 
+    private val deleteRequestLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            if (pendingDeleteBatch.isNotEmpty()) {
+                onSongsDeleted(pendingDeleteBatch)
+                pendingDeleteBatch = emptyList()
+            } else if (pendingDeleteQueue.isNotEmpty()) {
+                val song = pendingDeleteQueue.removeFirst()
+                onSongsDeleted(listOf(song))
+                processDeleteQueue()
+            }
+        } else {
+            pendingDeleteBatch = emptyList()
+            pendingDeleteQueue.clear()
+        }
+    }
+
+    private val writePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            val songs = pendingDeleteQueue.toList()
+            pendingDeleteQueue.clear()
+            deleteDirectly(songs)
+        } else {
+            pendingDeleteQueue.clear()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         val container = (application as RythmApp).container
+        this.container = container
 
         setContent {
             RythmTheme {
@@ -174,6 +219,11 @@ class MainActivity : ComponentActivity() {
                     onAddToPlaylist = { songToAdd = it },
                     onPlayAll = { songs -> playSongs(songs, 0, shuffle = false) },
                     onShuffleAll = { songs -> playSongs(songs, 0, shuffle = true) },
+                    onPlayNextSong = { song ->
+                        playerViewModel?.onEvent(PlayerEvent.PlayNext(song))
+                    },
+                    onShareSong = { song -> shareSong(song) },
+                    onDeleteSong = { song -> deleteSongs(listOf(song)) },
                 )
 
                 songToAdd?.let { song ->
@@ -226,6 +276,107 @@ class MainActivity : ComponentActivity() {
             requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             play()
+        }
+    }
+
+    private fun Song.contentUri(): Uri =
+        ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+
+    private fun shareSong(song: Song) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = song.mimeType.ifBlank { "audio/*" }
+            putExtra(Intent.EXTRA_STREAM, song.contentUri())
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, null))
+    }
+
+    private fun deleteSongs(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        pendingDeleteQueue.addAll(songs)
+        processDeleteQueue()
+    }
+
+    private fun processDeleteQueue() {
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                val batch = pendingDeleteQueue.toList()
+                if (batch.isEmpty()) return
+                pendingDeleteQueue.clear()
+                pendingDeleteBatch = batch
+                val request = MediaStore.createDeleteRequest(
+                    contentResolver,
+                    batch.map { it.contentUri() },
+                )
+                deleteRequestLauncher.launch(
+                    IntentSenderRequest.Builder(request.intentSender).build(),
+                )
+            }
+            Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> deleteOneOnQ()
+            else -> {
+                if (ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                    ) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    val songs = pendingDeleteQueue.toList()
+                    pendingDeleteQueue.clear()
+                    deleteDirectly(songs)
+                } else {
+                    writePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                }
+            }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun deleteOneOnQ() {
+        val song = pendingDeleteQueue.firstOrNull() ?: return
+        try {
+            contentResolver.delete(song.contentUri(), null, null)
+            pendingDeleteQueue.removeFirst()
+            onSongsDeleted(listOf(song))
+            if (pendingDeleteQueue.isNotEmpty()) deleteOneOnQ()
+        } catch (e: RecoverableSecurityException) {
+            deleteRequestLauncher.launch(
+                IntentSenderRequest.Builder(recoverableSender(e)).build(),
+            )
+        }
+    }
+
+    /**
+     * getUserAction() returns a PendingIntent on API 29-30 and a RemoteAction
+     * on API 31+. Reflect so both paths yield the IntentSender without
+     * triggering NoSuchMethodError from the changed return type.
+     */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun recoverableSender(e: RecoverableSecurityException): android.content.IntentSender {
+        val action = e.javaClass.getMethod("getUserAction").invoke(e)
+        return try {
+            action.javaClass.getMethod("getActionIntent").invoke(action) as android.content.IntentSender
+        } catch (_: NoSuchMethodException) {
+            action.javaClass.getMethod("getIntentSender").invoke(action) as android.content.IntentSender
+        }
+    }
+
+    private fun deleteDirectly(songs: List<Song>) {
+        val deleted = songs.filter { song ->
+            runCatching { contentResolver.delete(song.contentUri(), null, null) > 0 }
+                .getOrDefault(false)
+        }
+        if (deleted.isNotEmpty()) onSongsDeleted(deleted)
+    }
+
+    /** After files are gone: purge favourites/playlists/queue references and rescan. */
+    private fun onSongsDeleted(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        val ids = songs.map { it.id }
+        deleteScope.launch {
+            val c = container ?: return@launch
+            ids.forEach { c.favouriteRepository.remove(it) }
+            ids.forEach { c.playlistRepository.removeSongEverywhere(it) }
+            playerViewModel?.onEvent(PlayerEvent.SongsDeleted(ids.toSet()))
+            c.musicRepository.refresh()
         }
     }
 
