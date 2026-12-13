@@ -84,6 +84,13 @@ bar), `CountActionHeader`, `SortMenu`, uniform `SongRow` (overflow menu),
   AAR). Shuffle order is baked into the timeline by `PlaybackController`
   using `QueueLogic.buildQueue`; toggling shuffle rebuilds the queue
   preserving song + position. See `docs/DECISIONS.md`.
+
+## Resume protocol
+
+`docs/PROGRESS.md` is the checklist. After each feature: tick it, commit, push.
+If your context is nearly full or the same error survives 5 attempts, commit
+what works, write the exact next step in `PROGRESS.md`, and stop. Another
+session will continue from there.
 - Add no permissions beyond the documented storage/notification ones without
   asking. No INTERNET permission.
 - `applicationId` is confirmed as `com.techpalle.rythm` and is permanent after
