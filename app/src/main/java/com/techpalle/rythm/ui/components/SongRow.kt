@@ -1,0 +1,324 @@
+﻿package com.techpalle.rythm.ui.components
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.techpalle.rythm.R
+import com.techpalle.rythm.domain.model.Album
+import com.techpalle.rythm.domain.model.Artist
+import com.techpalle.rythm.domain.model.PlaylistSong
+import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.ui.theme.RythmTheme
+
+/**
+ * Uniform song row used everywhere songs appear (Songs, album/artist/genre
+ * details, playlists, favourites, search).
+ *
+ * Layout: 52 dp rounded thumbnail, then line 1 title (one line, ellipsis),
+ * line 2 "Artist · 3:45" where the artist ellipsizes first and the duration
+ * is never truncated. Fixed row height. Trailing 48 dp overflow button.
+ * No favourite heart and no plus button in the row.
+ */
+@Composable
+fun SongRow(
+    song: Song,
+    isCurrentlyPlaying: Boolean = false,
+    isUnavailable: Boolean = false,
+    onClick: () -> Unit = {},
+    onPlayNext: (Song) -> Unit = {},
+    onGoToAlbum: (Album) -> Unit = {},
+    onGoToArtist: (Artist) -> Unit = {},
+    onAddToPlaylist: (Song) -> Unit = {},
+    onDetails: (Song) -> Unit = {},
+    onShare: (Song) -> Unit = {},
+    onDelete: (Song) -> Unit = {},
+    onRemoveFromPlaylist: ((PlaylistSong) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val titleColor: Color = when {
+        isUnavailable -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+        isCurrentlyPlaying -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val secondaryColor: Color = if (isUnavailable) {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Row(
+        modifier = modifier
+            .height(64.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (song.artworkUri != null) {
+            AsyncImage(
+                model = song.artworkUri,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(8.dp)),
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = titleColor,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = song.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                    color = secondaryColor,
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = secondaryColor,
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = formatDuration(song.durationMs),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = secondaryColor,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        SongRowOverflow(
+            song = song,
+            onPlayNext = onPlayNext,
+            onGoToAlbum = onGoToAlbum,
+            onGoToArtist = onGoToArtist,
+            onAddToPlaylist = onAddToPlaylist,
+            onDetails = onDetails,
+            onShare = onShare,
+            onDelete = onDelete,
+            onRemoveFromPlaylist = onRemoveFromPlaylist,
+        )
+    }
+}
+
+@Composable
+private fun SongRowOverflow(
+    song: Song,
+    onPlayNext: (Song) -> Unit,
+    onGoToAlbum: (Album) -> Unit,
+    onGoToArtist: (Artist) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onDetails: (Song) -> Unit,
+    onShare: (Song) -> Unit,
+    onDelete: (Song) -> Unit,
+    onRemoveFromPlaylist: ((PlaylistSong) -> Unit)?,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    fun dismissAnd(action: () -> Unit) {
+        expanded = false
+        action()
+    }
+
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = stringResource(R.string.overflow_menu),
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            DropdownMenuItem(
+                onClick = { dismissAnd { onPlayNext(song) } },
+                text = { Text(stringResource(R.string.play_next)) },
+            )
+            DropdownMenuItem(
+                onClick = {
+                    dismissAnd {
+                        onGoToAlbum(
+                            Album(
+                                id = song.albumId,
+                                title = song.album,
+                                artist = song.artist,
+                                songCount = 0,
+                                artworkUri = song.artworkUri,
+                            ),
+                        )
+                    }
+                },
+                text = { Text(stringResource(R.string.go_to_album)) },
+            )
+            DropdownMenuItem(
+                onClick = {
+                    dismissAnd {
+                        onGoToArtist(
+                            Artist(
+                                id = song.artistId,
+                                name = song.artist,
+                                albumCount = 0,
+                                songCount = 0,
+                            ),
+                        )
+                    }
+                },
+                text = { Text(stringResource(R.string.go_to_artist)) },
+            )
+            DropdownMenuItem(
+                onClick = { dismissAnd { onAddToPlaylist(song) } },
+                text = { Text(stringResource(R.string.add_to_playlist)) },
+            )
+            DropdownMenuItem(
+                onClick = { dismissAnd { onDetails(song) } },
+                text = { Text(stringResource(R.string.details)) },
+            )
+            DropdownMenuItem(
+                onClick = { dismissAnd { onShare(song) } },
+                text = { Text(stringResource(R.string.share)) },
+            )
+            HorizontalDivider()
+            if (onRemoveFromPlaylist != null) {
+                DropdownMenuItem(
+                    onClick = {
+                        dismissAnd {
+                            onRemoveFromPlaylist(
+                                PlaylistSong(
+                                    itemId = 0,
+                                    songId = song.id,
+                                    position = 0,
+                                    title = song.title,
+                                    artist = song.artist,
+                                    durationMs = song.durationMs,
+                                    displayName = song.displayName,
+                                    available = true,
+                                ),
+                            )
+                        }
+                    },
+                    text = { Text(stringResource(R.string.remove_from_playlist)) },
+                )
+            }
+            DropdownMenuItem(
+                onClick = { dismissAnd { onDelete(song) } },
+                text = { Text(stringResource(R.string.delete)) },
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Previews
+// ---------------------------------------------------------------------------
+
+private fun sampleSong(
+    title: String = "Sample song",
+    artist: String = "Sample artist",
+    album: String = "Sample album",
+    durationMs: Long = 225_000L,
+) = Song(
+    id = 1,
+    title = title,
+    artist = artist,
+    artistId = 1,
+    album = album,
+    albumId = 1,
+    genre = "Rock",
+    durationMs = durationMs,
+    track = 1,
+    year = 2020,
+    dateAdded = 0,
+    mimeType = "audio/mpeg",
+    displayName = "$title.mp3",
+    artworkUri = null,
+)
+
+@Preview(showBackground = true)
+@Composable
+private fun SongRowShortTitlePreview() {
+    RythmTheme(darkTheme = false, dynamicColor = false) {
+        SongRow(song = sampleSong(title = "Short"))
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SongRowVeryLongTitlePreview() {
+    RythmTheme(darkTheme = false, dynamicColor = false) {
+        SongRow(
+            song = sampleSong(
+                title = "A very long title that goes on and on and should be ellipsized to one line",
+                artist = "An equally very long artist name that must also collapse gracefully",
+            ),
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SongRowMissingArtistPreview() {
+    RythmTheme(darkTheme = false, dynamicColor = false) {
+        SongRow(song = sampleSong(artist = ""))
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SongRowCurrentlyPlayingPreview() {
+    RythmTheme(darkTheme = false, dynamicColor = false) {
+        SongRow(song = sampleSong(), isCurrentlyPlaying = true)
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SongRowUnavailablePreview() {
+    RythmTheme(darkTheme = false, dynamicColor = false) {
+        SongRow(song = sampleSong(), isUnavailable = true)
+    }
+}
+
+@Preview(showBackground = true, fontScale = 1.4f)
+@Composable
+private fun SongRowLargeFontPreview() {
+    RythmTheme(darkTheme = false, dynamicColor = false) {
+        SongRow(song = sampleSong())
+    }
+}
