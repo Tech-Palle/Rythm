@@ -30,6 +30,7 @@ Every non-obvious choice, with the reason. Update as work proceeds.
 | activity-compose | 1.13.0 | Latest stable on Google Maven. |
 | core-ktx | 1.19.1 | Latest stable on Google Maven. |
 | Coil | 2.7.0 | Latest stable on Maven Central. |
+| DataStore Preferences | 1.1.1 | Added in Phase 1 (UI overhaul) to persist per-tab sort choices. |
 
 ## AGP 9 specifics
 
@@ -77,3 +78,40 @@ Every non-obvious choice, with the reason. Update as work proceeds.
   `artworkUri: String?`; Room DB version 1→2 with a real
   `MIGRATION_1_2` (`ALTER TABLE playlist ADD COLUMN artworkUri TEXT`).
   No destructive migration.
+
+## Phase 1 UI overhaul (13 Dec 2026)
+
+All nine MCQ defaults adopted wholesale (real search screen; header+collapse on
+Library/Playlists/Favourites with Playlists staying in the bottom bar; header
+pinned under the tab row; per-tab sort keys; Play all/Shuffle all; Delete with
+cleanup; Details fields; fixed 52 dp thumbnail row). Implementation choices:
+
+- `RythmTopBar` takes the scroll behavior as a caller parameter so screens own
+  the `exitUntilCollapsedScrollBehavior()` + nested-scroll wiring uniformly.
+- Search is a dedicated screen (`ui/search/`) with its own ViewModel; the
+  Library inline field and its toggle/query state were removed. (Supersedes the
+  "Post-M1-M6 UI decisions" search bullet above.)
+- Sorting lives in pure functions (`LibrarySort`, `PlaylistSort`) applied in
+  ViewModels; choices persist in DataStore under separate scopes (library tabs,
+  playlists, favourites). Album year is derived from its songs (latest track
+  year) because `Album` has no year; favourites "date added" means favourited
+  time (`addedAt` via new `FavouriteRepository.favourites` flow).
+- One uniform `SongRow` everywhere songs appear; favourite heart and plus
+  button removed from rows. Playlist detail keeps its grid mode and manual
+  reorder (Move up/down added as optional overflow items) and resolves items
+  to live songs, falling back to snapshots for unavailable entries.
+- Details sheet shows title, artist, album, genre, year, track, duration,
+  format, bitrate, size, folder, date added ("Unknown" when absent). `Song`
+  gained defaulted `bitrateKbps`/`sizeBytes`/`folder`; folder comes from
+  `RELATIVE_PATH` (API 29+) or the `DATA` parent below it.
+- Delete: in-app confirmation, then API 30+ `MediaStore.createDeleteRequest`,
+  API 29 `RecoverableSecurityException` (IntentSender extracted by reflection —
+  `getUserAction()` changed from `PendingIntent` to `RemoteAction` in API 31),
+  API ≤28 direct delete behind runtime `WRITE_EXTERNAL_STORAGE`
+  (`maxSdkVersion=28`). Success purges favourites, all playlists (reindexed),
+  and the play queue. Share uses `ACTION_SEND` with the content URI.
+- Play next uses `MediaController.addMediaItem` after the current index, so
+  playback position is untouched.
+- Committed `gradlew` has CRLF endings that break its shebang under WSL;
+  normalize to LF for local builds and restore before committing (see AGENTS.md).
+- Device testing of Delete/Share only with generated files under `/sdcard/Music`.

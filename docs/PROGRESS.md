@@ -57,6 +57,36 @@ Status legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified
   - Verified: `bundleRelease` produced locally (`app-release.aab`, debug-signed fallback).
   - Not verified: real upload keystore, Play Console steps, screenshots, 16 KB .so alignment on device artifact.
 
+## Phase 1 — UI overhaul (`feat/ui-overhaul`, 13 Dec 2026)
+
+Six ordered commits implementing the phase brief (all MCQ defaults adopted):
+
+1. `2a667f9` Reusable components with previews: `RythmTopBar` (collapsing
+   `LargeTopAppBar`), `CountActionHeader`, `SortMenu`, uniform `SongRow`
+   (6 previews: short/long title, missing artist, playing, unavailable, large font).
+2. `b8eada3` Collapsing top bar + search icon wired into Library
+   (`exitUntilCollapsedScrollBehavior` + nested scroll).
+3. `fcca933` Count/action headers pinned under the tab row, per-tab sorting
+   (locale-aware case-insensitive, asc/desc) persisted per tab in DataStore,
+   Play all / Shuffle all.
+4. `11c45fb` Uniform `SongRow` adopted in Library (heart/plus removed),
+   overflow menu (Play next, Go to album/artist, Add to playlist, Details,
+   Share, Delete), Details bottom sheet, Share via content URI, Delete via
+   MediaStore per API level with favourites/playlists/queue cleanup.
+5. `47af85b` Real search screen with grouped results; inline Library search
+   removed (`ui/search/` package with its own ViewModel).
+6. `81f6d00` Playlists + Favourites: collapsing bars, count headers, sorting
+   (incl. playlist keys and favourites "date added" = favourited time),
+   uniform rows (playlist detail keeps grid mode + move up/down in overflow).
+
+- Docs: `docs/UI.md` describes components, sort matrix, menu and delete/share flows.
+- Verified: `./gradlew assembleDebug testDebugUnitTest lintDebug` PASS after
+  every commit (10 unit tests incl. 6 new `LibrarySortTest` cases; lint
+  warnings only). PR into `main` opened and left unmerged for the owner.
+- Not verified: any runtime/device behavior (no device available) — collapse
+  feel, search focus/navigation, delete system dialogs (test with generated
+  files under `/sdcard/Music` only), Play next, sort persistence across restarts.
+
 ## Verification log
 
 | What | How | Result |
@@ -64,6 +94,7 @@ Status legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified
 | Toolchain | WSL user-space: Temurin JDK 21.0.13, Gradle 9.6.0, SDK platforms 36+37.2, build-tools 36.0.0 | OK |
 | `assembleDebug testDebugUnitTest lintDebug` | local WSL, 13 Dec 2026 | PASS |
 | `assembleDebug testDebugUnitTest lintDebug bundleRelease` | local WSL, 13 Dec 2026 | PASS (debug APK + release AAB; lint 0 errors, warnings only) |
+| Phase 1 UI overhaul (6 commits) | local WSL, 13 Dec 2026, `feat/ui-overhaul` | PASS after each commit (assemble + 10 unit tests + lint; warnings only) |
 | Lint | `app/build/reports/lint-results-debug.*` | 0 errors, warnings only (deprecations) |
 | CI | GitHub Actions run 49097403595 (`feat/m0-foundation`) | SUCCESS, debug APK artifact |
 | Runtime/device checks | none (no device/emulator) | NOT RUN |
@@ -79,5 +110,7 @@ Status legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified
 
 ## Next step
 
-Run on a real device/emulator: confirm M1-M4 acceptance checks, fix runtime issues, then
+Owner review of the Phase 1 PR (merge when satisfied), then device verification:
+confirm M1-M4 acceptance checks and Phase 1 UI behavior on hardware (Delete/Share
+tests with generated files under `/sdcard/Music` only), fix runtime issues, then
 capture screenshots and complete M6 owner-side Play Console steps.

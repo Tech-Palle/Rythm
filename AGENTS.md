@@ -27,6 +27,8 @@ cd /mnt/c/Users/srinivas/Downloads/Rythm
 
 Git workflow: one `feat/mN-*` branch per milestone, small commits, push the
 branch only (no PRs, by owner decision). Never force-push. `main` must build.
+Exception: the Phase 1 UI overhaul (`feat/ui-overhaul`) opened a PR into
+`main` per its brief, left unmerged for the owner.
 
 ## Conventions
 
@@ -46,12 +48,16 @@ branch only (no PRs, by owner decision). Never force-push. `main` must build.
 ## Architecture summary
 
 ```
-data/       MediaStore reader, Room entities/dao, repositories
+data/       MediaStore reader, Room entities/dao, repositories, SortPreferences (DataStore)
 domain/     models (Song, Album, Artist, Genre, Playlist) + repository interfaces
 playback/   PlaybackService (MediaSessionService), controller wrapper, queue logic
-ui/         theme/, components/, library/, player/, playlists/, favourites/
+ui/         theme/, components/, library/, search/, player/, playlists/, favourites/
 AppContainer.kt (manual DI), RythmApp.kt, MainActivity.kt
 ```
+
+Shared UI components (`ui/components/`): `RythmTopBar` (collapsing large top
+bar), `CountActionHeader`, `SortMenu`, uniform `SongRow` (overflow menu),
+`SongDetailsSheet`, `SongActionDialogs`. See `docs/UI.md`.
 
 ## Gotchas
 
@@ -66,6 +72,12 @@ AppContainer.kt (manual DI), RythmApp.kt, MainActivity.kt
   handling splits on `;`.
 - No device is connected. Verification is CI-only; never claim runtime behavior
   was tested on a device.
+- The committed `gradlew` has CRLF endings, which breaks its shebang under
+  WSL (`/bin/sh^M: bad interpreter`). To build from WSL, first normalize
+  `gradlew` to LF (e.g. PowerShell `-replace "`r`n","`n"`), build, then
+  `git checkout -- gradlew` so line endings never pollute a commit.
+- Device testing of Delete/Share must use only generated files under
+  `/sdcard/Music` — never real user files.
 - Add no permissions beyond the documented storage/notification ones without
   asking. No INTERNET permission.
 - `applicationId` is confirmed as `com.techpalle.rythm` and is permanent after
