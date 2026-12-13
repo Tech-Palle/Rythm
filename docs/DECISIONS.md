@@ -156,3 +156,9 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
   `org.gradle.parallel=true` was already set).
 - Out of scope (known limitation): persisting/restoring the queue after a
   full process kill.
+
+## Phase 3 build baseline (13 Dec 2026)
+
+- Baseline `:app:compileDebugKotlin` on a clean tree (warm daemon, build
+  cache on, all tasks UP-TO-DATE): **3.2 s wall**. A cold compile after code
+  changes is slower; per-feature loops use compile-only + targeted tests.
