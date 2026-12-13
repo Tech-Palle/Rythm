@@ -117,6 +117,20 @@
     <string name="delete_song_message">“%1$s” will be permanently deleted from this device.</string>
     <string name="no_results">No results for “%1$s”</string>
     <string name="clear">Clear</string>
+    <string name="unknown_duration">--:--</string>
+
+    <!-- Queue source labels -->
+    <string name="queue_source_library">Library</string>
+    <string name="queue_source_playlist">Playlist</string>
+    <string name="queue_source_album">Album</string>
+    <string name="queue_source_artist">Artist</string>
+    <string name="queue_source_genre">Genre</string>
+    <string name="queue_source_favourites">Favourites</string>
+    <string name="queue_source_search">Search</string>
+    <string name="playing_from">Playing from %1$s</string>
+    <string name="up_next">Up next</string>
+    <string name="nothing_up_next">Nothing up next</string>
+    <string name="reorder">Reorder</string>
 
     <!-- SongRow overflow menu -->
     <string name="play_next">Play next</string>

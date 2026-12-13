@@ -50,7 +50,8 @@ Exception: the Phase 1 UI overhaul (`feat/ui-overhaul`) opened a PR into
 ```
 data/       MediaStore reader, Room entities/dao, repositories, SortPreferences (DataStore)
 domain/     models (Song, Album, Artist, Genre, Playlist) + repository interfaces
-playback/   PlaybackService (MediaSessionService), controller wrapper, queue logic
+playback/   PlaybackService (MediaSessionService), controller wrapper, queue logic,
+            UpNextLogic, QueueSource, position flow (single source for progress UI)
 ui/         theme/, components/, library/, search/, player/, playlists/, favourites/
 AppContainer.kt (manual DI), RythmApp.kt, MainActivity.kt
 ```
@@ -78,6 +79,11 @@ bar), `CountActionHeader`, `SortMenu`, uniform `SongRow` (overflow menu),
   `git checkout -- gradlew` so line endings never pollute a commit.
 - Device testing of Delete/Share must use only generated files under
   `/sdcard/Music` — never real user files.
+- **Media3 1.11 has no public shuffle-order API** (no `DefaultShuffleOrder`,
+  `Player.setShuffleOrder`, or `Timeline.getShuffleOrder` — verified in the
+  AAR). Shuffle order is baked into the timeline by `PlaybackController`
+  using `QueueLogic.buildQueue`; toggling shuffle rebuilds the queue
+  preserving song + position. See `docs/DECISIONS.md`.
 - Add no permissions beyond the documented storage/notification ones without
   asking. No INTERNET permission.
 - `applicationId` is confirmed as `com.techpalle.rythm` and is permanent after

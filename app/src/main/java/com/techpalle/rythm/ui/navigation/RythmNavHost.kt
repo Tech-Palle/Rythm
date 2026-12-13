@@ -12,6 +12,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -25,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.PlayerUiState
+import com.techpalle.rythm.playback.QueueSource
 import com.techpalle.rythm.ui.favourites.FavouriteEvent
 import com.techpalle.rythm.ui.favourites.FavouritesScreen
 import com.techpalle.rythm.ui.favourites.FavouritesUiState
@@ -67,15 +69,16 @@ fun RythmNavHost(
     playerState: PlayerUiState,
     onLibraryEvent: (LibraryEvent) -> Unit,
     onPlayerEvent: (PlayerEvent) -> Unit,
-    onPlaySong: (List<Song>, Int) -> Unit,
+    onPlaySong: (List<Song>, Int, QueueSource) -> Unit,
     onOpenSettings: () -> Unit,
     favouriteIds: Set<Long>,
     onToggleFavourite: (Long) -> Unit,
     playlistState: PlaylistUiState,
     onPlaylistEvent: (PlaylistEvent) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
-    onPlayAll: (List<Song>) -> Unit,
-    onShuffleAll: (List<Song>) -> Unit,
+    onPlayAll: (List<Song>, QueueSource) -> Unit,
+    onShuffleAll: (List<Song>, QueueSource) -> Unit,
+    onShuffleAllLibrary: (List<Song>) -> Unit,
     onPlayNextSong: (Song) -> Unit,
     onShareSong: (Song) -> Unit,
     onDeleteSong: (Song) -> Unit,
@@ -84,6 +87,7 @@ fun RythmNavHost(
     favouritesState: FavouritesUiState,
     onFavouriteEvent: (FavouriteEvent) -> Unit,
     songById: (Long) -> Song?,
+    positionMs: State<Long>,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -103,6 +107,7 @@ fun RythmNavHost(
             Column {
                 MiniPlayer(
                     state = playerState,
+                    positionMs = positionMs,
                     onEvent = onPlayerEvent,
                     onOpen = { navController.navigate(Route.NOW_PLAYING) },
                 )
@@ -142,15 +147,17 @@ fun RythmNavHost(
                 LibraryScreen(
                     state = libraryState,
                     onEvent = onLibraryEvent,
-                    onSongClick = { song, list ->
+                    onSongClick = { song, list, source ->
                         val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                        onPlaySong(list, index)
+                        onPlaySong(list, index, source)
                     },
                     onOpenSettings = onOpenSettings,
                     onAddToPlaylist = onAddToPlaylist,
                     onPlayAll = onPlayAll,
                     onShuffleAll = onShuffleAll,
+                    onShuffleAllLibrary = onShuffleAllLibrary,
                     currentSongId = playerState.currentSong?.id,
+                    isPlaying = playerState.isPlaying,
                     onPlayNext = onPlayNextSong,
                     onShareSong = onShareSong,
                     onDeleteSong = onDeleteSong,
@@ -164,7 +171,7 @@ fun RythmNavHost(
                     songById = songById,
                     onSongClick = { song, list ->
                         val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                        onPlaySong(list, index)
+                        onPlaySong(list, index, QueueSource.PLAYLIST)
                     },
                     onGoToAlbum = { album ->
                         openInLibrary { onLibraryEvent(LibraryEvent.OpenAlbum(album.id)) }
@@ -177,6 +184,7 @@ fun RythmNavHost(
                     onShare = onShareSong,
                     onDelete = onDeleteSong,
                     currentSongId = playerState.currentSong?.id,
+                    isPlaying = playerState.isPlaying,
                 )
             }
             composable(Route.FAVOURITES) {
@@ -185,7 +193,7 @@ fun RythmNavHost(
                     onEvent = onFavouriteEvent,
                     onSongClick = { song, list ->
                         val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                        onPlaySong(list, index)
+                        onPlaySong(list, index, QueueSource.FAVOURITES)
                     },
                     onPlayAll = onPlayAll,
                     onShuffleAll = onShuffleAll,
@@ -200,11 +208,13 @@ fun RythmNavHost(
                     onShare = onShareSong,
                     onDelete = onDeleteSong,
                     currentSongId = playerState.currentSong?.id,
+                    isPlaying = playerState.isPlaying,
                 )
             }
             composable(Route.NOW_PLAYING) {
                 NowPlayingScreen(
                     state = playerState,
+                    positionMs = positionMs,
                     onEvent = onPlayerEvent,
                     onBack = { navController.popBackStack() },
                     isFavourite = playerState.currentSong?.id in favouriteIds,
@@ -218,7 +228,7 @@ fun RythmNavHost(
                     onBack = { navController.popBackStack() },
                     onSongClick = { song, list ->
                         val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                        onPlaySong(list, index)
+                        onPlaySong(list, index, QueueSource.SEARCH)
                     },
                     onGoToAlbum = { album ->
                         onLibraryEvent(LibraryEvent.OpenAlbum(album.id))
@@ -246,6 +256,7 @@ fun RythmNavHost(
                     onShare = onShareSong,
                     onDelete = onDeleteSong,
                     currentSongId = playerState.currentSong?.id,
+                    isPlaying = playerState.isPlaying,
                 )
             }
         }

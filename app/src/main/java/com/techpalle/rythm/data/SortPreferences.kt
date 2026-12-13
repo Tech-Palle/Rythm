@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.library.LibraryTab
 import com.techpalle.rythm.ui.library.SortChoice
@@ -65,6 +66,15 @@ class SortPreferences(context: Context) {
         }
     }
 
+    fun observeRepeatMode(): Flow<RepeatMode> = dataStore.data.map { prefs ->
+        runCatching { RepeatMode.valueOf(prefs[REPEAT_KEY] ?: RepeatMode.OFF.name) }
+            .getOrDefault(RepeatMode.OFF)
+    }
+
+    suspend fun saveRepeatMode(mode: RepeatMode) {
+        dataStore.edit { prefs -> prefs[REPEAT_KEY] = mode.name }
+    }
+
     private fun keyKey(tab: LibraryTab) = stringPreferencesKey("sort_${tab.name.lowercase()}_key")
 
     private fun ascendingKey(tab: LibraryTab) = booleanPreferencesKey("sort_${tab.name.lowercase()}_asc")
@@ -74,5 +84,6 @@ class SortPreferences(context: Context) {
         val PLAYLIST_ASC = booleanPreferencesKey("sort_playlists_asc")
         val FAVOURITES_KEY = stringPreferencesKey("sort_favourites_key")
         val FAVOURITES_ASC = booleanPreferencesKey("sort_favourites_asc")
+        val REPEAT_KEY = stringPreferencesKey("repeat_mode")
     }
 }

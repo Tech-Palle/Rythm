@@ -2,11 +2,21 @@ package com.techpalle.rythm.ui.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.techpalle.rythm.domain.RepeatMode
+import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.PlaybackController
 import com.techpalle.rythm.playback.PlayerUiState
+import com.techpalle.rythm.playback.QueueSource
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface PlayerEvent {
@@ -14,8 +24,10 @@ sealed interface PlayerEvent {
         val songs: List<Song>,
         val startIndex: Int,
         val shuffle: Boolean = false,
-        val repeat: RepeatMode = RepeatMode.OFF,
+        val source: QueueSource = QueueSource.LIBRARY,
     ) : PlayerEvent
+
+    data class ShuffleAll(val songs: List<Song>) : PlayerEvent
 
     data class PlayNext(val song: Song) : PlayerEvent
     data class SongsDeleted(val songIds: Set<Long>) : PlayerEvent
@@ -25,20 +37,49 @@ sealed interface PlayerEvent {
     data object ToggleShuffle : PlayerEvent
     data object CycleRepeat : PlayerEvent
     data class SeekTo(val positionMs: Long) : PlayerEvent
+    data class JumpToQueue(val index: Int) : PlayerEvent
+    data class RemoveQueueItem(val index: Int) : PlayerEvent
+    data class MoveQueueItem(val from: Int, val to: Int) : PlayerEvent
 }
 
 class PlayerViewModel(
     private val controller: PlaybackController,
+    private val sortPreferences: SortPreferences,
 ) : ViewModel() {
 
     val uiState: kotlinx.coroutines.flow.StateFlow<PlayerUiState> = controller.uiState
 
+    private val positionCollectors = MutableStateFlow(0)
+
+    /** Live position for progress UI; ticks only while playing and collected. */
+    val positionMs: kotlinx.coroutines.flow.Flow<Long> = controller.positionMs
+        .onStart { positionCollectors.update { it + 1 } }
+        .onCompletion { positionCollectors.update { it - 1 } }
+
     init {
+        // Restore the persisted repeat mode once; the controller stays the
+        // source of truth afterwards (DataStore only seeds the start value).
         viewModelScope.launch {
-            while (true) {
-                delay(500)
-                controller.refresh()
-            }
+            controller.setRepeatMode(sortPreferences.observeRepeatMode().first())
+        }
+
+        var tickerJob: Job? = null
+        viewModelScope.launch {
+            combine(
+                uiState.map { it.isPlaying }.distinctUntilChanged(),
+                positionCollectors,
+            ) { playing, collectors -> playing && collectors > 0 }
+                .collect { active ->
+                    tickerJob?.cancel()
+                    if (active) {
+                        tickerJob = launch {
+                            while (true) {
+                                delay(POSITION_TICK_MS)
+                                controller.refreshPosition()
+                            }
+                        }
+                    }
+                }
         }
     }
 
@@ -48,16 +89,25 @@ class PlayerViewModel(
                 event.songs,
                 event.startIndex,
                 event.shuffle,
-                event.repeat,
+                event.source,
             )
+            is PlayerEvent.ShuffleAll -> controller.shuffleAll(event.songs)
             is PlayerEvent.PlayNext -> controller.playNext(event.song)
             is PlayerEvent.SongsDeleted -> controller.removeFromQueue(event.songIds)
             PlayerEvent.TogglePlayPause -> controller.togglePlayPause()
             PlayerEvent.Next -> controller.skipNext()
             PlayerEvent.Previous -> controller.skipPrevious()
             PlayerEvent.ToggleShuffle -> controller.toggleShuffle()
-            PlayerEvent.CycleRepeat -> controller.cycleRepeat()
+            PlayerEvent.CycleRepeat -> {
+                val mode = controller.cycleRepeat()
+                viewModelScope.launch { sortPreferences.saveRepeatMode(mode) }
+            }
             is PlayerEvent.SeekTo -> controller.seekTo(event.positionMs)
+            is PlayerEvent.JumpToQueue -> controller.jumpToQueueIndex(event.index)
+            is PlayerEvent.RemoveQueueItem -> controller.removeQueueItem(event.index)
+            is PlayerEvent.MoveQueueItem -> controller.moveQueueItem(event.from, event.to)
         }
     }
 }
+
+private const val POSITION_TICK_MS = 400L

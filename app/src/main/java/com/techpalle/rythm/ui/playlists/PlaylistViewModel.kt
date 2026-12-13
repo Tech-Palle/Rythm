@@ -8,6 +8,7 @@ import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.repository.MusicRepository
 import com.techpalle.rythm.domain.repository.PlaylistRepository
+import com.techpalle.rythm.playback.QueueSource
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.library.SortChoice
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,7 +54,7 @@ class PlaylistViewModel(
     private val repository: PlaylistRepository,
     private val musicRepository: MusicRepository,
     private val sortPreferences: SortPreferences,
-    private val onPlay: (List<Song>, Int) -> Unit,
+    private val onPlay: (List<Song>, Int, QueueSource) -> Unit,
     private val alreadyInPlaylistMessage: String,
 ) : ViewModel() {
 
@@ -138,7 +139,7 @@ class PlaylistViewModel(
                     .filter { it.available }
                     .mapNotNull { musicRepository.findSong(it.songId) }
                 val ordered = if (event.shuffle) queue.shuffled() else queue
-                if (ordered.isNotEmpty()) onPlay(ordered, 0)
+                if (ordered.isNotEmpty()) onPlay(ordered, 0, QueueSource.PLAYLIST)
             }
 
             PlaylistEvent.ClearSnackbar -> _uiState.update { it.copy(snackbar = null) }

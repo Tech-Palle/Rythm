@@ -9,16 +9,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,9 +32,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,11 +54,14 @@ import com.techpalle.rythm.ui.components.formatDuration
 @Composable
 fun NowPlayingScreen(
     state: PlayerUiState,
+    positionMs: State<Long>,
     onEvent: (PlayerEvent) -> Unit,
     onBack: () -> Unit,
     isFavourite: Boolean = false,
     onToggleFavourite: (Long) -> Unit = {},
 ) {
+    var showUpNext by remember { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -64,6 +71,14 @@ fun NowPlayingScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showUpNext = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.QueueMusic,
+                            contentDescription = stringResource(R.string.up_next),
                         )
                     }
                 },
@@ -80,11 +95,6 @@ fun NowPlayingScreen(
                 Text(stringResource(R.string.unknown_track), style = MaterialTheme.typography.titleMedium)
             }
             return@Scaffold
-        }
-
-        var sliderPosition by remember { mutableFloatStateOf(0f) }
-        LaunchedEffect(state.positionMs, state.durationMs) {
-            sliderPosition = state.positionMs.coerceAtMost(state.durationMs).toFloat()
         }
 
         Column(
@@ -116,20 +126,13 @@ fun NowPlayingScreen(
             )
             Spacer(Modifier.height(24.dp))
 
-            Slider(
-                value = sliderPosition.coerceAtMost(state.durationMs.toFloat().coerceAtLeast(1f)),
-                onValueChange = { sliderPosition = it },
-                onValueChangeFinished = { onEvent(PlayerEvent.SeekTo(sliderPosition.toLong())) },
-                valueRange = 0f..state.durationMs.toFloat().coerceAtLeast(1f),
-                modifier = Modifier.fillMaxWidth(),
+            ProgressSection(
+                songId = song.id,
+                durationMs = state.durationMs,
+                positionMs = positionMs,
+                isBuffering = state.isBuffering,
+                onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(formatDuration(sliderPosition.toLong()))
-                Text(formatDuration(state.durationMs))
-            }
 
             Spacer(Modifier.height(16.dp))
             Row(
@@ -185,7 +188,11 @@ fun NowPlayingScreen(
                         RepeatMode.ONE -> R.string.repeat_one
                     }
                     Icon(
-                        imageVector = Icons.Filled.Repeat,
+                        imageVector = if (state.repeat == RepeatMode.ONE) {
+                            Icons.Filled.RepeatOne
+                        } else {
+                            Icons.Filled.Repeat
+                        },
                         contentDescription = stringResource(label),
                         tint = if (state.repeat != RepeatMode.OFF) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurface,
@@ -193,5 +200,66 @@ fun NowPlayingScreen(
                 }
             }
         }
+    }
+
+    if (showUpNext) {
+        UpNextSheet(
+            state = state,
+            onEvent = onEvent,
+            onDismiss = { showUpNext = false },
+        )
+    }
+}
+
+/**
+ * Seekable progress: follows the live position flow, but while dragging it
+ * shows the preview position instead and only seeks on release. Duration 0
+ * disables the slider and shows "--:--". Drag state resets per track.
+ */
+@Composable
+private fun ProgressSection(
+    songId: Long,
+    durationMs: Long,
+    positionMs: State<Long>,
+    isBuffering: Boolean,
+    onSeek: (Long) -> Unit,
+) {
+    var draggingValue by remember(songId) { mutableStateOf<Float?>(null) }
+    val duration = durationMs.coerceAtLeast(0L)
+    val livePosition = positionMs.value.toFloat().coerceIn(0f, duration.toFloat())
+    val shown = draggingValue ?: livePosition
+
+    Slider(
+        value = shown.coerceAtMost(duration.toFloat().coerceAtLeast(1f)),
+        onValueChange = { draggingValue = it },
+        onValueChangeFinished = {
+            draggingValue?.let { value ->
+                onSeek(value.toLong())
+                draggingValue = null
+            }
+        },
+        valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
+        enabled = duration > 0,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (duration > 0) formatDuration(shown.toLong())
+                else stringResource(R.string.unknown_duration),
+            )
+            if (isBuffering) {
+                Spacer(Modifier.width(8.dp))
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+            }
+        }
+        Text(
+            if (duration > 0) formatDuration(duration)
+            else stringResource(R.string.unknown_duration),
+        )
     }
 }
