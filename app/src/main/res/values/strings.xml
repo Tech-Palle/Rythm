@@ -35,4 +35,41 @@
     <string name="playlists_title">Playlists</string>
     <string name="favourites_title">Favourites</string>
     <string name="coming_later">Available in a later milestone.</string>
+
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next</string>
+    <string name="previous">Previous</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="repeat">Repeat</string>
+    <string name="repeat_all">Repeat all</string>
+    <string name="repeat_one">Repeat one</string>
+    <string name="repeat_off">Repeat off</string>
+    <string name="now_playing">Now playing</string>
+    <string name="close_player">Close player</string>
+    <string name="unknown_track">Nothing playing</string>
+    <string name="open_player">Open Now Playing</string>
+
+    <string name="add_to_favourites">Add to favourites</string>
+    <string name="remove_from_favourites">Remove from favourites</string>
+    <string name="favourites_empty_title">No favourites yet</string>
+    <string name="favourites_empty_body">Tap the heart on a song to add it here.</string>
+
+    <string name="already_in_playlist">Already in playlist</string>
+    <string name="create_playlist">New playlist</string>
+    <string name="playlist_name">Playlist name</string>
+    <string name="create">Create</string>
+    <string name="cancel">Cancel</string>
+    <string name="rename">Rename</string>
+    <string name="delete">Delete</string>
+    <string name="undo">Undo</string>
+    <string name="add_to_playlist">Add to playlist</string>
+    <string name="remove_from_playlist">Remove from playlist</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="play_playlist">Play playlist</string>
+    <string name="shuffle_playlist">Shuffle playlist</string>
+    <string name="playlist_empty">This playlist is empty. Add songs from the library.</string>
+    <string name="add_all_library_songs">Add all library songs</string>
+    <string name="unavailable_song">Unavailable</string>
 </resources>

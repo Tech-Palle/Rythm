@@ -45,6 +45,9 @@ interface PlaylistDao {
     @Delete
     suspend fun delete(playlist: PlaylistEntity)
 
+    @Query("SELECT * FROM playlist_item ORDER BY playlistId ASC, position ASC")
+    fun observeAllItems(): Flow<List<PlaylistItemEntity>>
+
     @Query("SELECT * FROM playlist_item WHERE playlistId = :playlistId ORDER BY position ASC")
     fun observeItems(playlistId: Long): Flow<List<PlaylistItemEntity>>
 
