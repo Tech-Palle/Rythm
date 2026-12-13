@@ -1,6 +1,7 @@
 package com.techpalle.rythm
 
 import com.techpalle.rythm.domain.RepeatMode
+import com.techpalle.rythm.playback.QueueEntry
 import com.techpalle.rythm.playback.UpNextLogic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -84,5 +85,49 @@ class UpNextLogicTest {
         assertEquals(1, UpNextLogic.adjustedCurrentIndex(1, 3, 4))
         // Empty queue: nothing left to play.
         assertNull(UpNextLogic.adjustedCurrentIndex(0, 0, 0))
+    }
+
+    private fun entry(id: Long) = QueueEntry(
+        uid = "uid-$id",
+        songId = id,
+        title = "t$id",
+        artist = "a$id",
+        durationMs = 1000,
+        artworkUri = null,
+    )
+
+    @Test
+    fun `track window follows playback order`() {
+        val queue = (0L..4L).map { entry(it) }
+        val order = listOf(2, 0, 4, 1, 3)
+
+        val window = UpNextLogic.resolveTrackWindow(queue, order, currentIndex = 4, repeat = RepeatMode.OFF)
+        assertEquals(0L, window.previous?.songId)
+        assertEquals(4L, window.current?.songId)
+        assertEquals(1L, window.next?.songId)
+
+        val shuffleStart = UpNextLogic.resolveTrackWindow(queue, order, currentIndex = 2, repeat = RepeatMode.OFF)
+        assertEquals(null, shuffleStart.previous)
+        assertEquals(2L, shuffleStart.current?.songId)
+        assertEquals(0L, shuffleStart.next?.songId)
+    }
+
+    @Test
+    fun `track window ends are null without repeat all and wrap with it`() {
+        val queue = (0L..2L).map { entry(it) }
+        val sequential = listOf(0, 1, 2)
+
+        val atStart = UpNextLogic.resolveTrackWindow(queue, sequential, 0, RepeatMode.OFF)
+        assertEquals(null, atStart.previous)
+        assertEquals(1L, atStart.next?.songId)
+
+        val atEnd = UpNextLogic.resolveTrackWindow(queue, sequential, 2, RepeatMode.OFF)
+        assertEquals(1L, atEnd.previous?.songId)
+        assertEquals(null, atEnd.next)
+
+        val wrapped = UpNextLogic.resolveTrackWindow(queue, sequential, 2, RepeatMode.ALL)
+        assertEquals(0L, wrapped.next?.songId)
+        val wrappedPrev = UpNextLogic.resolveTrackWindow(queue, sequential, 0, RepeatMode.ALL)
+        assertEquals(2L, wrappedPrev.previous?.songId)
     }
 }

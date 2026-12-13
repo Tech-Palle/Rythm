@@ -8,7 +8,7 @@ Spec: `docs/FEATURES_7_12.md`. Order is 7, 8, 9, 12, 10, 11 (dependencies first)
 
 - [x] **Feature 7 — Floating mini player**
 - [x] **Feature 8 — Swipe up to expand (`PlayerSheet`)**
-- [ ] **Feature 9 — Swipe to change track**
+- [x] **Feature 9 — Swipe to change track**
 - [ ] **Feature 12 — Favourites (extend what exists)**
 - [ ] **Feature 10 — Player action row and sleep timer**
 - [ ] **Feature 11 — Active button highlighting (`PlayerActionButton`)**

@@ -48,6 +48,7 @@ import coil.compose.AsyncImage
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.playback.PlayerUiState
+import com.techpalle.rythm.playback.UpNextLogic
 import com.techpalle.rythm.ui.components.formatDuration
 
 /**
@@ -112,6 +113,14 @@ fun NowPlayingContent(
         }
         Spacer(Modifier.weight(1f))
 
+        val trackWindow = remember(state.queue, state.playbackOrder, state.currentIndex, state.repeat) {
+            UpNextLogic.resolveTrackWindow(
+                queue = state.queue,
+                playbackOrder = state.playbackOrder,
+                currentIndex = state.currentIndex,
+                repeat = state.repeat,
+            )
+        }
         Box(
             Modifier.graphicsLayer {
                 val progress = expandProgress().coerceIn(0f, 1f)
@@ -120,14 +129,21 @@ fun NowPlayingContent(
                 translationY = (1f - progress) * 90.dp.toPx()
             },
         ) {
-            AsyncImage(
-                model = song.artworkUri,
-                contentDescription = stringResource(R.string.album_art),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(240.dp)
-                    .clip(MaterialTheme.shapes.large),
-            )
+            TrackSwipeWindow(
+                window = trackWindow,
+                onSwipeNext = { onEvent(PlayerEvent.Next) },
+                onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+                modifier = Modifier.size(240.dp),
+            ) { entry, isCurrent ->
+                AsyncImage(
+                    model = entry.artworkUri,
+                    contentDescription = if (isCurrent) stringResource(R.string.album_art) else null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(MaterialTheme.shapes.large),
+                )
+            }
         }
         Spacer(Modifier.height(24.dp))
         Text(

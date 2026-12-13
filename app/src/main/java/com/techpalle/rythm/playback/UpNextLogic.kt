@@ -7,7 +7,48 @@ import com.techpalle.rythm.domain.RepeatMode
  * (original queue order); [playbackOrder] is the traversal order derived from
  * the timeline's shuffle order (identity when shuffle is off).
  */
+/** The three pages around the current track for swipe-to-change-track. */
+data class TrackWindow(
+    val previous: QueueEntry?,
+    val current: QueueEntry?,
+    val next: QueueEntry?,
+) {
+    val hasPrevious: Boolean get() = previous != null
+    val hasNext: Boolean get() = next != null
+}
+
 object UpNextLogic {
+
+    /**
+     * Resolves the 3-page window around [currentIndex] from player state.
+     * Previous/next follow the playback order; Repeat ALL wraps at both
+     * ends, otherwise the window ends are null (swipe bounces back).
+     */
+    fun resolveTrackWindow(
+        queue: List<QueueEntry>,
+        playbackOrder: List<Int>,
+        currentIndex: Int,
+        repeat: RepeatMode,
+    ): TrackWindow {
+        if (queue.isEmpty() || currentIndex !in queue.indices) {
+            return TrackWindow(previous = null, current = queue.getOrNull(currentIndex), next = null)
+        }
+        val order = normalizedOrder(queue.size, playbackOrder)
+        val position = order.indexOf(currentIndex)
+        if (position < 0) return TrackWindow(null, queue[currentIndex], null)
+
+        val previous = when {
+            position > 0 -> queue[order[position - 1]]
+            repeat == RepeatMode.ALL -> queue[order.last()]
+            else -> null
+        }
+        val next = when {
+            position < order.size - 1 -> queue[order[position + 1]]
+            repeat == RepeatMode.ALL -> queue[order.first()]
+            else -> null
+        }
+        return TrackWindow(previous = previous, current = queue[currentIndex], next = next)
+    }
 
     /**
      * Queue indices that will play after [currentIndex], in real playback

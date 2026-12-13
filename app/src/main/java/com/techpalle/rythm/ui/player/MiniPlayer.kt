@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.techpalle.rythm.R
 import com.techpalle.rythm.playback.PlayerUiState
+import com.techpalle.rythm.playback.UpNextLogic
 
 /**
  * Bottom content inset contributed by the floating mini player, provided by
@@ -64,6 +65,14 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val song = state.currentSong ?: return
+    val window = remember(state.queue, state.playbackOrder, state.currentIndex, state.repeat) {
+        UpNextLogic.resolveTrackWindow(
+            queue = state.queue,
+            playbackOrder = state.playbackOrder,
+            currentIndex = state.currentIndex,
+            repeat = state.repeat,
+        )
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -82,26 +91,35 @@ fun MiniPlayer(
                 modifier = Modifier.padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-            AsyncImage(
-                model = song.artworkUri,
-                contentDescription = stringResource(R.string.album_art),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(MaterialTheme.shapes.small),
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 12.dp),
-            ) {
-                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    song.artist,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            TrackSwipeWindow(
+                window = window,
+                onSwipeNext = { onEvent(PlayerEvent.Next) },
+                onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+                modifier = Modifier.weight(1f),
+            ) { entry, _ ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AsyncImage(
+                        model = entry.artworkUri,
+                        contentDescription = stringResource(R.string.album_art),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(MaterialTheme.shapes.small),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp),
+                    ) {
+                        Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            entry.artist,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             }
             IconButton(onClick = { onEvent(PlayerEvent.TogglePlayPause) }) {
                 Icon(

@@ -174,3 +174,12 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
   `graphicsLayer`. Expanded drag-down starts from the top handle strip
   only. The mini card's F7 slide/fade entrance is superseded by sheet
   presence (no separate appearance animation).
+- F9: swipes use a manual 3-page window (previous/current/next resolved from
+  player state via playback order) rather than a pager widget; the window
+  only expresses intent and re-centers on the player's transition (1 s
+  timeout snap-back otherwise). Swipe right calls the existing Previous
+  event (`seekToPreviousMediaItem`, always previous, never restart);
+  boundaries bounce (damped drag + settle back), wrapping only under
+  Repeat ALL. Vertical sheet drags and horizontal track drags use separate
+  per-orientation detectors on separate areas (mini card / handle strip vs
+  artwork), so they do not fight.
