@@ -1,0 +1,157 @@
+package com.techpalle.rythm.ui.playlists
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.techpalle.rythm.domain.model.Playlist
+import com.techpalle.rythm.domain.model.PlaylistSong
+import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.domain.repository.MusicRepository
+import com.techpalle.rythm.domain.repository.PlaylistRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class PlaylistUiState(
+    val playlists: List<Playlist> = emptyList(),
+    val selectedId: Long? = null,
+    val songs: List<PlaylistSong> = emptyList(),
+    val showUndo: Boolean = false,
+    val snackbar: String? = null,
+    val allSongs: List<Song> = emptyList(),
+    val gridView: Boolean = false,
+)
+
+sealed interface PlaylistEvent {
+    data class Create(val name: String) : PlaylistEvent
+    data class Rename(val id: Long, val name: String) : PlaylistEvent
+    data class Delete(val id: Long) : PlaylistEvent
+    data object UndoDelete : PlaylistEvent
+    data object DismissUndo : PlaylistEvent
+    data class Open(val id: Long) : PlaylistEvent
+    data object Back : PlaylistEvent
+    data class AddSong(val playlistId: Long, val song: Song) : PlaylistEvent
+    data class AddAll(val playlistId: Long, val songs: List<Song>) : PlaylistEvent
+    data class RemoveItem(val playlistId: Long, val itemId: Long) : PlaylistEvent
+    data class MoveItem(val playlistId: Long, val from: Int, val to: Int) : PlaylistEvent
+    data class Play(val playlistId: Long, val shuffle: Boolean) : PlaylistEvent
+    data object ClearSnackbar : PlaylistEvent
+    data object ToggleView : PlaylistEvent
+    data class RemoveDuplicates(val playlistId: Long) : PlaylistEvent
+    data class SortSongs(val playlistId: Long) : PlaylistEvent
+    data class SetArtwork(val playlistId: Long, val uri: String) : PlaylistEvent
+}
+
+class PlaylistViewModel(
+    private val repository: PlaylistRepository,
+    private val musicRepository: MusicRepository,
+    private val onPlay: (List<Song>, Int) -> Unit,
+    private val alreadyInPlaylistMessage: String,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(PlaylistUiState())
+    val uiState: StateFlow<PlaylistUiState> = _uiState.asStateFlow()
+
+    private var currentSongs: StateFlow<List<PlaylistSong>>? = null
+    private var songsJob: kotlinx.coroutines.Job? = null
+
+    init {
+        viewModelScope.launch { repository.playlists.collect { list -> _uiState.update { it.copy(playlists = list) } } }
+        viewModelScope.launch { musicRepository.songs.collect { list -> _uiState.update { it.copy(allSongs = list) } } }
+    }
+
+    fun onEvent(event: PlaylistEvent) {
+        when (event) {
+            is PlaylistEvent.Create -> viewModelScope.launch {
+                if (event.name.isNotBlank()) repository.create(event.name)
+            }
+
+            is PlaylistEvent.Rename -> viewModelScope.launch {
+                if (event.name.isNotBlank()) repository.rename(event.id, event.name)
+            }
+
+            is PlaylistEvent.Delete -> viewModelScope.launch {
+                repository.delete(event.id)
+                _uiState.update { it.copy(showUndo = true, selectedId = null) }
+            }
+
+            PlaylistEvent.UndoDelete -> viewModelScope.launch {
+                repository.undoLastDelete()
+                _uiState.update { it.copy(showUndo = false) }
+            }
+
+            PlaylistEvent.DismissUndo -> _uiState.update { it.copy(showUndo = false) }
+
+            is PlaylistEvent.Open -> open(event.id)
+
+            PlaylistEvent.Back -> {
+                songsJob?.cancel()
+                songsJob = null
+                currentSongs = null
+                _uiState.update { it.copy(selectedId = null, songs = emptyList()) }
+            }
+
+            is PlaylistEvent.AddSong -> add(event.playlistId, listOf(event.song))
+            is PlaylistEvent.AddAll -> add(event.playlistId, event.songs)
+
+            is PlaylistEvent.RemoveItem -> viewModelScope.launch {
+                repository.removeItem(event.playlistId, event.itemId)
+            }
+
+            is PlaylistEvent.MoveItem -> viewModelScope.launch {
+                val ids = _uiState.value.songs.map { it.itemId }.toMutableList()
+                if (event.from in ids.indices && event.to in ids.indices) {
+                    val moved = ids.removeAt(event.from)
+                    ids.add(event.to, moved)
+                    repository.reorder(event.playlistId, ids)
+                }
+            }
+
+            is PlaylistEvent.Play -> viewModelScope.launch {
+                val queue = repository.songs(event.playlistId).value
+                    .filter { it.available }
+                    .mapNotNull { musicRepository.findSong(it.songId) }
+                val ordered = if (event.shuffle) queue.shuffled() else queue
+                if (ordered.isNotEmpty()) onPlay(ordered, 0)
+            }
+
+            PlaylistEvent.ClearSnackbar -> _uiState.update { it.copy(snackbar = null) }
+            PlaylistEvent.ToggleView -> _uiState.update { it.copy(gridView = !it.gridView) }
+            is PlaylistEvent.RemoveDuplicates -> viewModelScope.launch {
+                val items = repository.songs(event.playlistId).value
+                val seen = linkedSetOf<Long>()
+                items.forEach { item ->
+                    if (!seen.add(item.songId)) {
+                        repository.removeItem(event.playlistId, item.itemId)
+                    }
+                }
+            }
+            is PlaylistEvent.SortSongs -> viewModelScope.launch {
+                val sorted = repository.songs(event.playlistId).value.sortedBy { it.title.lowercase() }
+                repository.reorder(event.playlistId, sorted.map { it.itemId })
+            }
+            is PlaylistEvent.SetArtwork -> viewModelScope.launch {
+                repository.setArtwork(event.playlistId, event.uri)
+            }
+        }
+    }
+
+    private fun open(id: Long) {
+        songsJob?.cancel()
+        currentSongs = repository.songs(id)
+        _uiState.update { it.copy(selectedId = id) }
+        songsJob = viewModelScope.launch {
+            currentSongs?.collect { songs -> _uiState.update { it.copy(songs = songs) } }
+        }
+    }
+
+    private fun add(playlistId: Long, songs: List<Song>) = viewModelScope.launch {
+        val result = repository.addSongs(playlistId, songs)
+        _uiState.update {
+            it.copy(
+                snackbar = if (result.skipped > 0) alreadyInPlaylistMessage else null,
+            )
+        }
+    }
+}

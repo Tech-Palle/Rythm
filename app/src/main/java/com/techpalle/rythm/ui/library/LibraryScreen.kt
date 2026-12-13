@@ -1,0 +1,436 @@
+package com.techpalle.rythm.ui.library
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.techpalle.rythm.R
+import com.techpalle.rythm.domain.model.Album
+import com.techpalle.rythm.domain.model.Artist
+import com.techpalle.rythm.domain.model.Genre
+import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.ui.components.formatDuration
+
+private val TAB_LABELS = listOf(
+    R.string.tab_songs,
+    R.string.tab_albums,
+    R.string.tab_artists,
+    R.string.tab_genres,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryScreen(
+    state: LibraryUiState,
+    onEvent: (LibraryEvent) -> Unit,
+    onSongClick: (Song, List<Song>) -> Unit,
+    onOpenSettings: () -> Unit = {},
+    favouriteIds: Set<Long> = emptySet(),
+    onToggleFavourite: (Long) -> Unit = {},
+    onAddToPlaylist: (Song) -> Unit = {},
+) {
+    if (state.detail != null) {
+        BackHandler { onEvent(LibraryEvent.Back) }
+        DetailScreen(
+            state = state,
+            onEvent = onEvent,
+            onSongClick = onSongClick,
+            favouriteIds = favouriteIds,
+            onToggleFavourite = onToggleFavourite,
+            onAddToPlaylist = onAddToPlaylist,
+        )
+    } else {
+        LibraryHome(
+            state = state,
+            onEvent = onEvent,
+            onSongClick = onSongClick,
+            onOpenSettings = onOpenSettings,
+            favouriteIds = favouriteIds,
+            onToggleFavourite = onToggleFavourite,
+            onAddToPlaylist = onAddToPlaylist,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryHome(
+    state: LibraryUiState,
+    onEvent: (LibraryEvent) -> Unit,
+    onSongClick: (Song, List<Song>) -> Unit,
+    onOpenSettings: () -> Unit,
+    favouriteIds: Set<Long>,
+    onToggleFavourite: (Long) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+) {
+    val q = state.query.trim().lowercase()
+    val songs = if (q.isEmpty()) state.songs else state.songs.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q) }
+    val albums = if (q.isEmpty()) state.albums else state.albums.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) }
+    val artists = if (q.isEmpty()) state.artists else state.artists.filter { it.name.lowercase().contains(q) }
+    val genres = if (q.isEmpty()) state.genres else state.genres.filter { it.name.lowercase().contains(q) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.library_title)) },
+                actions = {
+                    IconButton(onClick = { onEvent(LibraryEvent.ToggleSearch) }) {
+                        Icon(
+                            imageVector = if (state.searchActive) Icons.Filled.Close else Icons.Filled.Search,
+                            contentDescription = stringResource(R.string.search),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            PrimaryTabRow(selectedTabIndex = state.tab) {
+                TAB_LABELS.forEachIndexed { index, labelRes ->
+                    Tab(
+                        selected = state.tab == index,
+                        onClick = { onEvent(LibraryEvent.SelectTab(index)) },
+                        text = { Text(stringResource(labelRes)) },
+                    )
+                }
+            }
+
+            if (state.searchActive) {
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = { onEvent(LibraryEvent.QueryChanged(it)) },
+                    placeholder = { Text(stringResource(R.string.search_library)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                )
+            }
+
+            var dragAccum by remember { mutableFloatStateOf(0f) }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(state.tab) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                when {
+                                    dragAccum > 120f -> onEvent(LibraryEvent.SelectTab((state.tab - 1).coerceAtLeast(0)))
+                                    dragAccum < -120f -> onEvent(LibraryEvent.SelectTab((state.tab + 1).coerceAtMost(3)))
+                                }
+                                dragAccum = 0f
+                            },
+                            onHorizontalDrag = { _, amount -> dragAccum += amount },
+                        )
+                    },
+            ) {
+                when {
+                    !state.permissionGranted -> PermissionDenied(onOpenSettings)
+                    state.isLoading && state.songs.isEmpty() -> Loading()
+                    state.songs.isEmpty() -> EmptyLibrary()
+                    else -> when (state.tab) {
+                        0 -> SongList(songs, onSongClick, favouriteIds, onToggleFavourite, onAddToPlaylist)
+                        1 -> AlbumList(albums) { onEvent(LibraryEvent.OpenAlbum(it)) }
+                        2 -> ArtistList(artists) { onEvent(LibraryEvent.OpenArtist(it)) }
+                        3 -> GenreList(genres) { onEvent(LibraryEvent.OpenGenre(it)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DetailScreen(
+    state: LibraryUiState,
+    onEvent: (LibraryEvent) -> Unit,
+    onSongClick: (Song, List<Song>) -> Unit,
+    favouriteIds: Set<Long>,
+    onToggleFavourite: (Long) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(state.detailTitle) },
+                navigationIcon = {
+                    IconButton(onClick = { onEvent(LibraryEvent.Back) }) {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+            if (state.detail is LibraryDetail.ArtistDetail && state.detailAlbums.isNotEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.albums_count, state.detailAlbums.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+                items(state.detailAlbums, key = { it.id }) { album ->
+                    AlbumRow(album = album, onClick = { onEvent(LibraryEvent.OpenAlbum(album.id)) })
+                }
+            }
+            if (state.detailSongs.isNotEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.songs_count, state.detailSongs.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+                items(state.detailSongs, key = { it.id }) { song ->
+                    SongRow(
+                        song = song,
+                        onClick = { onSongClick(song, state.detailSongs) },
+                        isFavourite = song.id in favouriteIds,
+                        onToggleFavourite = onToggleFavourite,
+                        onAddToPlaylist = onAddToPlaylist,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongList(
+    songs: List<Song>,
+    onSongClick: (Song, List<Song>) -> Unit,
+    favouriteIds: Set<Long>,
+    onToggleFavourite: (Long) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+) {
+    LazyColumn {
+        items(songs, key = { it.id }) { song ->
+            SongRow(
+                song = song,
+                onClick = { clicked -> onSongClick(clicked, songs) },
+                isFavourite = song.id in favouriteIds,
+                onToggleFavourite = onToggleFavourite,
+                onAddToPlaylist = onAddToPlaylist,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlbumList(albums: List<Album>, onClick: (Long) -> Unit) {
+    LazyColumn {
+        items(albums, key = { it.id }) { album -> AlbumRow(album) { onClick(album.id) } }
+    }
+}
+
+@Composable
+private fun ArtistList(artists: List<Artist>, onClick: (Long) -> Unit) {
+    LazyColumn {
+        items(artists, key = { it.id }) { artist ->
+            ListItem(
+                headlineContent = { Text(artist.name) },
+                supportingContent = {
+                    Text(
+                        stringResource(R.string.songs_count, artist.songCount) +
+                            " · " + stringResource(R.string.albums_count, artist.albumCount)
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .padding(8.dp),
+                    )
+                },
+                modifier = Modifier.clickable { onClick(artist.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun GenreList(genres: List<Genre>, onClick: (Long) -> Unit) {
+    LazyColumn {
+        items(genres, key = { it.id }) { genre ->
+            ListItem(
+                headlineContent = { Text(genre.name) },
+                supportingContent = { Text(stringResource(R.string.songs_count, genre.songCount)) },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.tertiaryContainer)
+                            .padding(8.dp),
+                    )
+                },
+                modifier = Modifier.clickable { onClick(genre.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SongRow(
+    song: Song,
+    onClick: (Song) -> Unit,
+    isFavourite: Boolean = false,
+    onToggleFavourite: (Long) -> Unit = {},
+    onAddToPlaylist: (Song) -> Unit = {},
+) {
+    ListItem(
+        headlineContent = { Text(song.title) },
+        supportingContent = {
+            Text(stringResource(R.string.song_item, song.artist, formatDuration(song.durationMs)))
+        },
+        leadingContent = { Artwork(uri = song.artworkUri) },
+        trailingContent = {
+            Row {
+                IconButton(onClick = { onToggleFavourite(song.id) }) {
+                    Icon(
+                        imageVector = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = stringResource(
+                            if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+                        ),
+                    )
+                }
+                IconButton(onClick = { onAddToPlaylist(song) }) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.add_to_playlist),
+                    )
+                }
+            }
+        },
+        modifier = Modifier.clickable { onClick(song) },
+    )
+}
+
+@Composable
+private fun AlbumRow(album: Album, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(album.title) },
+        supportingContent = {
+            Text(stringResource(R.string.song_item, album.artist, stringResource(R.string.songs_count, album.songCount)))
+        },
+        leadingContent = { Artwork(uri = album.artworkUri) },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+@Composable
+private fun Artwork(uri: String?) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(
+            model = uri,
+            contentDescription = stringResource(R.string.album_art),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun Loading() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
+    }
+}
+
+@Composable
+private fun EmptyLibrary() {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        Text(stringResource(R.string.empty_library_title), style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.size(8.dp))
+        Text(stringResource(R.string.empty_library_body))
+    }
+}
+
+@Composable
+private fun PermissionDenied(onOpenSettings: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Lock,
+            contentDescription = stringResource(R.string.permission_needed_icon),
+            modifier = Modifier.size(64.dp),
+        )
+        Spacer(Modifier.size(16.dp))
+        Text(stringResource(R.string.permission_title), style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.size(8.dp))
+        Text(stringResource(R.string.permission_body))
+        Spacer(Modifier.size(16.dp))
+        androidx.compose.material3.Button(onClick = onOpenSettings) {
+            Text(stringResource(R.string.open_settings))
+        }
+    }
+}

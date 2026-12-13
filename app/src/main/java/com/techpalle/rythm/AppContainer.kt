@@ -1,0 +1,38 @@
+package com.techpalle.rythm
+
+import android.content.Context
+import androidx.room.Room
+import com.techpalle.rythm.data.FavouriteRepositoryImpl
+import com.techpalle.rythm.data.MediaStoreMusicRepository
+import com.techpalle.rythm.data.PlaylistRepositoryImpl
+import com.techpalle.rythm.data.local.RythmDatabase
+import com.techpalle.rythm.domain.repository.FavouriteRepository
+import com.techpalle.rythm.domain.repository.MusicRepository
+import com.techpalle.rythm.domain.repository.PlaylistRepository
+import com.techpalle.rythm.playback.PlaybackController
+
+/**
+ * Manual constructor injection. One instance lives for the process, so UI can be
+ * replaced without touching data or playback wiring.
+ */
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+
+    val musicRepository: MusicRepository = MediaStoreMusicRepository(appContext)
+
+    private val database: RythmDatabase by lazy {
+        Room.databaseBuilder(appContext, RythmDatabase::class.java, "rythm.db")
+            .addMigrations(RythmDatabase.MIGRATION_1_2)
+            .build()
+    }
+
+    val favouriteRepository: FavouriteRepository by lazy {
+        FavouriteRepositoryImpl(database.favoriteDao())
+    }
+
+    val playlistRepository: PlaylistRepository by lazy {
+        PlaylistRepositoryImpl(database.playlistDao(), musicRepository)
+    }
+
+    val playbackController: PlaybackController by lazy { PlaybackController(appContext) }
+}

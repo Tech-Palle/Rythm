@@ -1,0 +1,73 @@
+package com.techpalle.rythm.domain.model
+
+/**
+ * Plain library models. These are intentionally independent of Android and Room so
+ * the UI can be replaced without touching data or playback.
+ */
+
+data class Song(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val artistId: Long,
+    val album: String,
+    val albumId: Long,
+    val genre: String,
+    val durationMs: Long,
+    val track: Int,
+    val year: Int,
+    val dateAdded: Long,
+    val mimeType: String,
+    val displayName: String,
+    val artworkUri: String?,
+) {
+    val isAvailable: Boolean get() = id >= 0
+}
+
+data class Album(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val songCount: Int,
+    val artworkUri: String?,
+)
+
+data class Artist(
+    val id: Long,
+    val name: String,
+    val albumCount: Int,
+    val songCount: Int,
+)
+
+data class Genre(
+    val id: Long,
+    val name: String,
+    val songCount: Int,
+)
+
+data class Playlist(
+    val id: Long,
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val songCount: Int,
+    val totalDurationMs: Long,
+    val artworkUri: String? = null,
+)
+
+data class PlaylistSong(
+    val itemId: Long,
+    val songId: Long,
+    val position: Int,
+    val title: String,
+    val artist: String,
+    val durationMs: Long,
+    val displayName: String,
+    val available: Boolean,
+)
+
+object Unknown {
+    const val ARTIST = "Unknown artist"
+    const val ALBUM = "Unknown album"
+    const val GENRE = "Unknown genre"
+}
