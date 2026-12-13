@@ -156,7 +156,6 @@ class MainActivity : ComponentActivity() {
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
                             return FavouriteViewModel(
                                 repository = container.favouriteRepository,
-                                musicRepository = container.musicRepository,
                                 sortPreferences = container.sortPreferences,
                             ) as T
                         }
@@ -193,6 +192,7 @@ class MainActivity : ComponentActivity() {
                 val libraryState by libraryVm.uiState.collectAsStateWithLifecycle()
                 val playerState by playerVm.uiState.collectAsStateWithLifecycle()
                 val positionMs = playerVm.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
+                val sleepTimerState by playerVm.sleepTimerState.collectAsStateWithLifecycle()
                 val favouriteIds by favouriteVm.favouriteIds.collectAsStateWithLifecycle()
                 val playlistState by playlistVm.uiState.collectAsStateWithLifecycle()
                 val searchState by searchVm.uiState.collectAsStateWithLifecycle()
@@ -255,6 +255,7 @@ class MainActivity : ComponentActivity() {
                     onFavouriteEvent = favouriteVm::onEvent,
                     songById = { id -> container.musicRepository.findSong(id) },
                     positionMs = positionMs,
+                    sleepTimerState = sleepTimerState,
                 )
 
                 songToAdd?.let { song ->

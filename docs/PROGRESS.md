@@ -2,6 +2,18 @@
 
 Status legend: `[ ]` not started · `[~]` in progress · `[x]` done and verified.
 
+## Phase 3 checklist — Features 7–12 (`feat/player-ux-phase3`)
+
+Spec: `docs/FEATURES_7_12.md`. Order is 7, 8, 9, 12, 10, 11 (dependencies first).
+
+- [x] **Feature 7 — Floating mini player**
+- [x] **Feature 8 — Swipe up to expand (`PlayerSheet`)**
+- [x] **Feature 9 — Swipe to change track**
+- [x] **Feature 12 — Favourites (extend what exists)**
+- [x] **Feature 10 — Player action row and sleep timer**
+- [x] **Feature 11 — Active button highlighting (`PlayerActionButton`)**
+- [ ] **Final — full verify, `docs/MANUAL_TEST.md`, docs update, PR ready**
+
 ## Milestones
 
 - [x] **M0 Foundation** — scaffold, version catalog, wrapper, `.gitignore`,

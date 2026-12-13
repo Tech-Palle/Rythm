@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -48,6 +49,7 @@ import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.components.SongActionDialogs
 import com.techpalle.rythm.ui.components.SongRow
+import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 
 /**
  * Search screen: query field in the top bar (autofocused), results grouped
@@ -70,6 +72,8 @@ fun SearchScreen(
     onDelete: (Song) -> Unit,
     currentSongId: Long? = null,
     isPlaying: Boolean = false,
+    favouriteIds: Set<Long> = emptySet(),
+    onToggleFavourite: (Long) -> Unit = {},
 ) {
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
@@ -143,7 +147,10 @@ fun SearchScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            else -> LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+            else -> LazyColumn(
+                Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+            ) {
                 if (state.songs.isNotEmpty()) {
                     item { SectionHeader(stringResource(R.string.tab_songs)) }
                     items(state.songs, key = { "song-${it.id}" }) { song ->
@@ -152,6 +159,9 @@ fun SearchScreen(
                             isCurrentlyPlaying = song.id == currentSongId,
                             isUnavailable = !song.isAvailable,
                             isPlaying = isPlaying,
+                            isFavourite = song.id in favouriteIds,
+                            onToggleFavourite = { onToggleFavourite(it.id) },
+                            showFavouriteIndicator = true,
                             onClick = { onSongClick(song, state.songs) },
                             onPlayNext = onPlayNext,
                             onGoToAlbum = onGoToAlbum,

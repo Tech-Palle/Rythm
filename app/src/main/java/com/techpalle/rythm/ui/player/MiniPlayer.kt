@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -33,10 +34,27 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.techpalle.rythm.R
 import com.techpalle.rythm.playback.PlayerUiState
+import com.techpalle.rythm.playback.UpNextLogic
+
+/**
+ * Bottom content inset contributed by the floating mini player, provided by
+ * the host in `RythmNavHost`. Scrollable screens apply it via
+ * `contentPadding` so the last item stays reachable; 0 when hidden.
+ */
+val LocalMiniPlayerInset = compositionLocalOf { 0.dp }
+
+internal const val MINI_CARD_HEIGHT_DP = 60f
+internal const val MINI_BOTTOM_MARGIN_DP = 8f
+internal const val MINI_TOP_MARGIN_DP = 8f
+
+/** Pure inset math: card height + vertical margins when visible, else 0. */
+internal fun miniPlayerInsetDp(visible: Boolean): Float =
+    if (visible) MINI_CARD_HEIGHT_DP + MINI_BOTTOM_MARGIN_DP + MINI_TOP_MARGIN_DP else 0f
 
 @Composable
 fun MiniPlayer(
@@ -47,43 +65,61 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val song = state.currentSong ?: return
+    val window = remember(state.queue, state.playbackOrder, state.currentIndex, state.repeat) {
+        UpNextLogic.resolveTrackWindow(
+            queue = state.queue,
+            playbackOrder = state.playbackOrder,
+            currentIndex = state.currentIndex,
+            repeat = state.repeat,
+        )
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .clip(MaterialTheme.shapes.medium),
+            .padding(horizontal = 16.dp)
+            .clip(MaterialTheme.shapes.large),
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpen),
-            shape = MaterialTheme.shapes.medium,
+            shape = MaterialTheme.shapes.large,
             tonalElevation = 2.dp,
+            shadowElevation = 4.dp,
         ) {
             Row(
                 modifier = Modifier.padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-            AsyncImage(
-                model = song.artworkUri,
-                contentDescription = stringResource(R.string.album_art),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(MaterialTheme.shapes.small),
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 12.dp),
-            ) {
-                Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    song.artist,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            TrackSwipeWindow(
+                window = window,
+                onSwipeNext = { onEvent(PlayerEvent.Next) },
+                onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+                modifier = Modifier.weight(1f),
+            ) { entry, _ ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AsyncImage(
+                        model = entry.artworkUri,
+                        contentDescription = stringResource(R.string.album_art),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(MaterialTheme.shapes.small),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp),
+                    ) {
+                        Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            entry.artist,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             }
             IconButton(onClick = { onEvent(PlayerEvent.TogglePlayPause) }) {
                 Icon(

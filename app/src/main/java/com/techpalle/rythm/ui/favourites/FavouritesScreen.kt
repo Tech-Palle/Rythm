@@ -1,6 +1,7 @@
 package com.techpalle.rythm.ui.favourites
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -15,6 +16,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -22,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +38,7 @@ import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.QueueSource
+import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 import com.techpalle.rythm.ui.components.CountActionHeader
 import com.techpalle.rythm.ui.components.RythmTopBar
 import com.techpalle.rythm.ui.components.SongActionDialogs
@@ -40,6 +46,7 @@ import com.techpalle.rythm.ui.components.SongRow
 import com.techpalle.rythm.ui.components.SortMenu
 import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.library.LibrarySort
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,9 +67,28 @@ fun FavouritesScreen(
 ) {
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val removedMessage = stringResource(R.string.removed_from_favourites)
+    val undoLabel = stringResource(R.string.undo)
+
+    fun toggleWithUndo(song: Song) {
+        onEvent(FavouriteEvent.Toggle(song.id))
+        scope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = removedMessage,
+                actionLabel = undoLabel,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onEvent(FavouriteEvent.Toggle(song.id))
+            }
+        }
+    }
+
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             RythmTopBar(
                 title = stringResource(R.string.favourites_title),
@@ -118,19 +144,24 @@ fun FavouritesScreen(
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 ) {
                     Text(
-                        stringResource(R.string.favourites_empty_title),
+                        stringResource(R.string.favourites_empty_body),
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    Text(stringResource(R.string.favourites_empty_body))
                 }
             } else {
-                LazyColumn(Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)) {
+                LazyColumn(
+                    Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+                ) {
                     items(state.songs, key = { it.id }) { song ->
                         SongRow(
                             song = song,
                             isCurrentlyPlaying = song.id == currentSongId,
                             isUnavailable = !song.isAvailable,
                             isPlaying = isPlaying,
+                            isFavourite = true,
+                            onToggleFavourite = { toggleWithUndo(it) },
+                            showFavouriteIndicator = true,
                             onClick = { onSongClick(song, state.songs) },
                             onPlayNext = onPlayNext,
                             onGoToAlbum = onGoToAlbum,

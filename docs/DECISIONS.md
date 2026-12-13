@@ -156,3 +156,53 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
   `org.gradle.parallel=true` was already set).
 - Out of scope (known limitation): persisting/restoring the queue after a
   full process kill.
+
+## Phase 3 build baseline (13 Dec 2026)
+
+- Baseline `:app:compileDebugKotlin` on a clean tree (warm daemon, build
+  cache on, all tasks UP-TO-DATE): **3.2 s wall**. A cold compile after code
+  changes is slower; per-feature loops use compile-only + targeted tests.
+- F7: blur and album-art tinting deferred (follow-up). Card text uses
+  `surface`/`onSurface` token pairs, which meet 4.5:1 in baseline and
+  dynamic schemes by construction. Bottom inset is computed once in
+  `RythmNavHost` (`miniPlayerInsetDp`) and provided via
+  `LocalMiniPlayerInset`; every scrollable applies it as `contentPadding`.
+- F8: one `PlayerSheet` in the host replaces the Now Playing destination
+  (collapsed = floating mini card, expanded = full player content).
+  Settle target comes from the pure `resolveSheetTarget` (35% / 400 dp/s)
+  invoked from a custom `FlingBehavior`; drag state is read only in
+  `graphicsLayer`. Expanded drag-down starts from the top handle strip
+  only. The mini card's F7 slide/fade entrance is superseded by sheet
+  presence (no separate appearance animation).
+- F9: swipes use a manual 3-page window (previous/current/next resolved from
+  player state via playback order) rather than a pager widget; the window
+  only expresses intent and re-centers on the player's transition (1 s
+  timeout snap-back otherwise). Swipe right calls the existing Previous
+  event (`seekToPreviousMediaItem`, always previous, never restart);
+  boundaries bounce (damped drag + settle back), wrapping only under
+  Repeat ALL. Vertical sheet drags and horizontal track drags use separate
+  per-orientation detectors on separate areas (mini card / handle strip vs
+  artwork), so they do not fight.
+- F12: no schema change (Room v2 `favorite` table suffices; no migration).
+  `FavouriteRepository` now also exposes `favouriteSongs` (resolved against
+  the live library, newest first; missing files stay favourited for
+  relinking) and an idempotent `add`. Removal from the Favourites screen or
+  the player shows an Undo Snackbar (re-toggle). Mini-player heart skipped
+  (no space beside swipe window + transport buttons); notification action
+  and double-tap skipped. Empty state is the single spec sentence.
+- F11: one `PlayerActionButton` (in `ui/components`) + `ControlStyle` tokens.
+  Active state is never color alone: glyph swap (filled/outlined heart,
+  RepeatOne), tonal circle, and a 4 dp dot. Tint cross-fades 180 ms;
+  favourite pops 1.0→1.2→1.0. `favouriteTint` light/dark tokens added in
+  `ui/theme/Color.kt`. Mini player has no toggles to mirror.
+- F10: sleep timer lives in `SleepTimerController` owned by
+  `PlaybackController` (the service-facing wrapper in this codebase; the
+  service runs in-process), deadline-based on elapsed-realtime clock, volume
+  fade over the last 12 s. End-of-track is emulated (Media3 1.11's public
+  `Player` API has no pause-at-end flag — verified in the AAR): natural
+  transitions (AUTO/REPEAT/ENDED) pause and clear; manual skips (SEEK)
+  clear without pausing. Not restored after process death. The player
+  action row (Sleep / Up Next / Favourite, equal weights) sits under the
+  transport controls; the favourite button moved there from the transport
+  row, and the top-bar Up Next button was removed (one Up Next entry).
+  Labels hide above fontScale 1.3.

@@ -28,7 +28,7 @@ class AppContainer(context: Context) {
     }
 
     val favouriteRepository: FavouriteRepository by lazy {
-        FavouriteRepositoryImpl(database.favoriteDao())
+        FavouriteRepositoryImpl(database.favoriteDao(), musicRepository)
     }
 
     val playlistRepository: PlaylistRepository by lazy {
