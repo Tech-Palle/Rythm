@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -59,6 +60,8 @@ fun NowPlayingScreen(
     isFavourite: Boolean = false,
     onToggleFavourite: (Long) -> Unit = {},
 ) {
+    var showUpNext by remember { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -68,6 +71,14 @@ fun NowPlayingScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showUpNext = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.QueueMusic,
+                            contentDescription = stringResource(R.string.up_next),
                         )
                     }
                 },
@@ -189,6 +200,14 @@ fun NowPlayingScreen(
                 }
             }
         }
+    }
+
+    if (showUpNext) {
+        UpNextSheet(
+            state = state,
+            onEvent = onEvent,
+            onDismiss = { showUpNext = false },
+        )
     }
 }
 

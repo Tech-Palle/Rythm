@@ -34,6 +34,9 @@ data class PlayerUiState(
     val currentIndex: Int = -1,
     val isBuffering: Boolean = false,
     val queueSource: QueueSource = QueueSource.LIBRARY,
+    val queue: List<QueueEntry> = emptyList(),
+    /** Timeline indices in actual playback order (identity when shuffle is off). */
+    val playbackOrder: List<Int> = emptyList(),
 )
 
 /**
@@ -71,6 +74,7 @@ class PlaybackController(context: Context) {
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) = publish()
         override fun onIsPlayingChanged(isPlaying: Boolean) = publish()
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = publish()
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = publish()
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = publish()
         override fun onRepeatModeChanged(repeatMode: Int) = publish()
@@ -196,6 +200,36 @@ class PlaybackController(context: Context) {
         if (controller == null) pendingQueue = act else act()
     }
 
+    /** Jumps to the queue entry at timeline [index]. */
+    fun jumpToQueueIndex(index: Int) {
+        controller?.let { c ->
+            if (index in 0 until c.mediaItemCount) c.seekTo(index, C.TIME_UNSET)
+        }
+        publish()
+    }
+
+    /** Removes the entry at [index]; removing the current entry advances playback. */
+    fun removeQueueItem(index: Int) {
+        controller?.let { c ->
+            if (index in 0 until c.mediaItemCount) c.removeMediaItem(index)
+        }
+        publish()
+    }
+
+    /** Reorders within the queue. No-op while shuffle is on (order is the shuffle order's). */
+    fun moveQueueItem(from: Int, to: Int) {
+        controller?.let { c ->
+            if (!c.shuffleModeEnabled &&
+                from in 0 until c.mediaItemCount &&
+                to in 0 until c.mediaItemCount &&
+                from != to
+            ) {
+                c.moveMediaItem(from, to)
+            }
+        }
+        publish()
+    }
+
     fun togglePlayPause() {
         controller?.let { if (it.isPlaying) it.pause() else it.play() }
     }
@@ -271,7 +305,44 @@ class PlaybackController(context: Context) {
             currentIndex = c.currentMediaItemIndex,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
             queueSource = queueSource,
+            queue = queueEntries(c),
+            playbackOrder = playbackOrderOf(c),
         )
+    }
+
+    private fun queueEntries(c: MediaController): List<QueueEntry> {
+        val entries = ArrayList<QueueEntry>(c.mediaItemCount)
+        for (i in 0 until c.mediaItemCount) {
+            val item = c.getMediaItemAt(i)
+            val song = songsById[item.mediaId.toLongOrNull()]
+            entries += QueueEntry(
+                uid = item.mediaMetadata.extras?.getString(QUEUE_UID_KEY) ?: "entry-$i",
+                songId = item.mediaId.toLongOrNull() ?: song?.id ?: -1L,
+                title = song?.title ?: item.mediaMetadata.title?.toString().orEmpty(),
+                artist = song?.artist ?: item.mediaMetadata.artist?.toString().orEmpty(),
+                durationMs = song?.durationMs ?: 0L,
+                artworkUri = song?.artworkUri,
+            )
+        }
+        return entries
+    }
+
+    /** Chains the timeline's shuffle order from its first index; identity when off. */
+    private fun playbackOrderOf(c: MediaController): List<Int> {
+        val count = c.mediaItemCount
+        if (count == 0) return emptyList()
+        val shuffleOrder = c.currentTimeline.getShuffleOrder()
+        val order = ArrayList<Int>(count)
+        val seen = HashSet<Int>()
+        var index = shuffleOrder.getFirstIndex()
+        while (index != C.INDEX_UNSET && seen.add(index)) {
+            order += index
+            index = shuffleOrder.getNextIndex(index)
+        }
+        for (i in 0 until count) {
+            if (i !in seen) order += i
+        }
+        return order
     }
 
     private fun Int.toRepeatMode() = when (this) {

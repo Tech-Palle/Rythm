@@ -128,6 +128,9 @@
     <string name="queue_source_favourites">Favourites</string>
     <string name="queue_source_search">Search</string>
     <string name="playing_from">Playing from %1$s</string>
+    <string name="up_next">Up next</string>
+    <string name="nothing_up_next">Nothing up next</string>
+    <string name="reorder">Reorder</string>
 
     <!-- SongRow overflow menu -->
     <string name="play_next">Play next</string>

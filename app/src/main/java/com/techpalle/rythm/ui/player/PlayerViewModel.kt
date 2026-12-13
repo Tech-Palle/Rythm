@@ -33,6 +33,9 @@ sealed interface PlayerEvent {
     data object ToggleShuffle : PlayerEvent
     data object CycleRepeat : PlayerEvent
     data class SeekTo(val positionMs: Long) : PlayerEvent
+    data class JumpToQueue(val index: Int) : PlayerEvent
+    data class RemoveQueueItem(val index: Int) : PlayerEvent
+    data class MoveQueueItem(val from: Int, val to: Int) : PlayerEvent
 }
 
 class PlayerViewModel(
@@ -92,6 +95,9 @@ class PlayerViewModel(
                 viewModelScope.launch { sortPreferences.saveRepeatMode(mode) }
             }
             is PlayerEvent.SeekTo -> controller.seekTo(event.positionMs)
+            is PlayerEvent.JumpToQueue -> controller.jumpToQueueIndex(event.index)
+            is PlayerEvent.RemoveQueueItem -> controller.removeQueueItem(event.index)
+            is PlayerEvent.MoveQueueItem -> controller.moveQueueItem(event.from, event.to)
         }
     }
 }
