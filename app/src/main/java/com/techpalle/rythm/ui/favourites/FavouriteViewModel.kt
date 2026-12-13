@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.domain.repository.FavouriteRepository
-import com.techpalle.rythm.domain.repository.MusicRepository
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.library.SortChoice
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +30,6 @@ sealed interface FavouriteEvent {
  */
 class FavouriteViewModel(
     private val repository: FavouriteRepository,
-    private val musicRepository: MusicRepository,
     private val sortPreferences: SortPreferences,
 ) : ViewModel() {
 
@@ -40,12 +38,12 @@ class FavouriteViewModel(
     private val _uiState = MutableStateFlow(FavouritesUiState())
     val uiState: StateFlow<FavouritesUiState> = _uiState.asStateFlow()
 
-    private var allSongs: List<Song> = emptyList()
+    private var favouriteSongList: List<Song> = emptyList()
     private var addedAtById: Map<Long, Long> = emptyMap()
     private var sortChoice: SortChoice = SortChoice(LibrarySort.KEY_DATE_ADDED, ascending = false)
 
     init {
-        viewModelScope.launch { musicRepository.songs.collect { allSongs = it; publish() } }
+        viewModelScope.launch { repository.favouriteSongs.collect { favouriteSongList = it; publish() } }
         viewModelScope.launch { repository.favourites.collect { addedAtById = it; publish() } }
         viewModelScope.launch {
             sortPreferences.observeFavourites().collect { sortChoice = it; publish() }
@@ -67,7 +65,7 @@ class FavouriteViewModel(
     }
 
     private fun publish() {
-        val favourites = allSongs.filter { it.id in addedAtById }
+        val favourites = favouriteSongList
         val sorted = if (sortChoice.key == LibrarySort.KEY_DATE_ADDED) {
             val byAdded = compareBy<Song> { addedAtById[it.id] ?: 0L }
                 .thenBy { it.title.lowercase() }

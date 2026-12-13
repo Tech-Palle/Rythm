@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -65,6 +66,9 @@ fun SongRow(
     onShare: (Song) -> Unit = {},
     onDelete: (Song) -> Unit = {},
     onRemoveFromPlaylist: ((PlaylistSong) -> Unit)? = null,
+    isFavourite: Boolean = false,
+    onToggleFavourite: ((Song) -> Unit)? = null,
+    showFavouriteIndicator: Boolean = false,
     playlistSong: PlaylistSong? = null,
     onMoveUp: (() -> Unit)? = null,
     onMoveDown: (() -> Unit)? = null,
@@ -138,6 +142,15 @@ fun SongRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = secondaryColor,
                 )
+                if (showFavouriteIndicator && isFavourite) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = null,
+                        modifier = Modifier.size(12.dp),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -151,6 +164,8 @@ fun SongRow(
             onShare = onShare,
             onDelete = onDelete,
             onRemoveFromPlaylist = onRemoveFromPlaylist,
+            isFavourite = isFavourite,
+            onToggleFavourite = onToggleFavourite,
             playlistSong = playlistSong,
             onMoveUp = onMoveUp,
             onMoveDown = onMoveDown,
@@ -169,6 +184,8 @@ private fun SongRowOverflow(
     onShare: (Song) -> Unit,
     onDelete: (Song) -> Unit,
     onRemoveFromPlaylist: ((PlaylistSong) -> Unit)?,
+    isFavourite: Boolean,
+    onToggleFavourite: ((Song) -> Unit)?,
     playlistSong: PlaylistSong?,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
@@ -230,6 +247,19 @@ private fun SongRowOverflow(
                 onClick = { dismissAnd { onAddToPlaylist(song) } },
                 text = { Text(stringResource(R.string.add_to_playlist)) },
             )
+            if (onToggleFavourite != null) {
+                DropdownMenuItem(
+                    onClick = { dismissAnd { onToggleFavourite(song) } },
+                    text = {
+                        Text(
+                            stringResource(
+                                if (isFavourite) R.string.remove_from_favourites
+                                else R.string.add_to_favourites,
+                            ),
+                        )
+                    },
+                )
+            }
             DropdownMenuItem(
                 onClick = { dismissAnd { onDetails(song) } },
                 text = { Text(stringResource(R.string.details)) },

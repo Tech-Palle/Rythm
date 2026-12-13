@@ -156,7 +156,6 @@ class MainActivity : ComponentActivity() {
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
                             return FavouriteViewModel(
                                 repository = container.favouriteRepository,
-                                musicRepository = container.musicRepository,
                                 sortPreferences = container.sortPreferences,
                             ) as T
                         }

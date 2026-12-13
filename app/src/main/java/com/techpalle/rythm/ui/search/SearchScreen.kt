@@ -72,6 +72,8 @@ fun SearchScreen(
     onDelete: (Song) -> Unit,
     currentSongId: Long? = null,
     isPlaying: Boolean = false,
+    favouriteIds: Set<Long> = emptySet(),
+    onToggleFavourite: (Long) -> Unit = {},
 ) {
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
@@ -157,6 +159,9 @@ fun SearchScreen(
                             isCurrentlyPlaying = song.id == currentSongId,
                             isUnavailable = !song.isAvailable,
                             isPlaying = isPlaying,
+                            isFavourite = song.id in favouriteIds,
+                            onToggleFavourite = { onToggleFavourite(it.id) },
+                            showFavouriteIndicator = true,
                             onClick = { onSongClick(song, state.songs) },
                             onPlayNext = onPlayNext,
                             onGoToAlbum = onGoToAlbum,

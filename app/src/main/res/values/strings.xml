@@ -57,7 +57,8 @@
     <string name="add_to_favourites">Add to favourites</string>
     <string name="remove_from_favourites">Remove from favourites</string>
     <string name="favourites_empty_title">No favourites yet</string>
-    <string name="favourites_empty_body">Tap the heart on a song to add it here.</string>
+    <string name="favourites_empty_body">No favourites yet - tap the heart on any song</string>
+    <string name="removed_from_favourites">Removed from favourites</string>
 
     <string name="already_in_playlist">Already in playlist</string>
     <string name="create_playlist">New playlist</string>

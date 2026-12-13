@@ -147,6 +147,8 @@ fun RythmNavHost(
             composable(Route.LIBRARY) {
                 LibraryScreen(
                     state = libraryState,
+                    favouriteIds = favouriteIds,
+                    onToggleFavourite = onToggleFavourite,
                     onEvent = onLibraryEvent,
                     onSongClick = { song, list, source ->
                         val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
@@ -168,6 +170,8 @@ fun RythmNavHost(
             composable(Route.PLAYLISTS) {
                 PlaylistScreen(
                     state = playlistState,
+                    favouriteIds = favouriteIds,
+                    onToggleFavourite = onToggleFavourite,
                     onEvent = onPlaylistEvent,
                     songById = songById,
                     onSongClick = { song, list ->
@@ -215,6 +219,8 @@ fun RythmNavHost(
             composable(Route.SEARCH) {
                 SearchScreen(
                     state = searchState,
+                    favouriteIds = favouriteIds,
+                    onToggleFavourite = onToggleFavourite,
                     onEvent = onSearchEvent,
                     onBack = { navController.popBackStack() },
                     onSongClick = { song, list ->

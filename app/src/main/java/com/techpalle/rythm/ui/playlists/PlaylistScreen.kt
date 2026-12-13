@@ -85,6 +85,8 @@ fun PlaylistScreen(
     onDelete: (Song) -> Unit = {},
     currentSongId: Long? = null,
     isPlaying: Boolean = false,
+    favouriteIds: Set<Long> = emptySet(),
+    onToggleFavourite: (Long) -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.snackbar) {
@@ -213,6 +215,8 @@ fun PlaylistScreen(
                     onDeleteRequest = { deleteCandidate = it },
                     currentSongId = currentSongId,
                     isPlaying = isPlaying,
+                    favouriteIds = favouriteIds,
+                    onToggleFavourite = onToggleFavourite,
                 )
             }
         }
@@ -305,6 +309,8 @@ private fun PlaylistDetail(
     onDeleteRequest: (Song) -> Unit,
     currentSongId: Long?,
     isPlaying: Boolean,
+    favouriteIds: Set<Long>,
+    onToggleFavourite: (Long) -> Unit,
 ) {
     val id = state.selectedId ?: return
     val queueSongs = state.songs.filter { it.available }.mapNotNull { songById(it.songId) }
@@ -382,6 +388,13 @@ private fun PlaylistDetail(
                     isCurrentlyPlaying = resolved?.id == currentSongId,
                     isUnavailable = !item.available,
                     isPlaying = isPlaying,
+                    isFavourite = resolved != null && resolved.id in favouriteIds,
+                    onToggleFavourite = if (resolved != null) {
+                        { s -> onToggleFavourite(s.id) }
+                    } else {
+                        null
+                    },
+                    showFavouriteIndicator = true,
                     onClick = if (resolved != null) {
                         { onSongClick(resolved, queueSongs) }
                     } else {

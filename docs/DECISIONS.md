@@ -183,3 +183,10 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
   Repeat ALL. Vertical sheet drags and horizontal track drags use separate
   per-orientation detectors on separate areas (mini card / handle strip vs
   artwork), so they do not fight.
+- F12: no schema change (Room v2 `favorite` table suffices; no migration).
+  `FavouriteRepository` now also exposes `favouriteSongs` (resolved against
+  the live library, newest first; missing files stay favourited for
+  relinking) and an idempotent `add`. Removal from the Favourites screen or
+  the player shows an Undo Snackbar (re-toggle). Mini-player heart skipped
+  (no space beside swipe window + transport buttons); notification action
+  and double-tap skipped. Empty state is the single spec sentence.

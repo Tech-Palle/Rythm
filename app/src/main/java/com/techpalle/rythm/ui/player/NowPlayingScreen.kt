@@ -28,12 +28,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +54,7 @@ import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.UpNextLogic
 import com.techpalle.rythm.ui.components.formatDuration
+import kotlinx.coroutines.launch
 
 /**
  * Full-player content, hosted by `PlayerSheet` when expanded (previously a
@@ -82,6 +87,28 @@ fun NowPlayingContent(
         return
     }
 
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val removedMessage = stringResource(R.string.removed_from_favourites)
+    val undoLabel = stringResource(R.string.undo)
+
+    fun toggleFavouriteWithUndo() {
+        val wasFavourite = isFavourite
+        onToggleFavourite(song.id)
+        if (wasFavourite) {
+            scope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = removedMessage,
+                    actionLabel = undoLabel,
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    onToggleFavourite(song.id)
+                }
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -177,7 +204,7 @@ fun NowPlayingContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             song.id.let { songId ->
-                IconButton(onClick = { onToggleFavourite(songId) }) {
+                IconButton(onClick = { toggleFavouriteWithUndo() }) {
                     Icon(
                         imageVector = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         contentDescription = stringResource(
@@ -236,6 +263,13 @@ fun NowPlayingContent(
             }
         }
         Spacer(Modifier.weight(1f))
+    }
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(16.dp),
+    )
     }
 
     if (showUpNext) {

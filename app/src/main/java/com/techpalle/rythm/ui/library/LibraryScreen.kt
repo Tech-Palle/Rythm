@@ -84,6 +84,8 @@ private data class SongRowHandlers(
     val onDetails: (Song) -> Unit,
     val onShare: (Song) -> Unit,
     val onDelete: (Song) -> Unit,
+    val favouriteIds: Set<Long>,
+    val onToggleFavourite: (Song) -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,6 +101,8 @@ fun LibraryScreen(
     onShuffleAllLibrary: (List<Song>) -> Unit = {},
     currentSongId: Long? = null,
     isPlaying: Boolean = false,
+    favouriteIds: Set<Long> = emptySet(),
+    onToggleFavourite: (Long) -> Unit = {},
     onPlayNext: (Song) -> Unit = {},
     onShareSong: (Song) -> Unit = {},
     onDeleteSong: (Song) -> Unit = {},
@@ -114,6 +118,8 @@ fun LibraryScreen(
         onDetails = { detailsSong = it },
         onShare = onShareSong,
         onDelete = { deleteCandidate = it },
+        favouriteIds = favouriteIds,
+        onToggleFavourite = { song -> onToggleFavourite(song.id) },
     )
 
     if (state.detail != null) {
@@ -435,6 +441,9 @@ private fun LibrarySongRow(
         isCurrentlyPlaying = song.id == currentSongId,
         isUnavailable = !song.isAvailable,
         isPlaying = isPlaying,
+        isFavourite = song.id in handlers.favouriteIds,
+        onToggleFavourite = handlers.onToggleFavourite,
+        showFavouriteIndicator = true,
         onClick = onClick,
         onPlayNext = handlers.onPlayNext,
         onGoToAlbum = handlers.onGoToAlbum,
