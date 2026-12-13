@@ -123,6 +123,16 @@ repeat persistence does not exist yet. Plan per feature (extend, never duplicate
   frozen bars when paused) integrated in `SongRow`; `isPlaying` hoisted once
   per screen, `isCurrent` computed per row; previews.
 
+Status: implemented on `feat/player-controls` — F1 `bfc99c4`, F2 `6680fea`,
+F3 `7b21645`, F4 `94e419f`, F5 `e96bf08`, F6 `4500230`, self-review `23bc6b9`,
+build fixes `49b6658`. Verified: `:app:compileDebugKotlin
+:app:compileDebugUnitTestKotlin` clean; `:app:testDebugUnitTest` PASS
+(24 tests, 0 failures — incl. new `FormattingTest`, `RepeatModeTest`,
+`UpNextLogicTest`); `assembleDebug lintDebug` PASS (warnings only, incl.
+pre-existing ones). Manual device checks NOT RUN (`adb devices` empty).
+Known limitation (out of scope): the queue is not persisted/restored after a
+full process kill; controller rebind restores state from the service only.
+
 ## Verification log
 
 | What | How | Result |

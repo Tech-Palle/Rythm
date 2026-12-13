@@ -115,3 +115,44 @@ cleanup; Details fields; fixed 52 dp thumbnail row). Implementation choices:
 - Committed `gradlew` has CRLF endings that break its shebang under WSL;
   normalize to LF for local builds and restore before committing (see AGENTS.md).
 - Device testing of Delete/Share only with generated files under `/sdcard/Music`.
+
+## Player controls (13 Dec 2026, `feat/player-controls`)
+
+Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
+`feat/ui-library-redesign` is that same branch in this repo).
+
+- **Shuffle implementation (deviation from brief preference, forced by API):**
+  Media3 1.11.1 exposes no public shuffle-order API — verified by inspecting
+  the AAR: no `DefaultShuffleOrder`, no `Player.setShuffleOrder`, no
+  `Timeline.getShuffleOrder`. The controller therefore bakes a Fisher-Yates
+  permutation into the timeline via the existing `QueueLogic.buildQueue`
+  (chosen song first, rest shuffled; a permutation, so no track repeats
+  back-to-back at the repeat-all wrap when size > 1) with Media3's own
+  shuffle mode kept off. Toggling shuffle rebuilds the timeline in original
+  order (or a fresh shuffle) at the current song/position. `playbackOrder`
+  in state is the identity mapping onto the timeline.
+- `PlaybackController.shuffleAll(songs)` is the single Shuffle All entry
+  point (items built on `Dispatchers.Default`, handed over once). The Songs
+  header uses it; contextual shuffles (Favourites, playlist Play+shuffle)
+  keep going through `PlayQueue(shuffle=true, source=…)` so their
+  "Playing from …" label stays correct. Every play call site now carries a
+  `QueueSource` (Library/Playlist/Album/Artist/Genre/Favourites/Search).
+- `RepeatMode` stays in `domain` (pre-existing) instead of moving to the
+  playback layer; its Media3 mapping is a Media3-free pure function mirroring
+  the `Player.REPEAT_MODE_*` constants (0/1/2) so it is unit-testable.
+  The mode is persisted in DataStore, applied once on controller connect,
+  and no longer reset when a new queue loads. ONE relies on Media3's
+  built-in semantics (manual Next still advances).
+- One position source: `PlaybackController.positionMs` (StateFlow), ticked
+  by `PlayerViewModel` every 400 ms only while playing **and** collected
+  (collector-count gated), plus immediate emission on pause/seek/track
+  events. Full player reads it in its progress section; mini player reads
+  it via `snapshotFlow` into an `Animatable` drawn in the draw phase.
+- Up Next rows are keyed by a per-entry uid stored in MediaItem metadata
+  extras (survives the session boundary, unlike `localConfiguration.tag`).
+  Drag handles show only with shuffle off (assumption recorded per brief);
+  drag is handle-based vertical drag in 64 dp row steps.
+- Gradle build cache enabled (`org.gradle.caching=true` added;
+  `org.gradle.parallel=true` was already set).
+- Out of scope (known limitation): persisting/restoring the queue after a
+  full process kill.
