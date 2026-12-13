@@ -53,7 +53,9 @@ import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.UpNextLogic
+import com.techpalle.rythm.ui.components.PlayerActionButton
 import com.techpalle.rythm.ui.components.formatDuration
+import com.techpalle.rythm.ui.theme.favouriteTint
 import kotlinx.coroutines.launch
 
 /**
@@ -203,26 +205,29 @@ fun NowPlayingContent(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            song.id.let { songId ->
-                IconButton(onClick = { toggleFavouriteWithUndo() }) {
-                    Icon(
-                        imageVector = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = stringResource(
-                            if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
-                        ),
-                    )
-                }
-            }
-            IconButton(
+            PlayerActionButton(
+                icon = Icons.Filled.FavoriteBorder,
+                activeIcon = Icons.Filled.Favorite,
+                active = isFavourite,
+                activeTint = favouriteTint(),
+                popOnToggle = true,
+                contentDescription = stringResource(
+                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+                ),
+                stateDescription = stringResource(
+                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+                ),
+                onClick = { toggleFavouriteWithUndo() },
+            )
+            PlayerActionButton(
+                icon = Icons.Filled.Shuffle,
+                active = state.shuffle,
+                contentDescription = stringResource(R.string.shuffle),
+                stateDescription = stringResource(
+                    if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off,
+                ),
                 onClick = { onEvent(PlayerEvent.ToggleShuffle) },
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Shuffle,
-                    contentDescription = stringResource(R.string.shuffle),
-                    tint = if (state.shuffle) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface,
-                )
-            }
+            )
             IconButton(onClick = { onEvent(PlayerEvent.Previous) }) {
                 Icon(
                     imageVector = Icons.Filled.SkipPrevious,
@@ -244,23 +249,19 @@ fun NowPlayingContent(
                     contentDescription = stringResource(R.string.next),
                 )
             }
-            IconButton(onClick = { onEvent(PlayerEvent.CycleRepeat) }) {
-                val label = when (state.repeat) {
-                    RepeatMode.OFF -> R.string.repeat_off
-                    RepeatMode.ALL -> R.string.repeat_all
-                    RepeatMode.ONE -> R.string.repeat_one
-                }
-                Icon(
-                    imageVector = if (state.repeat == RepeatMode.ONE) {
-                        Icons.Filled.RepeatOne
-                    } else {
-                        Icons.Filled.Repeat
-                    },
-                    contentDescription = stringResource(label),
-                    tint = if (state.repeat != RepeatMode.OFF) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface,
-                )
+            val repeatLabel = when (state.repeat) {
+                RepeatMode.OFF -> R.string.repeat_off
+                RepeatMode.ALL -> R.string.repeat_all
+                RepeatMode.ONE -> R.string.repeat_one
             }
+            PlayerActionButton(
+                icon = Icons.Filled.Repeat,
+                activeIcon = Icons.Filled.RepeatOne,
+                active = state.repeat != RepeatMode.OFF,
+                contentDescription = stringResource(repeatLabel),
+                stateDescription = stringResource(repeatLabel),
+                onClick = { onEvent(PlayerEvent.CycleRepeat) },
+            )
         }
         Spacer(Modifier.weight(1f))
     }

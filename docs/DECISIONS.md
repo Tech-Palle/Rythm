@@ -190,3 +190,8 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
   the player shows an Undo Snackbar (re-toggle). Mini-player heart skipped
   (no space beside swipe window + transport buttons); notification action
   and double-tap skipped. Empty state is the single spec sentence.
+- F11: one `PlayerActionButton` (in `ui/components`) + `ControlStyle` tokens.
+  Active state is never color alone: glyph swap (filled/outlined heart,
+  RepeatOne), tonal circle, and a 4 dp dot. Tint cross-fades 180 ms;
+  favourite pops 1.0→1.2→1.0. `favouriteTint` light/dark tokens added in
+  `ui/theme/Color.kt`. Mini player has no toggles to mirror.

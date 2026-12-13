@@ -41,6 +41,7 @@ import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.PlaylistSong
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.theme.RythmTheme
+import com.techpalle.rythm.ui.theme.favouriteTint
 
 /**
  * Uniform song row used everywhere songs appear (Songs, album/artist/genre
@@ -148,7 +149,7 @@ fun SongRow(
                         imageVector = Icons.Filled.Favorite,
                         contentDescription = null,
                         modifier = Modifier.size(12.dp),
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = favouriteTint(),
                     )
                 }
             }
