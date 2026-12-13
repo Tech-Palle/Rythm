@@ -115,6 +115,8 @@
     <!-- Delete confirmation -->
     <string name="delete_song_title">Delete song?</string>
     <string name="delete_song_message">“%1$s” will be permanently deleted from this device.</string>
+    <string name="no_results">No results for “%1$s”</string>
+    <string name="clear">Clear</string>
 
     <!-- SongRow overflow menu -->
     <string name="play_next">Play next</string>

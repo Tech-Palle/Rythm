@@ -40,6 +40,8 @@ import com.techpalle.rythm.ui.library.LibraryViewModel
 import com.techpalle.rythm.ui.navigation.RythmNavHost
 import com.techpalle.rythm.ui.playlists.PlaylistEvent
 import com.techpalle.rythm.ui.playlists.PlaylistViewModel
+import com.techpalle.rythm.ui.search.SearchEvent
+import com.techpalle.rythm.ui.search.SearchViewModel
 import com.techpalle.rythm.ui.player.PlayerEvent
 import com.techpalle.rythm.ui.player.PlayerViewModel
 import com.techpalle.rythm.ui.theme.RythmTheme
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
     private var playerViewModel: PlayerViewModel? = null
     private var favouriteViewModel: FavouriteViewModel? = null
     private var playlistViewModel: PlaylistViewModel? = null
+    private var searchViewModel: SearchViewModel? = null
     private var pendingPlay: (() -> Unit)? = null
     private var container: AppContainer? = null
     private val deleteScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -164,15 +167,25 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                 )
+                val searchVm: SearchViewModel = viewModel(
+                    factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                            return SearchViewModel(container.musicRepository) as T
+                        }
+                    },
+                )
                 libraryViewModel = libraryVm
                 playerViewModel = playerVm
                 favouriteViewModel = favouriteVm
                 playlistViewModel = playlistVm
+                searchViewModel = searchVm
 
                 val libraryState by libraryVm.uiState.collectAsStateWithLifecycle()
                 val playerState by playerVm.uiState.collectAsStateWithLifecycle()
                 val favouriteIds by favouriteVm.favouriteIds.collectAsStateWithLifecycle()
                 val playlistState by playlistVm.uiState.collectAsStateWithLifecycle()
+                val searchState by searchVm.uiState.collectAsStateWithLifecycle()
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
                 var showPermissionDialog by remember { mutableStateOf(false) }
 
@@ -224,6 +237,8 @@ class MainActivity : ComponentActivity() {
                     },
                     onShareSong = { song -> shareSong(song) },
                     onDeleteSong = { song -> deleteSongs(listOf(song)) },
+                    searchState = searchState,
+                    onSearchEvent = searchVm::onEvent,
                 )
 
                 songToAdd?.let { song ->

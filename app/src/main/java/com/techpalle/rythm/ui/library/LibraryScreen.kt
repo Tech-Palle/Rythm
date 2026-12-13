@@ -29,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
@@ -99,6 +98,7 @@ fun LibraryScreen(
     onPlayNext: (Song) -> Unit = {},
     onShareSong: (Song) -> Unit = {},
     onDeleteSong: (Song) -> Unit = {},
+    onSearchClick: () -> Unit = {},
 ) {
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
@@ -132,6 +132,7 @@ fun LibraryScreen(
             onShuffleAll = onShuffleAll,
             handlers = handlers,
             currentSongId = currentSongId,
+            onSearchClick = onSearchClick,
         )
     }
 
@@ -170,12 +171,12 @@ private fun LibraryHome(
     onShuffleAll: (List<Song>) -> Unit,
     handlers: SongRowHandlers,
     currentSongId: Long?,
+    onSearchClick: () -> Unit,
 ) {
-    val q = state.query.trim().lowercase()
-    val songs = if (q.isEmpty()) state.songs else state.songs.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q) }
-    val albums = if (q.isEmpty()) state.albums else state.albums.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) }
-    val artists = if (q.isEmpty()) state.artists else state.artists.filter { it.name.lowercase().contains(q) }
-    val genres = if (q.isEmpty()) state.genres else state.genres.filter { it.name.lowercase().contains(q) }
+    val songs = state.songs
+    val albums = state.albums
+    val artists = state.artists
+    val genres = state.genres
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -183,8 +184,7 @@ private fun LibraryHome(
             RythmTopBar(
                 title = stringResource(R.string.library_title),
                 searchEnabled = true,
-                searchActive = state.searchActive,
-                onSearchClick = { onEvent(LibraryEvent.ToggleSearch) },
+                onSearchClick = onSearchClick,
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -208,16 +208,6 @@ private fun LibraryHome(
                 onPlayAll = onPlayAll,
                 onShuffleAll = onShuffleAll,
             )
-
-            if (state.searchActive) {
-                OutlinedTextField(
-                    value = state.query,
-                    onValueChange = { onEvent(LibraryEvent.QueryChanged(it)) },
-                    placeholder = { Text(stringResource(R.string.search_library)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                )
-            }
 
             var dragAccum by remember { mutableFloatStateOf(0f) }
             Box(
@@ -256,7 +246,7 @@ private fun LibraryHome(
 /**
  * Count/action header pinned under the tab row: the current tab's item count
  * on the start, Play all / Shuffle all (Songs tab only) and the sort menu on
- * the end. Counts reflect the active search filter.
+ * the end.
  */
 @Composable
 private fun LibraryCountHeader(

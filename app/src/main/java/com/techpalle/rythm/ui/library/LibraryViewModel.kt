@@ -32,8 +32,6 @@ data class LibraryUiState(
     val detailTitle: String = "",
     val detailSongs: List<Song> = emptyList(),
     val detailAlbums: List<Album> = emptyList(),
-    val query: String = "",
-    val searchActive: Boolean = false,
     val sortChoices: Map<LibraryTab, SortChoice> =
         LibraryTab.entries.associateWith { SortChoice.defaultFor(it) },
 )
@@ -46,8 +44,6 @@ sealed interface LibraryEvent {
     data class OpenGenre(val id: Long) : LibraryEvent
     data object Back : LibraryEvent
     data class PermissionResult(val granted: Boolean) : LibraryEvent
-    data class QueryChanged(val query: String) : LibraryEvent
-    data object ToggleSearch : LibraryEvent
     data class SortKeySelected(val tab: LibraryTab, val key: String) : LibraryEvent
     data class SortDirectionSelected(val tab: LibraryTab, val ascending: Boolean) : LibraryEvent
 }
@@ -114,11 +110,6 @@ class LibraryViewModel(
                 if (event.granted) viewModelScope.launch { repository.refresh() }
             }
 
-            is LibraryEvent.QueryChanged -> _uiState.update { it.copy(query = event.query) }
-            LibraryEvent.ToggleSearch -> _uiState.update {
-                val next = !it.searchActive
-                it.copy(searchActive = next, query = if (next) it.query else "")
-            }
             is LibraryEvent.SortKeySelected ->
                 updateSort(event.tab) { it.copy(key = event.key) }
             is LibraryEvent.SortDirectionSelected ->
