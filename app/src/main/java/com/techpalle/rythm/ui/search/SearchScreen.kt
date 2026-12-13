@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -23,7 +22,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -48,7 +46,7 @@ import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
-import com.techpalle.rythm.ui.components.SongDetailsSheet
+import com.techpalle.rythm.ui.components.SongActionDialogs
 import com.techpalle.rythm.ui.components.SongRow
 
 /**
@@ -185,27 +183,16 @@ fun SearchScreen(
         }
     }
 
-    detailsSong?.let { song ->
-        SongDetailsSheet(song = song, onDismiss = { detailsSong = null })
-    }
-    deleteCandidate?.let { song ->
-        AlertDialog(
-            onDismissRequest = { deleteCandidate = null },
-            title = { Text(stringResource(R.string.delete_song_title)) },
-            text = { Text(stringResource(R.string.delete_song_message, song.title)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteCandidate = null
-                    onDelete(song)
-                }) { Text(stringResource(R.string.delete)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteCandidate = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
+    SongActionDialogs(
+        detailsSong = detailsSong,
+        deleteCandidate = deleteCandidate,
+        onDismissDetails = { detailsSong = null },
+        onDismissDelete = { deleteCandidate = null },
+        onConfirmDelete = { song ->
+            deleteCandidate = null
+            onDelete(song)
+        },
+    )
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package com.techpalle.rythm.ui.components
 
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
@@ -24,6 +25,7 @@ fun RythmTopBar(
     searchEnabled: Boolean = false,
     onSearchClick: () -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null,
+    actions: @Composable RowScope.() -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     LargeTopAppBar(
@@ -37,6 +39,7 @@ fun RythmTopBar(
                     )
                 }
             }
+            actions()
         },
         scrollBehavior = scrollBehavior,
         modifier = modifier,

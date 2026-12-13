@@ -63,6 +63,9 @@ fun SongRow(
     onShare: (Song) -> Unit = {},
     onDelete: (Song) -> Unit = {},
     onRemoveFromPlaylist: ((PlaylistSong) -> Unit)? = null,
+    playlistSong: PlaylistSong? = null,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val titleColor: Color = when {
@@ -135,6 +138,9 @@ fun SongRow(
             onShare = onShare,
             onDelete = onDelete,
             onRemoveFromPlaylist = onRemoveFromPlaylist,
+            playlistSong = playlistSong,
+            onMoveUp = onMoveUp,
+            onMoveDown = onMoveDown,
         )
     }
 }
@@ -150,6 +156,9 @@ private fun SongRowOverflow(
     onShare: (Song) -> Unit,
     onDelete: (Song) -> Unit,
     onRemoveFromPlaylist: ((PlaylistSong) -> Unit)?,
+    playlistSong: PlaylistSong?,
+    onMoveUp: (() -> Unit)?,
+    onMoveDown: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -222,7 +231,7 @@ private fun SongRowOverflow(
                     onClick = {
                         dismissAnd {
                             onRemoveFromPlaylist(
-                                PlaylistSong(
+                                playlistSong ?: PlaylistSong(
                                     itemId = 0,
                                     songId = song.id,
                                     position = 0,
@@ -236,6 +245,18 @@ private fun SongRowOverflow(
                         }
                     },
                     text = { Text(stringResource(R.string.remove_from_playlist)) },
+                )
+            }
+            if (onMoveUp != null) {
+                DropdownMenuItem(
+                    onClick = { dismissAnd(onMoveUp) },
+                    text = { Text(stringResource(R.string.move_up)) },
+                )
+            }
+            if (onMoveDown != null) {
+                DropdownMenuItem(
+                    onClick = { dismissAnd(onMoveDown) },
+                    text = { Text(stringResource(R.string.move_down)) },
                 )
             }
             DropdownMenuItem(

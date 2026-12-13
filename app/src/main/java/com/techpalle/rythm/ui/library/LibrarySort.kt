@@ -49,6 +49,8 @@ object LibrarySort {
     const val KEY_SONG_COUNT = "song_count"
     const val KEY_ALBUM_COUNT = "album_count"
     const val KEY_NAME = "name"
+    const val KEY_DATE_CREATED = "date_created"
+    const val KEY_DATE_UPDATED = "date_updated"
 
     fun sortSongs(
         songs: List<Song>,

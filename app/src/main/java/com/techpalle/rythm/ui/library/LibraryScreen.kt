@@ -58,9 +58,8 @@ import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.components.CountActionHeader
-import androidx.compose.material3.AlertDialog
 import com.techpalle.rythm.ui.components.RythmTopBar
-import com.techpalle.rythm.ui.components.SongDetailsSheet
+import com.techpalle.rythm.ui.components.SongActionDialogs
 import com.techpalle.rythm.ui.components.SongRow
 import com.techpalle.rythm.ui.components.SortMenu
 import com.techpalle.rythm.ui.components.SortOption
@@ -136,27 +135,16 @@ fun LibraryScreen(
         )
     }
 
-    detailsSong?.let { song ->
-        SongDetailsSheet(song = song, onDismiss = { detailsSong = null })
-    }
-    deleteCandidate?.let { song ->
-        AlertDialog(
-            onDismissRequest = { deleteCandidate = null },
-            title = { Text(stringResource(R.string.delete_song_title)) },
-            text = { Text(stringResource(R.string.delete_song_message, song.title)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteCandidate = null
-                    onDeleteSong(song)
-                }) { Text(stringResource(R.string.delete)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteCandidate = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
+    SongActionDialogs(
+        detailsSong = detailsSong,
+        deleteCandidate = deleteCandidate,
+        onDismissDetails = { detailsSong = null },
+        onDismissDelete = { deleteCandidate = null },
+        onConfirmDelete = { song ->
+            deleteCandidate = null
+            onDeleteSong(song)
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

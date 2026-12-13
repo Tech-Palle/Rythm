@@ -150,7 +150,11 @@ class MainActivity : ComponentActivity() {
                     factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                            return FavouriteViewModel(container.favouriteRepository) as T
+                            return FavouriteViewModel(
+                                repository = container.favouriteRepository,
+                                musicRepository = container.musicRepository,
+                                sortPreferences = container.sortPreferences,
+                            ) as T
                         }
                     },
                 )
@@ -161,6 +165,7 @@ class MainActivity : ComponentActivity() {
                             return PlaylistViewModel(
                                 repository = container.playlistRepository,
                                 musicRepository = container.musicRepository,
+                                sortPreferences = container.sortPreferences,
                                 onPlay = { songs, index -> playSongs(songs, index) },
                                 alreadyInPlaylistMessage = getString(R.string.already_in_playlist),
                             ) as T
@@ -186,6 +191,7 @@ class MainActivity : ComponentActivity() {
                 val favouriteIds by favouriteVm.favouriteIds.collectAsStateWithLifecycle()
                 val playlistState by playlistVm.uiState.collectAsStateWithLifecycle()
                 val searchState by searchVm.uiState.collectAsStateWithLifecycle()
+                val favouritesState by favouriteVm.uiState.collectAsStateWithLifecycle()
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
                 var showPermissionDialog by remember { mutableStateOf(false) }
 
@@ -239,6 +245,9 @@ class MainActivity : ComponentActivity() {
                     onDeleteSong = { song -> deleteSongs(listOf(song)) },
                     searchState = searchState,
                     onSearchEvent = searchVm::onEvent,
+                    favouritesState = favouritesState,
+                    onFavouriteEvent = favouriteVm::onEvent,
+                    songById = { id -> container.musicRepository.findSong(id) },
                 )
 
                 songToAdd?.let { song ->
