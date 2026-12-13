@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.techpalle.rythm.data.FavouriteRepositoryImpl
 import com.techpalle.rythm.data.MediaStoreMusicRepository
 import com.techpalle.rythm.data.PlaylistRepositoryImpl
+import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.data.local.RythmDatabase
 import com.techpalle.rythm.domain.repository.FavouriteRepository
 import com.techpalle.rythm.domain.repository.MusicRepository
@@ -35,4 +36,6 @@ class AppContainer(context: Context) {
     }
 
     val playbackController: PlaybackController by lazy { PlaybackController(appContext) }
+
+    val sortPreferences: SortPreferences by lazy { SortPreferences(appContext) }
 }

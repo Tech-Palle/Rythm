@@ -97,6 +97,8 @@
     <string name="sort_by_album_count">Album count</string>
     <string name="sort_by_date_created">Date created</string>
     <string name="sort_by_date_updated">Date updated</string>
+    <string name="play_all">Play all</string>
+    <string name="shuffle_all">Shuffle all</string>
 
     <!-- SongRow overflow menu -->
     <string name="play_next">Play next</string>

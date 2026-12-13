@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -58,7 +60,10 @@ import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.ui.components.CountActionHeader
 import com.techpalle.rythm.ui.components.RythmTopBar
+import com.techpalle.rythm.ui.components.SortMenu
+import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.components.formatDuration
 
 private val TAB_LABELS = listOf(
@@ -78,6 +83,8 @@ fun LibraryScreen(
     favouriteIds: Set<Long> = emptySet(),
     onToggleFavourite: (Long) -> Unit = {},
     onAddToPlaylist: (Song) -> Unit = {},
+    onPlayAll: (List<Song>) -> Unit = {},
+    onShuffleAll: (List<Song>) -> Unit = {},
 ) {
     if (state.detail != null) {
         BackHandler { onEvent(LibraryEvent.Back) }
@@ -98,6 +105,8 @@ fun LibraryScreen(
             favouriteIds = favouriteIds,
             onToggleFavourite = onToggleFavourite,
             onAddToPlaylist = onAddToPlaylist,
+            onPlayAll = onPlayAll,
+            onShuffleAll = onShuffleAll,
         )
     }
 }
@@ -112,6 +121,8 @@ private fun LibraryHome(
     favouriteIds: Set<Long>,
     onToggleFavourite: (Long) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onPlayAll: (List<Song>) -> Unit,
+    onShuffleAll: (List<Song>) -> Unit,
 ) {
     val q = state.query.trim().lowercase()
     val songs = if (q.isEmpty()) state.songs else state.songs.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q) }
@@ -141,6 +152,15 @@ private fun LibraryHome(
                     )
                 }
             }
+
+            LibraryCountHeader(
+                state = state,
+                filteredCounts = intArrayOf(songs.size, albums.size, artists.size, genres.size),
+                songsTabSongs = songs,
+                onEvent = onEvent,
+                onPlayAll = onPlayAll,
+                onShuffleAll = onShuffleAll,
+            )
 
             if (state.searchActive) {
                 OutlinedTextField(
@@ -184,6 +204,96 @@ private fun LibraryHome(
             }
         }
     }
+}
+
+/**
+ * Count/action header pinned under the tab row: the current tab's item count
+ * on the start, Play all / Shuffle all (Songs tab only) and the sort menu on
+ * the end. Counts reflect the active search filter.
+ */
+@Composable
+private fun LibraryCountHeader(
+    state: LibraryUiState,
+    filteredCounts: IntArray,
+    songsTabSongs: List<Song>,
+    onEvent: (LibraryEvent) -> Unit,
+    onPlayAll: (List<Song>) -> Unit,
+    onShuffleAll: (List<Song>) -> Unit,
+) {
+    val tab = LibraryTab.fromIndex(state.tab)
+    val count = filteredCounts[state.tab]
+    val countText = when (tab) {
+        LibraryTab.SONGS -> countLabel(count, R.string.song_count_one, R.string.song_count_other)
+        LibraryTab.ALBUMS -> countLabel(count, R.string.album_count_one, R.string.album_count_other)
+        LibraryTab.ARTISTS -> countLabel(count, R.string.artist_count_one, R.string.artist_count_other)
+        LibraryTab.GENRES -> countLabel(count, R.string.genre_count_one, R.string.genre_count_other)
+    }
+    val choice = state.sortChoices.getValue(tab)
+
+    CountActionHeader(countText = countText) {
+        if (tab == LibraryTab.SONGS) {
+            TextButton(
+                onClick = { onPlayAll(songsTabSongs) },
+                enabled = songsTabSongs.isNotEmpty(),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.play_all))
+            }
+            TextButton(
+                onClick = { onShuffleAll(songsTabSongs) },
+                enabled = songsTabSongs.isNotEmpty(),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Shuffle,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.shuffle_all))
+            }
+        }
+        SortMenu(
+            options = sortOptionsFor(tab),
+            selectedKey = choice.key,
+            ascending = choice.ascending,
+            onSelectKey = { onEvent(LibraryEvent.SortKeySelected(tab, it)) },
+            onSelectDirection = { onEvent(LibraryEvent.SortDirectionSelected(tab, it)) },
+        )
+    }
+}
+
+@Composable
+private fun countLabel(count: Int, oneRes: Int, otherRes: Int): String =
+    stringResource(if (count == 1) oneRes else otherRes, count)
+
+private fun sortOptionsFor(tab: LibraryTab): List<SortOption> = when (tab) {
+    LibraryTab.SONGS -> listOf(
+        SortOption(LibrarySort.KEY_TITLE, R.string.sort_by_title),
+        SortOption(LibrarySort.KEY_ARTIST, R.string.sort_by_artist),
+        SortOption(LibrarySort.KEY_ALBUM, R.string.sort_by_album),
+        SortOption(LibrarySort.KEY_DATE_ADDED, R.string.sort_by_date_added),
+        SortOption(LibrarySort.KEY_DURATION, R.string.sort_by_duration),
+    )
+    LibraryTab.ALBUMS -> listOf(
+        SortOption(LibrarySort.KEY_TITLE, R.string.sort_by_title),
+        SortOption(LibrarySort.KEY_ARTIST, R.string.sort_by_artist),
+        SortOption(LibrarySort.KEY_YEAR, R.string.sort_by_year),
+        SortOption(LibrarySort.KEY_SONG_COUNT, R.string.sort_by_song_count),
+    )
+    LibraryTab.ARTISTS -> listOf(
+        SortOption(LibrarySort.KEY_NAME, R.string.sort_by_name),
+        SortOption(LibrarySort.KEY_SONG_COUNT, R.string.sort_by_song_count),
+        SortOption(LibrarySort.KEY_ALBUM_COUNT, R.string.sort_by_album_count),
+    )
+    LibraryTab.GENRES -> listOf(
+        SortOption(LibrarySort.KEY_NAME, R.string.sort_by_name),
+        SortOption(LibrarySort.KEY_SONG_COUNT, R.string.sort_by_song_count),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

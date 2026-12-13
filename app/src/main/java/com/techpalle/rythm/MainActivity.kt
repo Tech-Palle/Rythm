@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
                             return LibraryViewModel(
                                 repository = container.musicRepository,
+                                sortPreferences = container.sortPreferences,
                                 hasPermission = {
                                     ContextCompat.checkSelfPermission(
                                         this@MainActivity,
@@ -171,6 +172,8 @@ class MainActivity : ComponentActivity() {
                     playlistState = playlistState,
                     onPlaylistEvent = playlistVm::onEvent,
                     onAddToPlaylist = { songToAdd = it },
+                    onPlayAll = { songs -> playSongs(songs, 0, shuffle = false) },
+                    onShuffleAll = { songs -> playSongs(songs, 0, shuffle = true) },
                 )
 
                 songToAdd?.let { song ->
@@ -208,9 +211,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Notification permission is requested in context, when playback starts. */
-    private fun playSongs(songs: List<Song>, index: Int) {
+    private fun playSongs(songs: List<Song>, index: Int, shuffle: Boolean = false) {
         val play = {
-            playerViewModel?.onEvent(PlayerEvent.PlayQueue(songs, index))
+            playerViewModel?.onEvent(PlayerEvent.PlayQueue(songs, index, shuffle))
             Unit
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
