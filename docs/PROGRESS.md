@@ -87,6 +87,42 @@ Six ordered commits implementing the phase brief (all MCQ defaults adopted):
   feel, search focus/navigation, delete system dialogs (test with generated
   files under `/sdcard/Music` only), Play next, sort persistence across restarts.
 
+## Player controls — plan (`feat/player-controls`, 13 Dec 2026)
+
+Base: `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; brief's
+`feat/ui-library-redesign` is that same branch here). Orientation (read-only):
+`PlaybackController` is the source of truth (`playQueue` Kotlin-shuffles via
+`QueueLogic.buildQueue` *and* sets Media3 shuffle — to be redesigned);
+`PlayerUiState` is published on listener events plus a 500 ms poll loop in
+`PlayerViewModel`; `NowPlayingScreen` slider follows position via
+`LaunchedEffect` (jitters while dragging), one Repeat icon for all modes, no
+queue UI; `MiniPlayer` has no progress; `SongRow` has no playing indicator;
+`formatDuration` (mm:ss / h:mm:ss) already exists in `ui/components/Formatting.kt`;
+repeat persistence does not exist yet. Plan per feature (extend, never duplicate):
+
+- **F1 Progress bar:** shared position `StateFlow` in controller ticked only
+  while playing + collected (replaces poll loop); `ProgressSection` in
+  `NowPlayingScreen` (drag preview, seek on release, disabled/`--:--` for zero
+  duration, buffering spinner, reset per track); `isBuffering` in state;
+  formatter tests.
+- **F2 Shuffle All:** `PlaybackController.shuffleAll()` (items built on
+  `Dispatchers.Default`, handed over once); queue kept in original order with
+  Media3 `DefaultShuffleOrder(startIndex, …)` so shuffle-off restores order;
+  `QueueSource` label stored with the queue, shown in player + Up Next.
+- **F3 Repeat:** cycle/mapping pure functions in `QueueLogic` (+tests); mode
+  persisted in DataStore (`SortPreferences`), applied on controller connect;
+  RepeatOne icon for ONE, tinted when active.
+- **F4 Up Next:** per-entry uid in `MediaItem` metadata extras; queue snapshot
+  (`QueueEntry` list + playback order) in `PlayerUiState`; pure `UpNextLogic`
+  (+tests); bottom sheet with Now Playing / Up Next, tap-to-jump, swipe-remove,
+  drag-reorder only when shuffle is off.
+- **F5 Mini-player progress:** 3 dp line at the mini-player bottom edge drawn
+  in the draw phase from the shared position flow (animated, snaps to 0 on
+  track change, no layout-height change).
+- **F6 Equalizer:** `EqualizerIndicator` (infinite transition while playing,
+  frozen bars when paused) integrated in `SongRow`; `isPlaying` hoisted once
+  per screen, `isCurrent` computed per row; previews.
+
 ## Verification log
 
 | What | How | Result |
