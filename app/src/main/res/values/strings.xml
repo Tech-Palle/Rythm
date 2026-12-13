@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Rythm</string>
+    <string name="foundation_ready">Rythm foundation is ready.</string>
+
+    <string name="library_title">Library</string>
+    <string name="tab_songs">Songs</string>
+    <string name="tab_albums">Albums</string>
+    <string name="tab_artists">Artists</string>
+    <string name="tab_genres">Genres</string>
+    <string name="refresh">Refresh</string>
+    <string name="back">Back</string>
+    <string name="loading">Loading…</string>
+
+    <string name="permission_title">Music access needed</string>
+    <string name="permission_body">Rythm needs access to the audio files on your device to show your music.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="permission_needed_icon">Permission needed</string>
+
+    <string name="empty_library_title">No music found</string>
+    <string name="empty_library_body">Add music to your device, then tap refresh.</string>
+
+    <string name="songs_count">%1$d songs</string>
+    <string name="albums_count">%1$d albums</string>
+    <string name="artists_count">%1$d artists</string>
+    <string name="genres_count">%1$d genres</string>
+    <string name="album_art">Album art</string>
+    <string name="song_item">%1$s by %2$s</string>
+
+    <string name="unknown_artist">Unknown artist</string>
+    <string name="unknown_album">Unknown album</string>
+    <string name="unknown_genre">Unknown genre</string>
+    <string name="unknown_song">Unknown song</string>
+
+    <string name="playlists_title">Playlists</string>
+    <string name="favourites_title">Favourites</string>
+    <string name="coming_later">Available in a later milestone.</string>
+</resources>

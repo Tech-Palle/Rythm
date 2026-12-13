@@ -1,0 +1,72 @@
+# AGENTS.md — Rythm
+
+Read this first. The owner is **Srinu**. Keep this file current at the end of
+every work session. Long-form history lives in `docs/PROGRESS.md`.
+
+## Build and test
+
+Toolchain lives in WSL2 Ubuntu user space (nothing installed system-wide):
+
+- JDK: `~/tools/jdk21` (Temurin 21 LTS)
+- Android SDK: `~/tools/android-sdk` (platform 37.2, build-tools 36.0.0, platform-tools)
+- Gradle 9.6.0 via the committed wrapper
+
+Repository is cloned at `C:\Users\srinivas\Downloads\Rythm`, visible to WSL as
+`/mnt/c/Users/srinivas/Downloads/Rythm`.
+
+From WSL:
+
+```bash
+export JAVA_HOME=$HOME/tools/jdk21
+export ANDROID_HOME=$HOME/tools/android-sdk
+cd /mnt/c/Users/srinivas/Downloads/Rythm
+./gradlew assembleDebug testDebugUnitTest lintDebug
+```
+
+`local.properties` (git-ignored) may be used instead of `ANDROID_HOME`.
+
+Git workflow: one `feat/mN-*` branch per milestone, small commits, push the
+branch only (no PRs, by owner decision). Never force-push. `main` must build.
+
+## Conventions
+
+- Kotlin + Jetpack Compose + Material 3, dynamic color on API 31+ with a
+  fallback palette.
+- `minSdk 26`, `targetSdk 37`, `compileSdk 37` with `compileSdkMinor = 2`.
+- AGP 9.5.3, Gradle 9.6.0, Kotlin 2.5.0, KSP 2.3.15 (see version catalog).
+- Package root `com.techpalle.rythm`.
+- Stateless screens: `XScreen(state: XUiState, onEvent: (XEvent) -> Unit)`.
+  ViewModels expose `StateFlow<XUiState>`.
+- No MediaStore, Room, or business logic inside composables.
+- All user-visible strings in `strings.xml`; all colors/type/shapes in `ui/theme`.
+- Room entities are plain data classes (never `@Parcelize`).
+- Version catalog at `gradle/libs.versions.toml`; add dependencies sparingly and
+  record each one in `docs/DECISIONS.md`.
+
+## Architecture summary
+
+```
+data/       MediaStore reader, Room entities/dao, repositories
+domain/     models (Song, Album, Artist, Genre, Playlist) + repository interfaces
+playback/   PlaybackService (MediaSessionService), controller wrapper, queue logic
+ui/         theme/, components/, library/, player/, playlists/, favourites/
+AppContainer.kt (manual DI), RythmApp.kt, MainActivity.kt
+```
+
+## Gotchas
+
+- **AGP 9 built-in Kotlin**: do NOT apply `org.jetbrains.kotlin.android`, do NOT
+  set `android.builtInKotlin=false`. Compose requires
+  `org.jetbrains.kotlin.plugin.compose`. Use KSP, never kapt.
+- **Room + `@Parcelize`** fails KSP under built-in Kotlin (google/ksp#3053).
+  Keep entities plain data classes.
+- Windows: the Android CLI download and emulator are unsupported. Install the
+  SDK command-line-tools zip in WSL instead. Quote package IDs with single
+  quotes: `sdkmanager 'platforms;android-36'` — otherwise PowerShell/WSL argv
+  handling splits on `;`.
+- No device is connected. Verification is CI-only; never claim runtime behavior
+  was tested on a device.
+- Add no permissions beyond the documented storage/notification ones without
+  asking. No INTERNET permission.
+- `applicationId` is confirmed as `com.techpalle.rythm` and is permanent after
+  Play upload.

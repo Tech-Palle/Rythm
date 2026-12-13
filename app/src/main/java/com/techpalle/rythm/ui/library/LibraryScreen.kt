@@ -1,0 +1,322 @@
+package com.techpalle.rythm.ui.library
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.techpalle.rythm.R
+import com.techpalle.rythm.domain.model.Album
+import com.techpalle.rythm.domain.model.Artist
+import com.techpalle.rythm.domain.model.Genre
+import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.ui.components.formatDuration
+
+private val TAB_LABELS = listOf(
+    R.string.tab_songs,
+    R.string.tab_albums,
+    R.string.tab_artists,
+    R.string.tab_genres,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryScreen(
+    state: LibraryUiState,
+    onEvent: (LibraryEvent) -> Unit,
+    onSongClick: (Song) -> Unit,
+    onOpenSettings: () -> Unit = {},
+) {
+    if (state.detail != null) {
+        BackHandler { onEvent(LibraryEvent.Back) }
+        DetailScreen(state = state, onEvent = onEvent, onSongClick = onSongClick)
+    } else {
+        LibraryHome(state = state, onEvent = onEvent, onSongClick = onSongClick, onOpenSettings = onOpenSettings)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryHome(
+    state: LibraryUiState,
+    onEvent: (LibraryEvent) -> Unit,
+    onSongClick: (Song) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.library_title)) },
+                actions = {
+                    IconButton(onClick = { onEvent(LibraryEvent.Refresh) }) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = stringResource(R.string.refresh),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            TabRow(selectedTabIndex = state.tab) {
+                TAB_LABELS.forEachIndexed { index, labelRes ->
+                    Tab(
+                        selected = state.tab == index,
+                        onClick = { onEvent(LibraryEvent.SelectTab(index)) },
+                        text = { Text(stringResource(labelRes)) },
+                    )
+                }
+            }
+
+            when {
+                !state.permissionGranted -> PermissionDenied(onOpenSettings)
+                state.isLoading && state.songs.isEmpty() -> Loading()
+                state.songs.isEmpty() -> EmptyLibrary()
+                else -> when (state.tab) {
+                    0 -> SongList(state.songs, onSongClick)
+                    1 -> AlbumList(state.albums) { onEvent(LibraryEvent.OpenAlbum(it)) }
+                    2 -> ArtistList(state.artists) { onEvent(LibraryEvent.OpenArtist(it)) }
+                    3 -> GenreList(state.genres) { onEvent(LibraryEvent.OpenGenre(it)) }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DetailScreen(
+    state: LibraryUiState,
+    onEvent: (LibraryEvent) -> Unit,
+    onSongClick: (Song) -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(state.detailTitle) },
+                navigationIcon = {
+                    IconButton(onClick = { onEvent(LibraryEvent.Back) }) {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+            if (state.detail is LibraryDetail.ArtistDetail && state.detailAlbums.isNotEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.albums_count, state.detailAlbums.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+                items(state.detailAlbums, key = { it.id }) { album ->
+                    AlbumRow(album = album, onClick = { onEvent(LibraryEvent.OpenAlbum(album.id)) })
+                }
+            }
+            if (state.detailSongs.isNotEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.songs_count, state.detailSongs.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+                items(state.detailSongs, key = { it.id }) { song ->
+                    SongRow(song = song, onClick = { onSongClick(song) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongList(songs: List<Song>, onClick: (Song) -> Unit) {
+    LazyColumn {
+        items(songs, key = { it.id }) { song -> SongRow(song, onClick) }
+    }
+}
+
+@Composable
+private fun AlbumList(albums: List<Album>, onClick: (Long) -> Unit) {
+    LazyColumn {
+        items(albums, key = { it.id }) { album -> AlbumRow(album) { onClick(album.id) } }
+    }
+}
+
+@Composable
+private fun ArtistList(artists: List<Artist>, onClick: (Long) -> Unit) {
+    LazyColumn {
+        items(artists, key = { it.id }) { artist ->
+            ListItem(
+                headlineContent = { Text(artist.name) },
+                supportingContent = {
+                    Text(
+                        stringResource(R.string.songs_count, artist.songCount) +
+                            " · " + stringResource(R.string.albums_count, artist.albumCount)
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .padding(8.dp),
+                    )
+                },
+                modifier = Modifier.clickable { onClick(artist.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun GenreList(genres: List<Genre>, onClick: (Long) -> Unit) {
+    LazyColumn {
+        items(genres, key = { it.id }) { genre ->
+            ListItem(
+                headlineContent = { Text(genre.name) },
+                supportingContent = { Text(stringResource(R.string.songs_count, genre.songCount)) },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.tertiaryContainer)
+                            .padding(8.dp),
+                    )
+                },
+                modifier = Modifier.clickable { onClick(genre.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SongRow(song: Song, onClick: (Song) -> Unit) {
+    ListItem(
+        headlineContent = { Text(song.title) },
+        supportingContent = {
+            Text(stringResource(R.string.song_item, song.artist, formatDuration(song.durationMs)))
+        },
+        leadingContent = { Artwork(uri = song.artworkUri) },
+        modifier = Modifier.clickable { onClick(song) },
+    )
+}
+
+@Composable
+private fun AlbumRow(album: Album, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(album.title) },
+        supportingContent = {
+            Text(stringResource(R.string.song_item, album.artist, stringResource(R.string.songs_count, album.songCount)))
+        },
+        leadingContent = { Artwork(uri = album.artworkUri) },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+@Composable
+private fun Artwork(uri: String?) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(
+            model = uri,
+            contentDescription = stringResource(R.string.album_art),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun Loading() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
+    }
+}
+
+@Composable
+private fun EmptyLibrary() {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        Text(stringResource(R.string.empty_library_title), style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.size(8.dp))
+        Text(stringResource(R.string.empty_library_body))
+    }
+}
+
+@Composable
+private fun PermissionDenied(onOpenSettings: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Lock,
+            contentDescription = stringResource(R.string.permission_needed_icon),
+            modifier = Modifier.size(64.dp),
+        )
+        Spacer(Modifier.size(16.dp))
+        Text(stringResource(R.string.permission_title), style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.size(8.dp))
+        Text(stringResource(R.string.permission_body))
+        Spacer(Modifier.size(16.dp))
+        androidx.compose.material3.Button(onClick = onOpenSettings) {
+            Text(stringResource(R.string.open_settings))
+        }
+    }
+}
