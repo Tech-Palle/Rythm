@@ -6,7 +6,11 @@ import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.PlaybackController
 import com.techpalle.rythm.playback.PlayerUiState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 sealed interface PlayerEvent {
@@ -33,12 +37,27 @@ class PlayerViewModel(
 
     val uiState: kotlinx.coroutines.flow.StateFlow<PlayerUiState> = controller.uiState
 
+    /** Live position for progress UI; ticks only while playing and collected. */
+    val positionMs: kotlinx.coroutines.flow.StateFlow<Long> = controller.positionMs
+
     init {
+        var tickerJob: Job? = null
         viewModelScope.launch {
-            while (true) {
-                delay(500)
-                controller.refresh()
-            }
+            combine(
+                uiState.map { it.isPlaying }.distinctUntilChanged(),
+                controller.positionMs.subscriptionCount,
+            ) { playing, collectors -> playing && collectors > 0 }
+                .collect { active ->
+                    tickerJob?.cancel()
+                    if (active) {
+                        tickerJob = launch {
+                            while (true) {
+                                delay(POSITION_TICK_MS)
+                                controller.refreshPosition()
+                            }
+                        }
+                    }
+                }
         }
     }
 
@@ -61,3 +80,5 @@ class PlayerViewModel(
         }
     }
 }
+
+private const val POSITION_TICK_MS = 400L

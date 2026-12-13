@@ -24,6 +24,7 @@ data class PlayerUiState(
     val repeat: RepeatMode = RepeatMode.OFF,
     val queueSize: Int = 0,
     val currentIndex: Int = -1,
+    val isBuffering: Boolean = false,
 )
 
 /**
@@ -42,6 +43,14 @@ class PlaybackController(context: Context) {
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    /**
+     * Live playback position, separate from [uiState] so the 400 ms ticker
+     * never recomposes state observers. Updated by [refreshPosition] while
+     * playing, and immediately on pause/seek/track events via [publish].
+     */
+    private val _positionMs = MutableStateFlow(0L)
+    val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
     private var controller: MediaController? = null
     private var songsById: Map<Long, Song> = emptyMap()
@@ -154,15 +163,23 @@ class PlaybackController(context: Context) {
 
     fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs)
+        refreshPosition()
     }
 
-    /** Called by the UI on a short interval so the progress slider moves. */
+    /** Reads the latest position into [positionMs]; called on a short tick while playing. */
+    fun refreshPosition() {
+        val c = controller ?: return
+        _positionMs.value = c.currentPosition.coerceAtLeast(0)
+    }
+
+    /** Full state republish (listener events). */
     fun refresh() = publish()
 
     private fun publish() {
         val c = controller ?: return
         val song = c.currentMediaItem?.mediaId?.toLongOrNull()?.let(songsById::get)
         val duration = if (c.duration == C.TIME_UNSET) song?.durationMs ?: 0L else c.duration
+        _positionMs.value = c.currentPosition.coerceAtLeast(0)
         _uiState.value = PlayerUiState(
             currentSong = song,
             isPlaying = c.isPlaying,
@@ -172,6 +189,7 @@ class PlaybackController(context: Context) {
             repeat = c.repeatMode.toRepeatMode(),
             queueSize = c.mediaItemCount,
             currentIndex = c.currentMediaItemIndex,
+            isBuffering = c.playbackState == Player.STATE_BUFFERING,
         )
     }
 

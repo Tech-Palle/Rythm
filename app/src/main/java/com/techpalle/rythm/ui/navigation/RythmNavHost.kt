@@ -12,6 +12,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -84,6 +85,7 @@ fun RythmNavHost(
     favouritesState: FavouritesUiState,
     onFavouriteEvent: (FavouriteEvent) -> Unit,
     songById: (Long) -> Song?,
+    positionMs: State<Long>,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -205,6 +207,7 @@ fun RythmNavHost(
             composable(Route.NOW_PLAYING) {
                 NowPlayingScreen(
                     state = playerState,
+                    positionMs = positionMs,
                     onEvent = onPlayerEvent,
                     onBack = { navController.popBackStack() },
                     isFavourite = playerState.currentSong?.id in favouriteIds,

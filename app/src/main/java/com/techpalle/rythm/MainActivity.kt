@@ -188,6 +188,7 @@ class MainActivity : ComponentActivity() {
 
                 val libraryState by libraryVm.uiState.collectAsStateWithLifecycle()
                 val playerState by playerVm.uiState.collectAsStateWithLifecycle()
+                val positionMs by playerVm.positionMs.collectAsStateWithLifecycle()
                 val favouriteIds by favouriteVm.favouriteIds.collectAsStateWithLifecycle()
                 val playlistState by playlistVm.uiState.collectAsStateWithLifecycle()
                 val searchState by searchVm.uiState.collectAsStateWithLifecycle()
@@ -248,6 +249,7 @@ class MainActivity : ComponentActivity() {
                     favouritesState = favouritesState,
                     onFavouriteEvent = favouriteVm::onEvent,
                     songById = { id -> container.musicRepository.findSong(id) },
+                    positionMs = positionMs,
                 )
 
                 songToAdd?.let { song ->
