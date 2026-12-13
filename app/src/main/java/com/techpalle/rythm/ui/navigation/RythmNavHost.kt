@@ -107,6 +107,7 @@ fun RythmNavHost(
             Column {
                 MiniPlayer(
                     state = playerState,
+                    positionMs = positionMs,
                     onEvent = onPlayerEvent,
                     onOpen = { navController.navigate(Route.NOW_PLAYING) },
                 )
