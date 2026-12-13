@@ -37,11 +37,13 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -56,6 +58,7 @@ import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.ui.components.RythmTopBar
 import com.techpalle.rythm.ui.components.formatDuration
 
 private val TAB_LABELS = listOf(
@@ -116,18 +119,15 @@ private fun LibraryHome(
     val artists = if (q.isEmpty()) state.artists else state.artists.filter { it.name.lowercase().contains(q) }
     val genres = if (q.isEmpty()) state.genres else state.genres.filter { it.name.lowercase().contains(q) }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.library_title)) },
-                actions = {
-                    IconButton(onClick = { onEvent(LibraryEvent.ToggleSearch) }) {
-                        Icon(
-                            imageVector = if (state.searchActive) Icons.Filled.Close else Icons.Filled.Search,
-                            contentDescription = stringResource(R.string.search),
-                        )
-                    }
-                },
+            RythmTopBar(
+                title = stringResource(R.string.library_title),
+                searchEnabled = true,
+                searchActive = state.searchActive,
+                onSearchClick = { onEvent(LibraryEvent.ToggleSearch) },
+                scrollBehavior = scrollBehavior,
             )
         },
     ) { padding ->
@@ -156,6 +156,7 @@ private fun LibraryHome(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .pointerInput(state.tab) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
