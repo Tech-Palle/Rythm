@@ -1,5 +1,6 @@
 ﻿package com.techpalle.rythm.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,7 @@ fun SongRow(
     song: Song,
     isCurrentlyPlaying: Boolean = false,
     isUnavailable: Boolean = false,
+    isPlaying: Boolean = false,
     onClick: () -> Unit = {},
     onPlayNext: (Song) -> Unit = {},
     onGoToAlbum: (Album) -> Unit = {},
@@ -86,7 +88,18 @@ fun SongRow(
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (song.artworkUri != null) {
+        if (isCurrentlyPlaying) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                EqualizerIndicator(isPlaying = isPlaying)
+            }
+            Spacer(Modifier.width(12.dp))
+        } else if (song.artworkUri != null) {
             AsyncImage(
                 model = song.artworkUri,
                 contentDescription = null,
@@ -326,7 +339,7 @@ private fun SongRowMissingArtistPreview() {
 @Composable
 private fun SongRowCurrentlyPlayingPreview() {
     RythmTheme(darkTheme = false, dynamicColor = false) {
-        SongRow(song = sampleSong(), isCurrentlyPlaying = true)
+        SongRow(song = sampleSong(), isCurrentlyPlaying = true, isPlaying = true)
     }
 }
 

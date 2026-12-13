@@ -96,6 +96,7 @@ fun LibraryScreen(
     onShuffleAll: (List<Song>, QueueSource) -> Unit = { _, _ -> },
     onShuffleAllLibrary: (List<Song>) -> Unit = {},
     currentSongId: Long? = null,
+    isPlaying: Boolean = false,
     onPlayNext: (Song) -> Unit = {},
     onShareSong: (Song) -> Unit = {},
     onDeleteSong: (Song) -> Unit = {},
@@ -121,6 +122,7 @@ fun LibraryScreen(
             onSongClick = onSongClick,
             handlers = handlers,
             currentSongId = currentSongId,
+            isPlaying = isPlaying,
         )
     } else {
         LibraryHome(
@@ -134,6 +136,7 @@ fun LibraryScreen(
             onShuffleAllLibrary = onShuffleAllLibrary,
             handlers = handlers,
             currentSongId = currentSongId,
+            isPlaying = isPlaying,
             onSearchClick = onSearchClick,
         )
     }
@@ -163,6 +166,7 @@ private fun LibraryHome(
     onShuffleAllLibrary: (List<Song>) -> Unit,
     handlers: SongRowHandlers,
     currentSongId: Long?,
+    isPlaying: Boolean,
     onSearchClick: () -> Unit,
 ) {
     val songs = state.songs
@@ -224,7 +228,7 @@ private fun LibraryHome(
                     state.isLoading && state.songs.isEmpty() -> Loading()
                     state.songs.isEmpty() -> EmptyLibrary()
                     else -> when (state.tab) {
-                        0 -> SongList(songs, onSongClick, handlers, currentSongId)
+                        0 -> SongList(songs, onSongClick, handlers, currentSongId, isPlaying)
                         1 -> AlbumList(albums) { onEvent(LibraryEvent.OpenAlbum(it)) }
                         2 -> ArtistList(artists) { onEvent(LibraryEvent.OpenArtist(it)) }
                         3 -> GenreList(genres) { onEvent(LibraryEvent.OpenGenre(it)) }
@@ -333,6 +337,7 @@ private fun DetailScreen(
     onSongClick: (Song, List<Song>, QueueSource) -> Unit,
     handlers: SongRowHandlers,
     currentSongId: Long?,
+    isPlaying: Boolean,
 ) {
     val source = when (state.detail) {
         is LibraryDetail.AlbumDetail -> QueueSource.ALBUM
@@ -381,6 +386,7 @@ private fun DetailScreen(
                         song = song,
                         handlers = handlers,
                         currentSongId = currentSongId,
+                        isPlaying = isPlaying,
                         onClick = { onSongClick(song, state.detailSongs, source) },
                     )
                 }
@@ -395,6 +401,7 @@ private fun SongList(
     onSongClick: (Song, List<Song>, QueueSource) -> Unit,
     handlers: SongRowHandlers,
     currentSongId: Long?,
+    isPlaying: Boolean,
 ) {
     LazyColumn {
         items(songs, key = { it.id }) { song ->
@@ -402,6 +409,7 @@ private fun SongList(
                 song = song,
                 handlers = handlers,
                 currentSongId = currentSongId,
+                isPlaying = isPlaying,
                 onClick = { onSongClick(song, songs, QueueSource.LIBRARY) },
             )
         }
@@ -414,12 +422,14 @@ private fun LibrarySongRow(
     song: Song,
     handlers: SongRowHandlers,
     currentSongId: Long?,
+    isPlaying: Boolean,
     onClick: () -> Unit,
 ) {
     SongRow(
         song = song,
         isCurrentlyPlaying = song.id == currentSongId,
         isUnavailable = !song.isAvailable,
+        isPlaying = isPlaying,
         onClick = onClick,
         onPlayNext = handlers.onPlayNext,
         onGoToAlbum = handlers.onGoToAlbum,

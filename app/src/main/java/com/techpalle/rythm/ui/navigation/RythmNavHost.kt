@@ -157,6 +157,7 @@ fun RythmNavHost(
                     onShuffleAll = onShuffleAll,
                     onShuffleAllLibrary = onShuffleAllLibrary,
                     currentSongId = playerState.currentSong?.id,
+                    isPlaying = playerState.isPlaying,
                     onPlayNext = onPlayNextSong,
                     onShareSong = onShareSong,
                     onDeleteSong = onDeleteSong,
@@ -183,6 +184,7 @@ fun RythmNavHost(
                     onShare = onShareSong,
                     onDelete = onDeleteSong,
                     currentSongId = playerState.currentSong?.id,
+                    isPlaying = playerState.isPlaying,
                 )
             }
             composable(Route.FAVOURITES) {
@@ -206,6 +208,7 @@ fun RythmNavHost(
                     onShare = onShareSong,
                     onDelete = onDeleteSong,
                     currentSongId = playerState.currentSong?.id,
+                    isPlaying = playerState.isPlaying,
                 )
             }
             composable(Route.NOW_PLAYING) {
@@ -253,6 +256,7 @@ fun RythmNavHost(
                     onShare = onShareSong,
                     onDelete = onDeleteSong,
                     currentSongId = playerState.currentSong?.id,
+                    isPlaying = playerState.isPlaying,
                 )
             }
         }

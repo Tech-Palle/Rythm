@@ -52,6 +52,7 @@ import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.QueueEntry
 import com.techpalle.rythm.playback.QueueSource
 import com.techpalle.rythm.playback.UpNextLogic
+import com.techpalle.rythm.ui.components.EqualizerIndicator
 import com.techpalle.rythm.ui.components.formatDuration
 import kotlin.math.roundToInt
 
@@ -102,6 +103,7 @@ fun UpNextSheet(
                         QueueRow(
                             entry = currentEntry,
                             isCurrent = true,
+                            isPlaying = state.isPlaying,
                             showHandle = false,
                             onClick = {},
                         )
@@ -225,6 +227,7 @@ private fun DismissibleQueueRow(
 private fun QueueRow(
     entry: QueueEntry,
     isCurrent: Boolean,
+    isPlaying: Boolean = false,
     showHandle: Boolean,
     dragOffsetY: Float = 0f,
     isDragging: Boolean = false,
@@ -241,7 +244,17 @@ private fun QueueRow(
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (entry.artworkUri != null) {
+        if (isCurrent) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                EqualizerIndicator(isPlaying = isPlaying)
+            }
+        } else if (entry.artworkUri != null) {
             AsyncImage(
                 model = entry.artworkUri,
                 contentDescription = null,

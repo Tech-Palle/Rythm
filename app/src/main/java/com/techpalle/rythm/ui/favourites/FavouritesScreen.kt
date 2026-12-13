@@ -56,6 +56,7 @@ fun FavouritesScreen(
     onShare: (Song) -> Unit,
     onDelete: (Song) -> Unit,
     currentSongId: Long? = null,
+    isPlaying: Boolean = false,
 ) {
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
@@ -129,6 +130,7 @@ fun FavouritesScreen(
                             song = song,
                             isCurrentlyPlaying = song.id == currentSongId,
                             isUnavailable = !song.isAvailable,
+                            isPlaying = isPlaying,
                             onClick = { onSongClick(song, state.songs) },
                             onPlayNext = onPlayNext,
                             onGoToAlbum = onGoToAlbum,
