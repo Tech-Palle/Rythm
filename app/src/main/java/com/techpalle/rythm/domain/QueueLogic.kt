@@ -3,13 +3,35 @@ package com.techpalle.rythm.domain
 import com.techpalle.rythm.domain.model.Song
 import kotlin.random.Random
 
-enum class RepeatMode { OFF, ALL, ONE }
+enum class RepeatMode {
+    OFF,
+    ALL,
+    ONE,
+    ;
+
+    /**
+     * Media3 `Player` constants (REPEAT_MODE_OFF=0, ONE=1, ALL=2), mirrored
+     * here so the mapping is unit-testable without Media3 on the classpath.
+     */
+    fun toPlayerRepeatModeValue(): Int = when (this) {
+        OFF -> 0
+        ALL -> 2
+        ONE -> 1
+    }
+}
 
 /**
  * Pure queue rules shared by the UI and the player. Kept free of Media3 so it
  * can be unit-tested with plain lists.
  */
 object QueueLogic {
+
+    /** Repeat button cycle: OFF -> ALL -> ONE -> OFF. */
+    fun nextRepeatMode(mode: RepeatMode): RepeatMode = when (mode) {
+        RepeatMode.OFF -> RepeatMode.ALL
+        RepeatMode.ALL -> RepeatMode.ONE
+        RepeatMode.ONE -> RepeatMode.OFF
+    }
 
     /** Builds a playback order with the chosen song first. */
     fun buildQueue(

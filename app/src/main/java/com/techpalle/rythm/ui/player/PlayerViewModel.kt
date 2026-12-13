@@ -2,7 +2,7 @@ package com.techpalle.rythm.ui.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.techpalle.rythm.domain.RepeatMode
+import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.PlaybackController
 import com.techpalle.rythm.playback.PlayerUiState
@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -19,7 +20,6 @@ sealed interface PlayerEvent {
         val songs: List<Song>,
         val startIndex: Int,
         val shuffle: Boolean = false,
-        val repeat: RepeatMode = RepeatMode.OFF,
         val source: QueueSource = QueueSource.LIBRARY,
     ) : PlayerEvent
 
@@ -37,6 +37,7 @@ sealed interface PlayerEvent {
 
 class PlayerViewModel(
     private val controller: PlaybackController,
+    private val sortPreferences: SortPreferences,
 ) : ViewModel() {
 
     val uiState: kotlinx.coroutines.flow.StateFlow<PlayerUiState> = controller.uiState
@@ -45,6 +46,12 @@ class PlayerViewModel(
     val positionMs: kotlinx.coroutines.flow.StateFlow<Long> = controller.positionMs
 
     init {
+        // Restore the persisted repeat mode once; the controller stays the
+        // source of truth afterwards (DataStore only seeds the start value).
+        viewModelScope.launch {
+            controller.setRepeatMode(sortPreferences.observeRepeatMode().first())
+        }
+
         var tickerJob: Job? = null
         viewModelScope.launch {
             combine(
@@ -71,7 +78,6 @@ class PlayerViewModel(
                 event.songs,
                 event.startIndex,
                 event.shuffle,
-                event.repeat,
                 event.source,
             )
             is PlayerEvent.ShuffleAll -> controller.shuffleAll(event.songs)
@@ -81,7 +87,10 @@ class PlayerViewModel(
             PlayerEvent.Next -> controller.skipNext()
             PlayerEvent.Previous -> controller.skipPrevious()
             PlayerEvent.ToggleShuffle -> controller.toggleShuffle()
-            PlayerEvent.CycleRepeat -> controller.cycleRepeat()
+            PlayerEvent.CycleRepeat -> {
+                val mode = controller.cycleRepeat()
+                viewModelScope.launch { sortPreferences.saveRepeatMode(mode) }
+            }
             is PlayerEvent.SeekTo -> controller.seekTo(event.positionMs)
         }
     }

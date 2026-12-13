@@ -143,7 +143,10 @@ class MainActivity : ComponentActivity() {
                     factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                            return PlayerViewModel(container.playbackController) as T
+                            return PlayerViewModel(
+                                container.playbackController,
+                                container.sortPreferences,
+                            ) as T
                         }
                     },
                 )

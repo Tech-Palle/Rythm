@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.techpalle.rythm.domain.QueueLogic
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.domain.model.Song
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +65,7 @@ class PlaybackController(context: Context) {
     private var songsById: Map<Long, Song> = emptyMap()
     private var pendingQueue: (() -> Unit)? = null
     private var queueSource: QueueSource = QueueSource.LIBRARY
+    private var pendingRepeat: RepeatMode? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val listener = object : Player.Listener {
@@ -84,6 +86,10 @@ class PlaybackController(context: Context) {
             {
                 controller = runCatching { future.get() }.getOrNull()
                 controller?.addListener(listener)
+                pendingRepeat?.let { mode ->
+                    controller?.repeatMode = mode.toPlayerRepeatModeValue()
+                    pendingRepeat = null
+                }
                 pendingQueue?.invoke()
                 pendingQueue = null
                 publish()
@@ -102,12 +108,11 @@ class PlaybackController(context: Context) {
         songs: List<Song>,
         startIndex: Int,
         shuffle: Boolean,
-        repeat: RepeatMode = RepeatMode.OFF,
         source: QueueSource = QueueSource.LIBRARY,
     ) {
         if (songs.isEmpty()) return
         val items = songs.map { it.toMediaItem() }
-        playItems(items, songs, startIndex, shuffle, repeat, source)
+        playItems(items, songs, startIndex, shuffle, source)
     }
 
     /**
@@ -121,7 +126,7 @@ class PlaybackController(context: Context) {
         if (songs.isEmpty()) return
         scope.launch {
             val items = withContext(Dispatchers.Default) { songs.map { it.toMediaItem() } }
-            playItems(items, songs, 0, shuffle = true, RepeatMode.OFF, QueueSource.LIBRARY)
+            playItems(items, songs, 0, shuffle = true, QueueSource.LIBRARY)
         }
     }
 
@@ -130,7 +135,6 @@ class PlaybackController(context: Context) {
         songs: List<Song>,
         startIndex: Int,
         shuffle: Boolean,
-        repeat: RepeatMode,
         source: QueueSource,
     ) {
         if (items.isEmpty()) return
@@ -152,7 +156,6 @@ class PlaybackController(context: Context) {
                 } else {
                     shuffleModeEnabled = false
                 }
-                this.repeatMode = repeat.toPlayerRepeatMode()
                 prepare()
                 play()
             }
@@ -219,14 +222,23 @@ class PlaybackController(context: Context) {
         }
     }
 
-    fun cycleRepeat() {
-        controller?.let { c ->
-            c.repeatMode = when (c.repeatMode) {
-                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                else -> Player.REPEAT_MODE_OFF
-            }
+    /** Applies [mode] now, or on connect if the controller is not ready yet. */
+    fun setRepeatMode(mode: RepeatMode) {
+        val c = controller
+        if (c != null) {
+            c.repeatMode = mode.toPlayerRepeatModeValue()
+            publish()
+        } else {
+            pendingRepeat = mode
         }
+    }
+
+    /** Cycles OFF -> ALL -> ONE -> OFF. Returns the new mode for persistence. */
+    fun cycleRepeat(): RepeatMode {
+        val current = controller?.repeatMode?.toRepeatMode() ?: pendingRepeat ?: _uiState.value.repeat
+        val next = QueueLogic.nextRepeatMode(current)
+        setRepeatMode(next)
+        return next
     }
 
     fun seekTo(positionMs: Long) {
@@ -260,12 +272,6 @@ class PlaybackController(context: Context) {
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
             queueSource = queueSource,
         )
-    }
-
-    private fun RepeatMode.toPlayerRepeatMode() = when (this) {
-        RepeatMode.OFF -> Player.REPEAT_MODE_OFF
-        RepeatMode.ALL -> Player.REPEAT_MODE_ALL
-        RepeatMode.ONE -> Player.REPEAT_MODE_ONE
     }
 
     private fun Int.toRepeatMode() = when (this) {
