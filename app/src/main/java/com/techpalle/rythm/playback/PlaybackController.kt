@@ -84,11 +84,8 @@ class PlaybackController(context: Context) {
             controller?.pause()
         }
 
-        override var pauseAtEndOfMediaItems: Boolean
-            get() = controller?.pauseAtEndOfMediaItems ?: false
-            set(value) {
-                controller?.setPauseAtEndOfMediaItems(value)
-            }
+        override val currentMediaId: String?
+            get() = controller?.currentMediaItem?.mediaId
     }
 
     /** Sleep timer owned here (above the UI); survives rotation, not process death. */
@@ -99,10 +96,23 @@ class PlaybackController(context: Context) {
     )
 
     private val listener = object : Player.Listener {
-        override fun onPlaybackStateChanged(playbackState: Int) = publish()
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) {
+                sleepTimer.onEndOfTrackFired()
+            }
+            publish()
+        }
         override fun onIsPlayingChanged(isPlaying: Boolean) = publish()
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = publish()
-        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = publish()
+        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            when (reason) {
+                Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
+                Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT,
+                -> sleepTimer.onEndOfTrackFired()
+                Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> sleepTimer.onTrackSkipped()
+            }
+            publish()
+        }
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = publish()
         override fun onRepeatModeChanged(repeatMode: Int) = publish()
         override fun onPositionDiscontinuity(
@@ -352,15 +362,6 @@ class PlaybackController(context: Context) {
             // it), so the traversal order is the identity mapping.
             playbackOrder = List(c.mediaItemCount) { it },
         )
-        if (sleepTimer.state.value == SleepTimerState.EndOfTrack &&
-            !c.playWhenReady &&
-            c.playbackState == Player.STATE_READY &&
-            c.duration != C.TIME_UNSET &&
-            c.duration > 0 &&
-            c.currentPosition >= c.duration - 500
-        ) {
-            sleepTimer.onEndOfTrackFired()
-        }
     }
 
     private fun queueEntries(c: MediaController): List<QueueEntry> {

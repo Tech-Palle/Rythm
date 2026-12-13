@@ -8,8 +8,10 @@ import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.domain.repository.MusicRepository
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -21,9 +23,12 @@ import org.junit.Test
 private class FakeFavoriteDao : FavoriteDao {
     val entities = MutableStateFlow<List<FavoriteEntity>>(emptyList())
 
-    override fun observeAll() = entities
+    // Mirrors the real DAO: newest first, derived live from the stored entities.
+    override fun observeAll(): Flow<List<FavoriteEntity>> =
+        entities.map { list -> list.sortedByDescending { it.addedAt } }
 
-    override fun observeSongIds() = MutableStateFlow(entities.value.map { it.songId })
+    override fun observeSongIds(): Flow<List<Long>> =
+        entities.map { list -> list.map { it.songId } }
 
     override suspend fun isFavorite(songId: Long): Boolean =
         entities.value.any { it.songId == songId }
@@ -82,7 +87,7 @@ class FavouriteRepositoryTest {
     }
 
     @Test
-    fun `toggle adds then removes`() = runBlocking {
+    fun `toggle adds then removes`() = runBlocking<Unit> {
         repository.toggle(1)
         assertTrue(repository.favouriteIds.first { it.contains(1L) }.contains(1L))
 
@@ -94,7 +99,7 @@ class FavouriteRepositoryTest {
     }
 
     @Test
-    fun `add is idempotent and keeps the original addedAt`() = runBlocking {
+    fun `add is idempotent and keeps the original addedAt`() = runBlocking<Unit> {
         repository.add(1)
         val first = withTimeout(2000) { repository.favourites.first { it.containsKey(1L) } }
         repository.add(1)
@@ -104,7 +109,7 @@ class FavouriteRepositoryTest {
     }
 
     @Test
-    fun `remove clears the favourite`() = runBlocking {
+    fun `remove clears the favourite`() = runBlocking<Unit> {
         repository.add(2)
         withTimeout(2000) { repository.favourites.first { it.containsKey(2L) } }
         repository.remove(2)
@@ -113,7 +118,7 @@ class FavouriteRepositoryTest {
     }
 
     @Test
-    fun `undo is toggling again`() = runBlocking {
+    fun `undo is toggling again`() = runBlocking<Unit> {
         repository.toggle(3)
         withTimeout(2000) { repository.favouriteIds.first { it.contains(3L) } }
         repository.toggle(3)
@@ -123,7 +128,7 @@ class FavouriteRepositoryTest {
     }
 
     @Test
-    fun `favouriteSongs resolves newest first and skips missing files`() = runBlocking {
+    fun `favouriteSongs resolves newest first and skips missing files`() = runBlocking<Unit> {
         dao.entities.value = listOf(
             FavoriteEntity(songId = 1, addedAt = 100),
             FavoriteEntity(songId = 2, addedAt = 300),

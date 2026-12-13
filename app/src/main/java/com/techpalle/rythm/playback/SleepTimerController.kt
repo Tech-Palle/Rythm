@@ -23,7 +23,7 @@ sealed interface SleepTimerState {
 interface SleepTimerPlayer {
     var volume: Float
     fun pause()
-    var pauseAtEndOfMediaItems: Boolean
+    val currentMediaId: String?
 }
 
 /**
@@ -46,10 +46,17 @@ class SleepTimerController(
     private var job: Job? = null
     private var deadlineMs: Long = 0L
     private var originalVolume: Float = 1f
+    private var targetMediaId: String? = null
 
     fun start(durationMs: Long) {
+        // Cancel first (restores the previous timer's volume), but capture
+        // the volume to restore to before cancel stomps it.
+        val volumeBefore = player.volume
+        val hadActiveTimer = job != null || _state.value != SleepTimerState.Off
+        val volumeToRestore = if (hadActiveTimer) originalVolume else volumeBefore
         cancel()
-        originalVolume = player.volume
+        originalVolume = volumeToRestore
+        player.volume = originalVolume
         deadlineMs = clock() + durationMs
         _state.value = SleepTimerState.Running(durationMs)
         job = scope.launch { tickLoop() }
@@ -57,22 +64,36 @@ class SleepTimerController(
 
     fun startEndOfTrack() {
         cancel()
-        player.pauseAtEndOfMediaItems = true
+        targetMediaId = player.currentMediaId
         _state.value = SleepTimerState.EndOfTrack
     }
 
     fun cancel() {
         job?.cancel()
         job = null
-        if (player.pauseAtEndOfMediaItems) player.pauseAtEndOfMediaItems = false
+        targetMediaId = null
         player.volume = originalVolume
         _state.value = SleepTimerState.Off
     }
 
-    /** Called by the playback controller when the player pauses at track end. */
+    /**
+     * The target track ended naturally (auto-advance, repeat loop, or queue
+     * end). Pauses playback and clears the timer. Called by the playback
+     * controller from Media3 transition events — Media3 1.11's public
+     * `Player` API has no pause-at-end flag to delegate this to.
+     */
     fun onEndOfTrackFired() {
         if (_state.value == SleepTimerState.EndOfTrack) {
-            player.pauseAtEndOfMediaItems = false
+            player.pause()
+            targetMediaId = null
+            _state.value = SleepTimerState.Off
+        }
+    }
+
+    /** User skipped away manually: clear the timer without pausing the new track. */
+    fun onTrackSkipped() {
+        if (_state.value == SleepTimerState.EndOfTrack) {
+            targetMediaId = null
             _state.value = SleepTimerState.Off
         }
     }

@@ -198,9 +198,10 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - F10: sleep timer lives in `SleepTimerController` owned by
   `PlaybackController` (the service-facing wrapper in this codebase; the
   service runs in-process), deadline-based on elapsed-realtime clock, volume
-  fade over the last 12 s, end-of-track via
-  `setPauseAtEndOfMediaItems(true)` cleared by the controller when the
-  player pauses at the end. Not restored after process death. The player
+  fade over the last 12 s. End-of-track is emulated (Media3 1.11's public
+  `Player` API has no pause-at-end flag — verified in the AAR): natural
+  transitions (AUTO/REPEAT/ENDED) pause and clear; manual skips (SEEK)
+  clear without pausing. Not restored after process death. The player
   action row (Sleep / Up Next / Favourite, equal weights) sits under the
   transport controls; the favourite button moved there from the transport
   row, and the top-bar Up Next button was removed (one Up Next entry).

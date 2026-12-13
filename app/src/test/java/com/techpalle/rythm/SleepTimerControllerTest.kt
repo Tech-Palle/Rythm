@@ -16,7 +16,7 @@ import org.junit.Test
 private class FakeTimerPlayer : SleepTimerPlayer {
     override var volume: Float = 1f
     var paused: Boolean = false
-    override var pauseAtEndOfMediaItems: Boolean = false
+    override var currentMediaId: String? = "song-1"
 
     override fun pause() {
         paused = true
@@ -83,16 +83,27 @@ class SleepTimerControllerTest {
     }
 
     @Test
-    fun `end of track sets and clears the pause-at-end flag`() {
+    fun `end of track pauses and clears when the track ends`() {
         val player = FakeTimerPlayer()
         val timer = controller(player) { 0L }
 
         timer.startEndOfTrack()
-        assertTrue(player.pauseAtEndOfMediaItems)
         assertEquals(SleepTimerState.EndOfTrack, timer.state.value)
+        assertFalse(player.paused)
 
         timer.onEndOfTrackFired()
-        assertFalse(player.pauseAtEndOfMediaItems)
+        assertTrue(player.paused)
+        assertEquals(SleepTimerState.Off, timer.state.value)
+    }
+
+    @Test
+    fun `manual skip clears end of track without pausing`() {
+        val player = FakeTimerPlayer()
+        val timer = controller(player) { 0L }
+
+        timer.startEndOfTrack()
+        timer.onTrackSkipped()
+        assertFalse(player.paused)
         assertEquals(SleepTimerState.Off, timer.state.value)
     }
 
@@ -106,13 +117,13 @@ class SleepTimerControllerTest {
         now = 55_000 // inside fade window
         awaitTrue { player.volume < 0.79f }
 
-        timer.start(5_000) // replaces: volume restored, new deadline from now
+        timer.start(60_000) // replaces: volume restored, new deadline from now
         assertEquals(0.8f, player.volume, 0.001f)
         val running = timer.state.value
         assertTrue(running is SleepTimerState.Running)
-        assertEquals(5_000L, (running as SleepTimerState.Running).remainingMs)
+        assertEquals(60_000L, (running as SleepTimerState.Running).remainingMs)
 
-        now = 55_000 + 5_001
+        now = 55_000 + 60_001
         awaitTrue { player.paused && timer.state.value == SleepTimerState.Off }
     }
 
@@ -123,7 +134,7 @@ class SleepTimerControllerTest {
 
         timer.startEndOfTrack()
         timer.cancel()
-        assertFalse(player.pauseAtEndOfMediaItems)
+        assertFalse(player.paused)
         assertEquals(SleepTimerState.Off, timer.state.value)
     }
 }
