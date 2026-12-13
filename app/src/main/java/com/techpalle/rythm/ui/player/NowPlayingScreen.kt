@@ -12,21 +12,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -45,13 +51,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.playback.PlayerUiState
+import com.techpalle.rythm.playback.SleepTimerState
 import com.techpalle.rythm.playback.UpNextLogic
 import com.techpalle.rythm.ui.components.PlayerActionButton
 import com.techpalle.rythm.ui.components.formatDuration
@@ -70,10 +80,12 @@ fun NowPlayingContent(
     onEvent: (PlayerEvent) -> Unit,
     isFavourite: Boolean = false,
     onToggleFavourite: (Long) -> Unit = {},
+    sleepTimerState: SleepTimerState = SleepTimerState.Off,
     onCollapse: () -> Unit = {},
     expandProgress: () -> Float = { 1f },
 ) {
     var showUpNext by rememberSaveable { mutableStateOf(false) }
+    var showSleepSheet by rememberSaveable { mutableStateOf(false) }
     val song = state.currentSong
 
     if (song == null) {
@@ -133,12 +145,6 @@ fun NowPlayingContent(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { showUpNext = true }) {
-                Icon(
-                    imageVector = Icons.Filled.QueueMusic,
-                    contentDescription = stringResource(R.string.up_next),
-                )
-            }
         }
         Spacer(Modifier.weight(1f))
 
@@ -206,20 +212,6 @@ fun NowPlayingContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PlayerActionButton(
-                icon = Icons.Filled.FavoriteBorder,
-                activeIcon = Icons.Filled.Favorite,
-                active = isFavourite,
-                activeTint = favouriteTint(),
-                popOnToggle = true,
-                contentDescription = stringResource(
-                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
-                ),
-                stateDescription = stringResource(
-                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
-                ),
-                onClick = { toggleFavouriteWithUndo() },
-            )
-            PlayerActionButton(
                 icon = Icons.Filled.Shuffle,
                 active = state.shuffle,
                 contentDescription = stringResource(R.string.shuffle),
@@ -263,6 +255,64 @@ fun NowPlayingContent(
                 onClick = { onEvent(PlayerEvent.CycleRepeat) },
             )
         }
+
+        Spacer(Modifier.height(8.dp))
+        val showActionLabels = LocalDensity.current.fontScale <= 1.3f
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlayerActionButton(
+                icon = Icons.Filled.Bedtime,
+                active = sleepTimerState != SleepTimerState.Off,
+                contentDescription = stringResource(R.string.sleep_timer),
+                stateDescription = stringResource(
+                    if (sleepTimerState == SleepTimerState.Off) {
+                        R.string.sleep_timer_off
+                    } else {
+                        R.string.sleep_timer_on
+                    },
+                ),
+                label = if (!showActionLabels) {
+                    null
+                } else {
+                    when (val timer = sleepTimerState) {
+                        is SleepTimerState.Running -> formatDuration(timer.remainingMs)
+                        SleepTimerState.EndOfTrack -> stringResource(R.string.sleep_timer_end_of_track)
+                        SleepTimerState.Off -> stringResource(R.string.sleep_timer)
+                    }
+                },
+                onClick = { showSleepSheet = true },
+                modifier = Modifier.weight(1f),
+            )
+            PlayerActionButton(
+                icon = Icons.AutoMirrored.Filled.QueueMusic,
+                active = showUpNext,
+                contentDescription = stringResource(R.string.up_next),
+                label = if (showActionLabels) stringResource(R.string.up_next) else null,
+                onClick = { showUpNext = true },
+                modifier = Modifier.weight(1f),
+            )
+            PlayerActionButton(
+                icon = Icons.Filled.FavoriteBorder,
+                activeIcon = Icons.Filled.Favorite,
+                active = isFavourite,
+                activeTint = favouriteTint(),
+                popOnToggle = true,
+                contentDescription = stringResource(
+                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+                ),
+                stateDescription = stringResource(
+                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+                ),
+                label = if (showActionLabels) stringResource(R.string.favourite) else null,
+                onClick = { toggleFavouriteWithUndo() },
+                modifier = Modifier.weight(1f),
+            )
+        }
         Spacer(Modifier.weight(1f))
     }
     SnackbarHost(
@@ -279,6 +329,106 @@ fun NowPlayingContent(
             onEvent = onEvent,
             onDismiss = { showUpNext = false },
         )
+    }
+    if (showSleepSheet) {
+        SleepTimerSheet(
+            timerState = sleepTimerState,
+            onDismiss = { showSleepSheet = false },
+            onStartMinutes = { onEvent(PlayerEvent.StartSleepTimer(it)) },
+            onStartEndOfTrack = { onEvent(PlayerEvent.StartSleepEndOfTrack) },
+            onCancel = { onEvent(PlayerEvent.CancelSleepTimer) },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SleepTimerSheet(
+    timerState: SleepTimerState,
+    onDismiss: () -> Unit,
+    onStartMinutes: (Long) -> Unit,
+    onStartEndOfTrack: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    var customText by rememberSaveable { mutableStateOf("") }
+    val customMinutes = customText.toLongOrNull()
+    val customValid = customMinutes != null && customMinutes in 1..720
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp),
+        ) {
+            Text(
+                stringResource(R.string.sleep_timer),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(Modifier.height(16.dp))
+            listOf(5, 10, 15, 30, 45, 60).chunked(3).forEach { row ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    row.forEach { minutes ->
+                        AssistChip(
+                            onClick = {
+                                onStartMinutes(minutes * 60_000L)
+                                onDismiss()
+                            },
+                            label = { Text(stringResource(R.string.sleep_timer_preset, minutes)) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            TextButton(
+                onClick = {
+                    onStartEndOfTrack()
+                    onDismiss()
+                },
+            ) {
+                Text(stringResource(R.string.sleep_timer_end_of_track))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = customText,
+                    onValueChange = { customText = it.filter { c -> c.isDigit() } },
+                    label = { Text(stringResource(R.string.sleep_timer_minutes)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = {
+                        if (customValid) {
+                            onStartMinutes(customMinutes!! * 60_000L)
+                            onDismiss()
+                        }
+                    },
+                    enabled = customValid,
+                ) {
+                    Text(stringResource(R.string.sleep_timer_set))
+                }
+            }
+            if (timerState != SleepTimerState.Off) {
+                Spacer(Modifier.height(16.dp))
+                TextButton(
+                    onClick = {
+                        onCancel()
+                        onDismiss()
+                    },
+                ) {
+                    Text(
+                        stringResource(R.string.sleep_timer_cancel),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
     }
 }
 

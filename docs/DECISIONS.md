@@ -195,3 +195,13 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
   RepeatOne), tonal circle, and a 4 dp dot. Tint cross-fades 180 ms;
   favourite pops 1.0→1.2→1.0. `favouriteTint` light/dark tokens added in
   `ui/theme/Color.kt`. Mini player has no toggles to mirror.
+- F10: sleep timer lives in `SleepTimerController` owned by
+  `PlaybackController` (the service-facing wrapper in this codebase; the
+  service runs in-process), deadline-based on elapsed-realtime clock, volume
+  fade over the last 12 s, end-of-track via
+  `setPauseAtEndOfMediaItems(true)` cleared by the controller when the
+  player pauses at the end. Not restored after process death. The player
+  action row (Sleep / Up Next / Favourite, equal weights) sits under the
+  transport controls; the favourite button moved there from the transport
+  row, and the top-bar Up Next button was removed (one Up Next entry).
+  Labels hide above fontScale 1.3.

@@ -73,6 +73,31 @@ class PlaybackController(context: Context) {
     private var queueShuffled: Boolean = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    private val sleepTimerPlayer = object : SleepTimerPlayer {
+        override var volume: Float
+            get() = controller?.volume ?: 1f
+            set(value) {
+                controller?.volume = value
+            }
+
+        override fun pause() {
+            controller?.pause()
+        }
+
+        override var pauseAtEndOfMediaItems: Boolean
+            get() = controller?.pauseAtEndOfMediaItems ?: false
+            set(value) {
+                controller?.setPauseAtEndOfMediaItems(value)
+            }
+    }
+
+    /** Sleep timer owned here (above the UI); survives rotation, not process death. */
+    val sleepTimer = SleepTimerController(
+        player = sleepTimerPlayer,
+        scope = scope,
+        clock = { android.os.SystemClock.elapsedRealtime() },
+    )
+
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) = publish()
         override fun onIsPlayingChanged(isPlaying: Boolean) = publish()
@@ -327,6 +352,15 @@ class PlaybackController(context: Context) {
             // it), so the traversal order is the identity mapping.
             playbackOrder = List(c.mediaItemCount) { it },
         )
+        if (sleepTimer.state.value == SleepTimerState.EndOfTrack &&
+            !c.playWhenReady &&
+            c.playbackState == Player.STATE_READY &&
+            c.duration != C.TIME_UNSET &&
+            c.duration > 0 &&
+            c.currentPosition >= c.duration - 500
+        ) {
+            sleepTimer.onEndOfTrackFired()
+        }
     }
 
     private fun queueEntries(c: MediaController): List<QueueEntry> {

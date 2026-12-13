@@ -31,6 +31,7 @@ import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.QueueSource
+import com.techpalle.rythm.playback.SleepTimerState
 import com.techpalle.rythm.ui.favourites.FavouriteEvent
 import com.techpalle.rythm.ui.favourites.FavouritesScreen
 import com.techpalle.rythm.ui.favourites.FavouritesUiState
@@ -92,6 +93,7 @@ fun RythmNavHost(
     onFavouriteEvent: (FavouriteEvent) -> Unit,
     songById: (Long) -> Song?,
     positionMs: State<Long>,
+    sleepTimerState: SleepTimerState,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -264,6 +266,7 @@ fun RythmNavHost(
                 onEvent = onPlayerEvent,
                 isFavourite = playerState.currentSong?.id in favouriteIds,
                 onToggleFavourite = onToggleFavourite,
+                sleepTimerState = sleepTimerState,
             )
         }
     }

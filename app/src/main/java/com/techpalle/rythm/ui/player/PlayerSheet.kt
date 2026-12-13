@@ -41,6 +41,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.techpalle.rythm.playback.PlayerUiState
+import com.techpalle.rythm.playback.SleepTimerState
 import kotlinx.coroutines.launch
 
 /** Visible height of the collapsed mini card from the container bottom, in dp. */
@@ -60,6 +61,7 @@ fun PlayerSheet(
     onEvent: (PlayerEvent) -> Unit,
     isFavourite: Boolean,
     onToggleFavourite: (Long) -> Unit,
+    sleepTimerState: SleepTimerState = SleepTimerState.Off,
     modifier: Modifier = Modifier,
 ) {
     if (state.currentSong == null || state.queue.isEmpty()) return
@@ -176,6 +178,7 @@ fun PlayerSheet(
                     onEvent = onEvent,
                     isFavourite = isFavourite,
                     onToggleFavourite = onToggleFavourite,
+                    sleepTimerState = sleepTimerState,
                     onCollapse = {
                         scope.launch { sheetState.animateTo(PlayerSheetValue.Collapsed) }
                     },
