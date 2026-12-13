@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -33,10 +34,26 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.techpalle.rythm.R
 import com.techpalle.rythm.playback.PlayerUiState
+
+/**
+ * Bottom content inset contributed by the floating mini player, provided by
+ * the host in `RythmNavHost`. Scrollable screens apply it via
+ * `contentPadding` so the last item stays reachable; 0 when hidden.
+ */
+val LocalMiniPlayerInset = compositionLocalOf { 0.dp }
+
+internal const val MINI_CARD_HEIGHT_DP = 60f
+internal const val MINI_BOTTOM_MARGIN_DP = 8f
+internal const val MINI_TOP_MARGIN_DP = 8f
+
+/** Pure inset math: card height + vertical margins when visible, else 0. */
+internal fun miniPlayerInsetDp(visible: Boolean): Float =
+    if (visible) MINI_CARD_HEIGHT_DP + MINI_BOTTOM_MARGIN_DP + MINI_TOP_MARGIN_DP else 0f
 
 @Composable
 fun MiniPlayer(
@@ -50,15 +67,16 @@ fun MiniPlayer(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .clip(MaterialTheme.shapes.medium),
+            .padding(horizontal = 16.dp)
+            .clip(MaterialTheme.shapes.large),
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpen),
-            shape = MaterialTheme.shapes.medium,
+            shape = MaterialTheme.shapes.large,
             tonalElevation = 2.dp,
+            shadowElevation = 4.dp,
         ) {
             Row(
                 modifier = Modifier.padding(8.dp),

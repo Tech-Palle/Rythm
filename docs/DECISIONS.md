@@ -162,3 +162,8 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - Baseline `:app:compileDebugKotlin` on a clean tree (warm daemon, build
   cache on, all tasks UP-TO-DATE): **3.2 s wall**. A cold compile after code
   changes is slower; per-feature loops use compile-only + targeted tests.
+- F7: blur and album-art tinting deferred (follow-up). Card text uses
+  `surface`/`onSurface` token pairs, which meet 4.5:1 in baseline and
+  dynamic schemes by construction. Bottom inset is computed once in
+  `RythmNavHost` (`miniPlayerInsetDp`) and provided via
+  `LocalMiniPlayerInset`; every scrollable applies it as `contentPadding`.

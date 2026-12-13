@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -67,6 +68,7 @@ import com.techpalle.rythm.ui.components.SortMenu
 import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.library.LibrarySort
+import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -256,7 +258,7 @@ private fun PlaylistList(
     onEvent: (PlaylistEvent) -> Unit,
     onRename: (Playlist) -> Unit,
 ) {
-    LazyColumn {
+    LazyColumn(contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current)) {
         itemsIndexed(playlists, key = { _, item -> item.id }) { _, playlist ->
             ListItem(
                 headlineContent = { Text(playlist.name) },
@@ -361,6 +363,7 @@ private fun PlaylistDetail(
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
         ) {
             items(state.songs, key = { it.itemId }) { item ->
                 PlaylistSongGridItem(
@@ -371,7 +374,7 @@ private fun PlaylistDetail(
             }
         }
     } else {
-        LazyColumn {
+        LazyColumn(contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current)) {
             itemsIndexed(state.songs, key = { _, item -> item.itemId }) { index, item ->
                 val resolved = if (item.available) songById(item.songId) else null
                 SongRow(

@@ -1,6 +1,7 @@
 package com.techpalle.rythm.ui.favourites
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -33,6 +34,7 @@ import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.QueueSource
+import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 import com.techpalle.rythm.ui.components.CountActionHeader
 import com.techpalle.rythm.ui.components.RythmTopBar
 import com.techpalle.rythm.ui.components.SongActionDialogs
@@ -124,7 +126,10 @@ fun FavouritesScreen(
                     Text(stringResource(R.string.favourites_empty_body))
                 }
             } else {
-                LazyColumn(Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)) {
+                LazyColumn(
+                    Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+                ) {
                     items(state.songs, key = { it.id }) { song ->
                         SongRow(
                             song = song,

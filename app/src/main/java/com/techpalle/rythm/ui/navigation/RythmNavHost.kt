@@ -1,6 +1,13 @@
 package com.techpalle.rythm.ui.navigation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -12,8 +19,10 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,7 +48,9 @@ import com.techpalle.rythm.ui.search.SearchScreen
 import com.techpalle.rythm.ui.search.SearchUiState
 import com.techpalle.rythm.ui.playlists.PlaylistScreen
 import com.techpalle.rythm.ui.playlists.PlaylistUiState
+import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 import com.techpalle.rythm.ui.player.MiniPlayer
+import com.techpalle.rythm.ui.player.miniPlayerInsetDp
 import com.techpalle.rythm.ui.player.NowPlayingScreen
 import com.techpalle.rythm.ui.player.PlayerEvent
 
@@ -102,16 +113,12 @@ fun RythmNavHost(
         }
     }
 
+    val miniVisible = playerState.currentSong != null && playerState.queue.isNotEmpty()
+    val miniInset = miniPlayerInsetDp(miniVisible).dp
+
     Scaffold(
         bottomBar = {
-            Column {
-                MiniPlayer(
-                    state = playerState,
-                    positionMs = positionMs,
-                    onEvent = onPlayerEvent,
-                    onOpen = { navController.navigate(Route.NOW_PLAYING) },
-                )
-                NavigationBar {
+            NavigationBar {
                     TOP_LEVEL.forEach { item ->
                         val selected = currentDestination?.hierarchy?.any { it.route == item.route } == true
                         NavigationBarItem(
@@ -135,14 +142,15 @@ fun RythmNavHost(
                         )
                     }
                 }
-            }
         },
     ) { padding ->
-        NavHost(
-            navController = navController,
-            startDestination = Route.LIBRARY,
-            modifier = Modifier.padding(padding),
-        ) {
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            CompositionLocalProvider(LocalMiniPlayerInset provides miniInset) {
+                NavHost(
+                    navController = navController,
+                    startDestination = Route.LIBRARY,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
             composable(Route.LIBRARY) {
                 LibraryScreen(
                     state = libraryState,
@@ -257,6 +265,22 @@ fun RythmNavHost(
                     onDelete = onDeleteSong,
                     currentSongId = playerState.currentSong?.id,
                     isPlaying = playerState.isPlaying,
+                )
+            }
+                }
+            }
+            AnimatedVisibility(
+                visible = miniVisible,
+                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                MiniPlayer(
+                    state = playerState,
+                    positionMs = positionMs,
+                    onEvent = onPlayerEvent,
+                    onOpen = { navController.navigate(Route.NOW_PLAYING) },
+                    modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
         }
