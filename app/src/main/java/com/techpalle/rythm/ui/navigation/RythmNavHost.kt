@@ -25,11 +25,16 @@ import androidx.navigation.compose.rememberNavController
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.PlayerUiState
+import com.techpalle.rythm.ui.favourites.FavouriteEvent
 import com.techpalle.rythm.ui.favourites.FavouritesScreen
+import com.techpalle.rythm.ui.favourites.FavouritesUiState
 import com.techpalle.rythm.ui.library.LibraryEvent
 import com.techpalle.rythm.ui.library.LibraryScreen
 import com.techpalle.rythm.ui.library.LibraryUiState
 import com.techpalle.rythm.ui.playlists.PlaylistEvent
+import com.techpalle.rythm.ui.search.SearchEvent
+import com.techpalle.rythm.ui.search.SearchScreen
+import com.techpalle.rythm.ui.search.SearchUiState
 import com.techpalle.rythm.ui.playlists.PlaylistScreen
 import com.techpalle.rythm.ui.playlists.PlaylistUiState
 import com.techpalle.rythm.ui.player.MiniPlayer
@@ -41,6 +46,7 @@ private object Route {
     const val PLAYLISTS = "playlists"
     const val FAVOURITES = "favourites"
     const val NOW_PLAYING = "now_playing"
+    const val SEARCH = "search"
 }
 
 private data class TopLevel(
@@ -68,10 +74,29 @@ fun RythmNavHost(
     playlistState: PlaylistUiState,
     onPlaylistEvent: (PlaylistEvent) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onPlayAll: (List<Song>) -> Unit,
+    onShuffleAll: (List<Song>) -> Unit,
+    onPlayNextSong: (Song) -> Unit,
+    onShareSong: (Song) -> Unit,
+    onDeleteSong: (Song) -> Unit,
+    searchState: SearchUiState,
+    onSearchEvent: (SearchEvent) -> Unit,
+    favouritesState: FavouritesUiState,
+    onFavouriteEvent: (FavouriteEvent) -> Unit,
+    songById: (Long) -> Song?,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+
+    /** Opens a Library detail (already fired via [onLibraryEvent]) from another tab. */
+    fun openInLibrary(openDetail: () -> Unit) {
+        openDetail()
+        navController.navigate(Route.LIBRARY) {
+            popUpTo(Route.LIBRARY) { inclusive = false }
+            launchSingleTop = true
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -122,20 +147,59 @@ fun RythmNavHost(
                         onPlaySong(list, index)
                     },
                     onOpenSettings = onOpenSettings,
-                    favouriteIds = favouriteIds,
-                    onToggleFavourite = onToggleFavourite,
                     onAddToPlaylist = onAddToPlaylist,
+                    onPlayAll = onPlayAll,
+                    onShuffleAll = onShuffleAll,
+                    currentSongId = playerState.currentSong?.id,
+                    onPlayNext = onPlayNextSong,
+                    onShareSong = onShareSong,
+                    onDeleteSong = onDeleteSong,
+                    onSearchClick = { navController.navigate(Route.SEARCH) },
                 )
             }
             composable(Route.PLAYLISTS) {
-                PlaylistScreen(state = playlistState, onEvent = onPlaylistEvent)
+                PlaylistScreen(
+                    state = playlistState,
+                    onEvent = onPlaylistEvent,
+                    songById = songById,
+                    onSongClick = { song, list ->
+                        val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+                        onPlaySong(list, index)
+                    },
+                    onGoToAlbum = { album ->
+                        openInLibrary { onLibraryEvent(LibraryEvent.OpenAlbum(album.id)) }
+                    },
+                    onGoToArtist = { artist ->
+                        openInLibrary { onLibraryEvent(LibraryEvent.OpenArtist(artist.id)) }
+                    },
+                    onAddToPlaylist = onAddToPlaylist,
+                    onPlayNext = onPlayNextSong,
+                    onShare = onShareSong,
+                    onDelete = onDeleteSong,
+                    currentSongId = playerState.currentSong?.id,
+                )
             }
             composable(Route.FAVOURITES) {
                 FavouritesScreen(
-                    songs = libraryState.songs.filter { it.id in favouriteIds },
-                    favouriteIds = favouriteIds,
-                    onPlay = onPlaySong,
-                    onToggle = onToggleFavourite,
+                    state = favouritesState,
+                    onEvent = onFavouriteEvent,
+                    onSongClick = { song, list ->
+                        val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+                        onPlaySong(list, index)
+                    },
+                    onPlayAll = onPlayAll,
+                    onShuffleAll = onShuffleAll,
+                    onPlayNext = onPlayNextSong,
+                    onGoToAlbum = { album ->
+                        openInLibrary { onLibraryEvent(LibraryEvent.OpenAlbum(album.id)) }
+                    },
+                    onGoToArtist = { artist ->
+                        openInLibrary { onLibraryEvent(LibraryEvent.OpenArtist(artist.id)) }
+                    },
+                    onAddToPlaylist = onAddToPlaylist,
+                    onShare = onShareSong,
+                    onDelete = onDeleteSong,
+                    currentSongId = playerState.currentSong?.id,
                 )
             }
             composable(Route.NOW_PLAYING) {
@@ -145,6 +209,43 @@ fun RythmNavHost(
                     onBack = { navController.popBackStack() },
                     isFavourite = playerState.currentSong?.id in favouriteIds,
                     onToggleFavourite = onToggleFavourite,
+                )
+            }
+            composable(Route.SEARCH) {
+                SearchScreen(
+                    state = searchState,
+                    onEvent = onSearchEvent,
+                    onBack = { navController.popBackStack() },
+                    onSongClick = { song, list ->
+                        val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+                        onPlaySong(list, index)
+                    },
+                    onGoToAlbum = { album ->
+                        onLibraryEvent(LibraryEvent.OpenAlbum(album.id))
+                        navController.navigate(Route.LIBRARY) {
+                            popUpTo(Route.LIBRARY) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    },
+                    onGoToArtist = { artist ->
+                        onLibraryEvent(LibraryEvent.OpenArtist(artist.id))
+                        navController.navigate(Route.LIBRARY) {
+                            popUpTo(Route.LIBRARY) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    },
+                    onGoToGenre = { genre ->
+                        onLibraryEvent(LibraryEvent.OpenGenre(genre.id))
+                        navController.navigate(Route.LIBRARY) {
+                            popUpTo(Route.LIBRARY) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    },
+                    onAddToPlaylist = onAddToPlaylist,
+                    onPlayNext = onPlayNextSong,
+                    onShare = onShareSong,
+                    onDelete = onDeleteSong,
+                    currentSongId = playerState.currentSong?.id,
                 )
             }
         }

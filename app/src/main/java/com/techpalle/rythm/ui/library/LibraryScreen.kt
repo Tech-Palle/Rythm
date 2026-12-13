@@ -15,15 +15,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,17 +29,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -56,6 +57,12 @@ import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.ui.components.CountActionHeader
+import com.techpalle.rythm.ui.components.RythmTopBar
+import com.techpalle.rythm.ui.components.SongActionDialogs
+import com.techpalle.rythm.ui.components.SongRow
+import com.techpalle.rythm.ui.components.SortMenu
+import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.components.formatDuration
 
 private val TAB_LABELS = listOf(
@@ -65,6 +72,17 @@ private val TAB_LABELS = listOf(
     R.string.tab_genres,
 )
 
+/** Overflow-menu actions shared by every song row on Library surfaces. */
+private data class SongRowHandlers(
+    val onPlayNext: (Song) -> Unit,
+    val onGoToAlbum: (Album) -> Unit,
+    val onGoToArtist: (Artist) -> Unit,
+    val onAddToPlaylist: (Song) -> Unit,
+    val onDetails: (Song) -> Unit,
+    val onShare: (Song) -> Unit,
+    val onDelete: (Song) -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
@@ -72,19 +90,35 @@ fun LibraryScreen(
     onEvent: (LibraryEvent) -> Unit,
     onSongClick: (Song, List<Song>) -> Unit,
     onOpenSettings: () -> Unit = {},
-    favouriteIds: Set<Long> = emptySet(),
-    onToggleFavourite: (Long) -> Unit = {},
     onAddToPlaylist: (Song) -> Unit = {},
+    onPlayAll: (List<Song>) -> Unit = {},
+    onShuffleAll: (List<Song>) -> Unit = {},
+    currentSongId: Long? = null,
+    onPlayNext: (Song) -> Unit = {},
+    onShareSong: (Song) -> Unit = {},
+    onDeleteSong: (Song) -> Unit = {},
+    onSearchClick: () -> Unit = {},
 ) {
+    var detailsSong by remember { mutableStateOf<Song?>(null) }
+    var deleteCandidate by remember { mutableStateOf<Song?>(null) }
+    val handlers = SongRowHandlers(
+        onPlayNext = onPlayNext,
+        onGoToAlbum = { onEvent(LibraryEvent.OpenAlbum(it.id)) },
+        onGoToArtist = { onEvent(LibraryEvent.OpenArtist(it.id)) },
+        onAddToPlaylist = onAddToPlaylist,
+        onDetails = { detailsSong = it },
+        onShare = onShareSong,
+        onDelete = { deleteCandidate = it },
+    )
+
     if (state.detail != null) {
         BackHandler { onEvent(LibraryEvent.Back) }
         DetailScreen(
             state = state,
             onEvent = onEvent,
             onSongClick = onSongClick,
-            favouriteIds = favouriteIds,
-            onToggleFavourite = onToggleFavourite,
-            onAddToPlaylist = onAddToPlaylist,
+            handlers = handlers,
+            currentSongId = currentSongId,
         )
     } else {
         LibraryHome(
@@ -92,11 +126,25 @@ fun LibraryScreen(
             onEvent = onEvent,
             onSongClick = onSongClick,
             onOpenSettings = onOpenSettings,
-            favouriteIds = favouriteIds,
-            onToggleFavourite = onToggleFavourite,
             onAddToPlaylist = onAddToPlaylist,
+            onPlayAll = onPlayAll,
+            onShuffleAll = onShuffleAll,
+            handlers = handlers,
+            currentSongId = currentSongId,
+            onSearchClick = onSearchClick,
         )
     }
+
+    SongActionDialogs(
+        detailsSong = detailsSong,
+        deleteCandidate = deleteCandidate,
+        onDismissDetails = { detailsSong = null },
+        onDismissDelete = { deleteCandidate = null },
+        onConfirmDelete = { song ->
+            deleteCandidate = null
+            onDeleteSong(song)
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,28 +154,26 @@ private fun LibraryHome(
     onEvent: (LibraryEvent) -> Unit,
     onSongClick: (Song, List<Song>) -> Unit,
     onOpenSettings: () -> Unit,
-    favouriteIds: Set<Long>,
-    onToggleFavourite: (Long) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onPlayAll: (List<Song>) -> Unit,
+    onShuffleAll: (List<Song>) -> Unit,
+    handlers: SongRowHandlers,
+    currentSongId: Long?,
+    onSearchClick: () -> Unit,
 ) {
-    val q = state.query.trim().lowercase()
-    val songs = if (q.isEmpty()) state.songs else state.songs.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q) }
-    val albums = if (q.isEmpty()) state.albums else state.albums.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) }
-    val artists = if (q.isEmpty()) state.artists else state.artists.filter { it.name.lowercase().contains(q) }
-    val genres = if (q.isEmpty()) state.genres else state.genres.filter { it.name.lowercase().contains(q) }
+    val songs = state.songs
+    val albums = state.albums
+    val artists = state.artists
+    val genres = state.genres
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.library_title)) },
-                actions = {
-                    IconButton(onClick = { onEvent(LibraryEvent.ToggleSearch) }) {
-                        Icon(
-                            imageVector = if (state.searchActive) Icons.Filled.Close else Icons.Filled.Search,
-                            contentDescription = stringResource(R.string.search),
-                        )
-                    }
-                },
+            RythmTopBar(
+                title = stringResource(R.string.library_title),
+                searchEnabled = true,
+                onSearchClick = onSearchClick,
+                scrollBehavior = scrollBehavior,
             )
         },
     ) { padding ->
@@ -142,20 +188,20 @@ private fun LibraryHome(
                 }
             }
 
-            if (state.searchActive) {
-                OutlinedTextField(
-                    value = state.query,
-                    onValueChange = { onEvent(LibraryEvent.QueryChanged(it)) },
-                    placeholder = { Text(stringResource(R.string.search_library)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                )
-            }
+            LibraryCountHeader(
+                state = state,
+                filteredCounts = intArrayOf(songs.size, albums.size, artists.size, genres.size),
+                songsTabSongs = songs,
+                onEvent = onEvent,
+                onPlayAll = onPlayAll,
+                onShuffleAll = onShuffleAll,
+            )
 
             var dragAccum by remember { mutableFloatStateOf(0f) }
             Box(
                 Modifier
                     .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .pointerInput(state.tab) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
@@ -174,7 +220,7 @@ private fun LibraryHome(
                     state.isLoading && state.songs.isEmpty() -> Loading()
                     state.songs.isEmpty() -> EmptyLibrary()
                     else -> when (state.tab) {
-                        0 -> SongList(songs, onSongClick, favouriteIds, onToggleFavourite, onAddToPlaylist)
+                        0 -> SongList(songs, onSongClick, handlers, currentSongId)
                         1 -> AlbumList(albums) { onEvent(LibraryEvent.OpenAlbum(it)) }
                         2 -> ArtistList(artists) { onEvent(LibraryEvent.OpenArtist(it)) }
                         3 -> GenreList(genres) { onEvent(LibraryEvent.OpenGenre(it)) }
@@ -185,15 +231,104 @@ private fun LibraryHome(
     }
 }
 
+/**
+ * Count/action header pinned under the tab row: the current tab's item count
+ * on the start, Play all / Shuffle all (Songs tab only) and the sort menu on
+ * the end.
+ */
+@Composable
+private fun LibraryCountHeader(
+    state: LibraryUiState,
+    filteredCounts: IntArray,
+    songsTabSongs: List<Song>,
+    onEvent: (LibraryEvent) -> Unit,
+    onPlayAll: (List<Song>) -> Unit,
+    onShuffleAll: (List<Song>) -> Unit,
+) {
+    val tab = LibraryTab.fromIndex(state.tab)
+    val count = filteredCounts[state.tab]
+    val countText = when (tab) {
+        LibraryTab.SONGS -> countLabel(count, R.string.song_count_one, R.string.song_count_other)
+        LibraryTab.ALBUMS -> countLabel(count, R.string.album_count_one, R.string.album_count_other)
+        LibraryTab.ARTISTS -> countLabel(count, R.string.artist_count_one, R.string.artist_count_other)
+        LibraryTab.GENRES -> countLabel(count, R.string.genre_count_one, R.string.genre_count_other)
+    }
+    val choice = state.sortChoices.getValue(tab)
+
+    CountActionHeader(countText = countText) {
+        if (tab == LibraryTab.SONGS) {
+            TextButton(
+                onClick = { onPlayAll(songsTabSongs) },
+                enabled = songsTabSongs.isNotEmpty(),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.play_all))
+            }
+            TextButton(
+                onClick = { onShuffleAll(songsTabSongs) },
+                enabled = songsTabSongs.isNotEmpty(),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Shuffle,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.shuffle_all))
+            }
+        }
+        SortMenu(
+            options = sortOptionsFor(tab),
+            selectedKey = choice.key,
+            ascending = choice.ascending,
+            onSelectKey = { onEvent(LibraryEvent.SortKeySelected(tab, it)) },
+            onSelectDirection = { onEvent(LibraryEvent.SortDirectionSelected(tab, it)) },
+        )
+    }
+}
+
+@Composable
+private fun countLabel(count: Int, oneRes: Int, otherRes: Int): String =
+    stringResource(if (count == 1) oneRes else otherRes, count)
+
+private fun sortOptionsFor(tab: LibraryTab): List<SortOption> = when (tab) {
+    LibraryTab.SONGS -> listOf(
+        SortOption(LibrarySort.KEY_TITLE, R.string.sort_by_title),
+        SortOption(LibrarySort.KEY_ARTIST, R.string.sort_by_artist),
+        SortOption(LibrarySort.KEY_ALBUM, R.string.sort_by_album),
+        SortOption(LibrarySort.KEY_DATE_ADDED, R.string.sort_by_date_added),
+        SortOption(LibrarySort.KEY_DURATION, R.string.sort_by_duration),
+    )
+    LibraryTab.ALBUMS -> listOf(
+        SortOption(LibrarySort.KEY_TITLE, R.string.sort_by_title),
+        SortOption(LibrarySort.KEY_ARTIST, R.string.sort_by_artist),
+        SortOption(LibrarySort.KEY_YEAR, R.string.sort_by_year),
+        SortOption(LibrarySort.KEY_SONG_COUNT, R.string.sort_by_song_count),
+    )
+    LibraryTab.ARTISTS -> listOf(
+        SortOption(LibrarySort.KEY_NAME, R.string.sort_by_name),
+        SortOption(LibrarySort.KEY_SONG_COUNT, R.string.sort_by_song_count),
+        SortOption(LibrarySort.KEY_ALBUM_COUNT, R.string.sort_by_album_count),
+    )
+    LibraryTab.GENRES -> listOf(
+        SortOption(LibrarySort.KEY_NAME, R.string.sort_by_name),
+        SortOption(LibrarySort.KEY_SONG_COUNT, R.string.sort_by_song_count),
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DetailScreen(
     state: LibraryUiState,
     onEvent: (LibraryEvent) -> Unit,
     onSongClick: (Song, List<Song>) -> Unit,
-    favouriteIds: Set<Long>,
-    onToggleFavourite: (Long) -> Unit,
-    onAddToPlaylist: (Song) -> Unit,
+    handlers: SongRowHandlers,
+    currentSongId: Long?,
 ) {
     Scaffold(
         topBar = {
@@ -232,12 +367,11 @@ private fun DetailScreen(
                     )
                 }
                 items(state.detailSongs, key = { it.id }) { song ->
-                    SongRow(
+                    LibrarySongRow(
                         song = song,
+                        handlers = handlers,
+                        currentSongId = currentSongId,
                         onClick = { onSongClick(song, state.detailSongs) },
-                        isFavourite = song.id in favouriteIds,
-                        onToggleFavourite = onToggleFavourite,
-                        onAddToPlaylist = onAddToPlaylist,
                     )
                 }
             }
@@ -249,21 +383,42 @@ private fun DetailScreen(
 private fun SongList(
     songs: List<Song>,
     onSongClick: (Song, List<Song>) -> Unit,
-    favouriteIds: Set<Long>,
-    onToggleFavourite: (Long) -> Unit,
-    onAddToPlaylist: (Song) -> Unit,
+    handlers: SongRowHandlers,
+    currentSongId: Long?,
 ) {
     LazyColumn {
         items(songs, key = { it.id }) { song ->
-            SongRow(
+            LibrarySongRow(
                 song = song,
-                onClick = { clicked -> onSongClick(clicked, songs) },
-                isFavourite = song.id in favouriteIds,
-                onToggleFavourite = onToggleFavourite,
-                onAddToPlaylist = onAddToPlaylist,
+                handlers = handlers,
+                currentSongId = currentSongId,
+                onClick = { onSongClick(song, songs) },
             )
         }
     }
+}
+
+/** The uniform song row, wired to this screen's overflow handlers. */
+@Composable
+private fun LibrarySongRow(
+    song: Song,
+    handlers: SongRowHandlers,
+    currentSongId: Long?,
+    onClick: () -> Unit,
+) {
+    SongRow(
+        song = song,
+        isCurrentlyPlaying = song.id == currentSongId,
+        isUnavailable = !song.isAvailable,
+        onClick = onClick,
+        onPlayNext = handlers.onPlayNext,
+        onGoToAlbum = handlers.onGoToAlbum,
+        onGoToArtist = handlers.onGoToArtist,
+        onAddToPlaylist = handlers.onAddToPlaylist,
+        onDetails = handlers.onDetails,
+        onShare = handlers.onShare,
+        onDelete = handlers.onDelete,
+    )
 }
 
 @Composable
@@ -324,42 +479,6 @@ private fun GenreList(genres: List<Genre>, onClick: (Long) -> Unit) {
             )
         }
     }
-}
-
-@Composable
-private fun SongRow(
-    song: Song,
-    onClick: (Song) -> Unit,
-    isFavourite: Boolean = false,
-    onToggleFavourite: (Long) -> Unit = {},
-    onAddToPlaylist: (Song) -> Unit = {},
-) {
-    ListItem(
-        headlineContent = { Text(song.title) },
-        supportingContent = {
-            Text(stringResource(R.string.song_item, song.artist, formatDuration(song.durationMs)))
-        },
-        leadingContent = { Artwork(uri = song.artworkUri) },
-        trailingContent = {
-            Row {
-                IconButton(onClick = { onToggleFavourite(song.id) }) {
-                    Icon(
-                        imageVector = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = stringResource(
-                            if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
-                        ),
-                    )
-                }
-                IconButton(onClick = { onAddToPlaylist(song) }) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.add_to_playlist),
-                    )
-                }
-            }
-        },
-        modifier = Modifier.clickable { onClick(song) },
-    )
 }
 
 @Composable

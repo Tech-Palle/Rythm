@@ -19,6 +19,7 @@ interface PlaylistRepository {
 
     suspend fun addSongs(playlistId: Long, songs: List<Song>): AddSongsResult
     suspend fun removeItem(playlistId: Long, itemId: Long)
+    suspend fun removeSongEverywhere(songId: Long)
     suspend fun clear(playlistId: Long)
     suspend fun reorder(playlistId: Long, orderedItemIds: List<Long>)
 }

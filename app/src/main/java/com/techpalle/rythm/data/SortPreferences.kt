@@ -1,0 +1,78 @@
+package com.techpalle.rythm.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.techpalle.rythm.ui.library.LibrarySort
+import com.techpalle.rythm.ui.library.LibraryTab
+import com.techpalle.rythm.ui.library.SortChoice
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.sortDataStore: DataStore<Preferences> by preferencesDataStore(name = "sort_prefs")
+
+/**
+ * Persists each Library tab's sort choice (key + direction) in Preferences
+ * DataStore. Unknown or missing values fall back to [SortChoice.defaultFor].
+ */
+class SortPreferences(context: Context) {
+    private val dataStore = context.applicationContext.sortDataStore
+
+    fun observe(): Flow<Map<LibraryTab, SortChoice>> = dataStore.data.map { prefs ->
+        LibraryTab.entries.associateWith { tab ->
+            val key = prefs[keyKey(tab)] ?: SortChoice.defaultFor(tab).key
+            val ascending = prefs[ascendingKey(tab)] ?: true
+            SortChoice(key = key, ascending = ascending)
+        }
+    }
+
+    suspend fun save(tab: LibraryTab, choice: SortChoice) {
+        dataStore.edit { prefs ->
+            prefs[keyKey(tab)] = choice.key
+            prefs[ascendingKey(tab)] = choice.ascending
+        }
+    }
+
+    fun observePlaylists(): Flow<SortChoice> = dataStore.data.map { prefs ->
+        SortChoice(
+            key = prefs[PLAYLIST_KEY] ?: LibrarySort.KEY_NAME,
+            ascending = prefs[PLAYLIST_ASC] ?: true,
+        )
+    }
+
+    suspend fun savePlaylist(choice: SortChoice) {
+        dataStore.edit { prefs ->
+            prefs[PLAYLIST_KEY] = choice.key
+            prefs[PLAYLIST_ASC] = choice.ascending
+        }
+    }
+
+    fun observeFavourites(): Flow<SortChoice> = dataStore.data.map { prefs ->
+        SortChoice(
+            key = prefs[FAVOURITES_KEY] ?: LibrarySort.KEY_DATE_ADDED,
+            ascending = prefs[FAVOURITES_ASC] ?: false,
+        )
+    }
+
+    suspend fun saveFavourites(choice: SortChoice) {
+        dataStore.edit { prefs ->
+            prefs[FAVOURITES_KEY] = choice.key
+            prefs[FAVOURITES_ASC] = choice.ascending
+        }
+    }
+
+    private fun keyKey(tab: LibraryTab) = stringPreferencesKey("sort_${tab.name.lowercase()}_key")
+
+    private fun ascendingKey(tab: LibraryTab) = booleanPreferencesKey("sort_${tab.name.lowercase()}_asc")
+
+    private companion object {
+        val PLAYLIST_KEY = stringPreferencesKey("sort_playlists_key")
+        val PLAYLIST_ASC = booleanPreferencesKey("sort_playlists_asc")
+        val FAVOURITES_KEY = stringPreferencesKey("sort_favourites_key")
+        val FAVOURITES_ASC = booleanPreferencesKey("sort_favourites_asc")
+    }
+}

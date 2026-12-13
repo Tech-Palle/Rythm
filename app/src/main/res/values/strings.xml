@@ -81,4 +81,60 @@
     <string name="playlist_empty">This playlist is empty. Add songs from the library.</string>
     <string name="add_all_library_songs">Add all library songs</string>
     <string name="unavailable_song">Unavailable</string>
+
+    <!-- Sort menu -->
+    <string name="sort">Sort</string>
+    <string name="ascending">Ascending</string>
+    <string name="descending">Descending</string>
+    <string name="sort_by_title">Title</string>
+    <string name="sort_by_artist">Artist</string>
+    <string name="sort_by_album">Album</string>
+    <string name="sort_by_date_added">Date added</string>
+    <string name="sort_by_duration">Duration</string>
+    <string name="sort_by_year">Year</string>
+    <string name="sort_by_song_count">Song count</string>
+    <string name="sort_by_name">Name</string>
+    <string name="sort_by_album_count">Album count</string>
+    <string name="sort_by_date_created">Date created</string>
+    <string name="sort_by_date_updated">Date updated</string>
+    <string name="play_all">Play all</string>
+    <string name="shuffle_all">Shuffle all</string>
+
+    <!-- Song details sheet -->
+    <string name="detail_genre">Genre</string>
+    <string name="detail_year">Year</string>
+    <string name="detail_track">Track</string>
+    <string name="detail_duration">Duration</string>
+    <string name="detail_format">Format</string>
+    <string name="detail_bitrate">Bitrate</string>
+    <string name="detail_size">Size</string>
+    <string name="detail_folder">Folder</string>
+    <string name="detail_date_added">Date added</string>
+    <string name="unknown_value">Unknown</string>
+
+    <!-- Delete confirmation -->
+    <string name="delete_song_title">Delete song?</string>
+    <string name="delete_song_message">“%1$s” will be permanently deleted from this device.</string>
+    <string name="no_results">No results for “%1$s”</string>
+    <string name="clear">Clear</string>
+
+    <!-- SongRow overflow menu -->
+    <string name="play_next">Play next</string>
+    <string name="go_to_album">Go to album</string>
+    <string name="go_to_artist">Go to artist</string>
+    <string name="details">Details</string>
+    <string name="share">Share</string>
+    <string name="overflow_menu">More options</string>
+
+    <!-- Count header plurals -->
+    <string name="song_count_one">%1$d song</string>
+    <string name="song_count_other">%1$d songs</string>
+    <string name="album_count_one">%1$d album</string>
+    <string name="album_count_other">%1$d albums</string>
+    <string name="artist_count_one">%1$d artist</string>
+    <string name="artist_count_other">%1$d artists</string>
+    <string name="genre_count_one">%1$d genre</string>
+    <string name="genre_count_other">%1$d genres</string>
+    <string name="playlist_count_one">%1$d playlist</string>
+    <string name="playlist_count_other">%1$d playlists</string>
 </resources>

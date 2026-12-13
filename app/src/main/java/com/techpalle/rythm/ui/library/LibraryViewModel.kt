@@ -6,6 +6,7 @@ import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.repository.MusicRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,8 +32,8 @@ data class LibraryUiState(
     val detailTitle: String = "",
     val detailSongs: List<Song> = emptyList(),
     val detailAlbums: List<Album> = emptyList(),
-    val query: String = "",
-    val searchActive: Boolean = false,
+    val sortChoices: Map<LibraryTab, SortChoice> =
+        LibraryTab.entries.associateWith { SortChoice.defaultFor(it) },
 )
 
 sealed interface LibraryEvent {
@@ -43,12 +44,13 @@ sealed interface LibraryEvent {
     data class OpenGenre(val id: Long) : LibraryEvent
     data object Back : LibraryEvent
     data class PermissionResult(val granted: Boolean) : LibraryEvent
-    data class QueryChanged(val query: String) : LibraryEvent
-    data object ToggleSearch : LibraryEvent
+    data class SortKeySelected(val tab: LibraryTab, val key: String) : LibraryEvent
+    data class SortDirectionSelected(val tab: LibraryTab, val ascending: Boolean) : LibraryEvent
 }
 
 class LibraryViewModel(
     private val repository: MusicRepository,
+    private val sortPreferences: SortPreferences,
     private val hasPermission: () -> Boolean,
 ) : ViewModel() {
 
@@ -60,26 +62,33 @@ class LibraryViewModel(
         viewModelScope.launch {
             repository.songs.collect { songs ->
                 _uiState.update { state ->
-                    state.copy(songs = songs, detailSongs = songsForDetail(state.detail, songs))
+                    applySorts(state.copy(songs = songs, detailSongs = songsForDetail(state.detail, songs)))
                 }
             }
         }
         viewModelScope.launch {
             repository.albums.collect { albums ->
                 _uiState.update { state ->
-                    state.copy(
-                        albums = albums,
-                        detailAlbums = if (state.detail is LibraryDetail.ArtistDetail) {
-                            repository.albumsForArtist(state.detail.id)
-                        } else {
-                            state.detailAlbums
-                        },
+                    applySorts(
+                        state.copy(
+                            albums = albums,
+                            detailAlbums = if (state.detail is LibraryDetail.ArtistDetail) {
+                                repository.albumsForArtist(state.detail.id)
+                            } else {
+                                state.detailAlbums
+                            },
+                        ),
                     )
                 }
             }
         }
-        viewModelScope.launch { repository.artists.collect { artists -> _uiState.update { it.copy(artists = artists) } } }
-        viewModelScope.launch { repository.genres.collect { genres -> _uiState.update { it.copy(genres = genres) } } }
+        viewModelScope.launch { repository.artists.collect { artists -> _uiState.update { applySorts(it.copy(artists = artists)) } } }
+        viewModelScope.launch { repository.genres.collect { genres -> _uiState.update { applySorts(it.copy(genres = genres)) } } }
+        viewModelScope.launch {
+            sortPreferences.observe().collect { choices ->
+                _uiState.update { applySorts(it.copy(sortChoices = choices)) }
+            }
+        }
 
         if (_uiState.value.permissionGranted) {
             viewModelScope.launch { repository.refresh() }
@@ -101,12 +110,31 @@ class LibraryViewModel(
                 if (event.granted) viewModelScope.launch { repository.refresh() }
             }
 
-            is LibraryEvent.QueryChanged -> _uiState.update { it.copy(query = event.query) }
-            LibraryEvent.ToggleSearch -> _uiState.update {
-                val next = !it.searchActive
-                it.copy(searchActive = next, query = if (next) it.query else "")
-            }
+            is LibraryEvent.SortKeySelected ->
+                updateSort(event.tab) { it.copy(key = event.key) }
+            is LibraryEvent.SortDirectionSelected ->
+                updateSort(event.tab) { it.copy(ascending = event.ascending) }
         }
+    }
+
+    private fun updateSort(tab: LibraryTab, transform: (SortChoice) -> SortChoice) {
+        val choice = transform(_uiState.value.sortChoices.getValue(tab))
+        _uiState.update { state ->
+            applySorts(state.copy(sortChoices = state.sortChoices + (tab to choice)))
+        }
+        viewModelScope.launch { sortPreferences.save(tab, choice) }
+    }
+
+    /** Re-sorts every tab list from the raw lists held in [state]. */
+    private fun applySorts(state: LibraryUiState): LibraryUiState {
+        val choices = state.sortChoices
+        val songs = LibrarySort.sortSongs(state.songs, choices.getValue(LibraryTab.SONGS))
+        return state.copy(
+            songs = songs,
+            albums = LibrarySort.sortAlbums(state.albums, songs, choices.getValue(LibraryTab.ALBUMS)),
+            artists = LibrarySort.sortArtists(state.artists, choices.getValue(LibraryTab.ARTISTS)),
+            genres = LibrarySort.sortGenres(state.genres, choices.getValue(LibraryTab.GENRES)),
+        )
     }
 
     private fun openDetail(detail: LibraryDetail) {

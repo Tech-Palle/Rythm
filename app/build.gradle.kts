@@ -100,6 +100,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.coil.compose)
+    implementation(libs.datastore.preferences)
 
     testImplementation(libs.junit)
 }

@@ -161,6 +161,13 @@ class MediaStoreMusicRepository(
             add(MediaStore.Audio.Media.DATE_ADDED)
             add(MediaStore.Audio.Media.MIME_TYPE)
             add(MediaStore.Audio.Media.DISPLAY_NAME)
+            add(MediaStore.Audio.Media.SIZE)
+            add(MediaStore.Audio.Media.BITRATE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(MediaStore.Audio.Media.RELATIVE_PATH)
+            } else {
+                add(MediaStore.Audio.Media.DATA)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 add(MediaStore.Audio.Media.GENRE)
             }
@@ -200,6 +207,13 @@ class MediaStoreMusicRepository(
             val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
             val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+            val bitrateCol = cursor.getColumnIndex(MediaStore.Audio.Media.BITRATE)
+            val folderCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+            } else {
+                cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+            }
             val genreCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
             } else {
@@ -235,6 +249,9 @@ class MediaStoreMusicRepository(
                         mimeType = cursor.getString(mimeCol).orEmpty(),
                         displayName = displayName,
                         artworkUri = artworkUri(cursor.getLong(albumIdCol)),
+                        bitrateKbps = if (bitrateCol >= 0) (cursor.getLong(bitrateCol) / 1000).toInt() else 0,
+                        sizeBytes = cursor.getLong(sizeCol),
+                        folder = folderPath(cursor, folderCol),
                     )
                 )
             }
@@ -276,6 +293,21 @@ class MediaStoreMusicRepository(
             }
         }
         return members
+    }
+
+    /**
+     * RELATIVE_PATH (API 29+) already is the folder, e.g. "Music/Downloads/".
+     * Below that, derive the parent folder from the absolute DATA path.
+     */
+    private fun folderPath(cursor: android.database.Cursor, folderCol: Int): String {
+        if (folderCol < 0) return ""
+        val raw = cursor.getString(folderCol).orEmpty()
+        if (raw.isEmpty()) return ""
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            raw.trimEnd('/')
+        } else {
+            java.io.File(raw).parent?.trimEnd('/').orEmpty()
+        }
     }
 
     /**

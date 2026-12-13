@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,7 +39,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,21 +47,41 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.techpalle.rythm.R
+import com.techpalle.rythm.domain.model.Album
+import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Playlist
 import com.techpalle.rythm.domain.model.PlaylistSong
+import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.ui.components.CountActionHeader
+import com.techpalle.rythm.ui.components.RythmTopBar
+import com.techpalle.rythm.ui.components.SongActionDialogs
+import com.techpalle.rythm.ui.components.SongRow
+import com.techpalle.rythm.ui.components.SortMenu
+import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.components.formatDuration
+import com.techpalle.rythm.ui.library.LibrarySort
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistScreen(
     state: PlaylistUiState,
     onEvent: (PlaylistEvent) -> Unit,
+    songById: (Long) -> Song? = { null },
+    onSongClick: (Song, List<Song>) -> Unit = { _, _ -> },
+    onGoToAlbum: (Album) -> Unit = {},
+    onGoToArtist: (Artist) -> Unit = {},
+    onAddToPlaylist: (Song) -> Unit = {},
+    onPlayNext: (Song) -> Unit = {},
+    onShare: (Song) -> Unit = {},
+    onDelete: (Song) -> Unit = {},
+    currentSongId: Long? = null,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.snackbar) {
@@ -88,6 +110,8 @@ fun PlaylistScreen(
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
+    var detailsSong by remember { mutableStateOf<Song?>(null) }
+    var deleteCandidate by remember { mutableStateOf<Song?>(null) }
 
     val selectedPlaylist = state.playlists.firstOrNull { it.id == state.selectedId }
 
@@ -100,15 +124,14 @@ fun PlaylistScreen(
         }
     }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        selectedPlaylist?.name ?: stringResource(R.string.playlists_title),
-                    )
-                },
+            RythmTopBar(
+                title = selectedPlaylist?.name ?: stringResource(R.string.playlists_title),
+                scrollBehavior = scrollBehavior,
                 actions = {
                     if (state.selectedId == null) {
                         IconButton(onClick = { showCreateDialog = true }) {
@@ -149,11 +172,44 @@ fun PlaylistScreen(
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+        ) {
             if (state.selectedId == null) {
+                CountActionHeader(
+                    countText = countLabel(
+                        state.playlists.size,
+                        R.string.playlist_count_one,
+                        R.string.playlist_count_other,
+                    ),
+                ) {
+                    SortMenu(
+                        options = playlistSortOptions(),
+                        selectedKey = state.playlistSort.key,
+                        ascending = state.playlistSort.ascending,
+                        onSelectKey = { onEvent(PlaylistEvent.SortKeySelected(it)) },
+                        onSelectDirection = { onEvent(PlaylistEvent.SortDirectionSelected(it)) },
+                    )
+                }
                 PlaylistList(state.playlists, onEvent) { renameTarget = it }
             } else {
-                PlaylistDetail(state, onEvent)
+                PlaylistDetail(
+                    state = state,
+                    onEvent = onEvent,
+                    songById = songById,
+                    onSongClick = onSongClick,
+                    onGoToAlbum = onGoToAlbum,
+                    onGoToArtist = onGoToArtist,
+                    onAddToPlaylist = onAddToPlaylist,
+                    onPlayNext = onPlayNext,
+                    onShare = onShare,
+                    onDetails = { detailsSong = it },
+                    onDeleteRequest = { deleteCandidate = it },
+                    currentSongId = currentSongId,
+                )
             }
         }
     }
@@ -179,6 +235,17 @@ fun PlaylistScreen(
             },
         )
     }
+
+    SongActionDialogs(
+        detailsSong = detailsSong,
+        deleteCandidate = deleteCandidate,
+        onDismissDetails = { detailsSong = null },
+        onDismissDelete = { deleteCandidate = null },
+        onConfirmDelete = { song ->
+            deleteCandidate = null
+            onDelete(song)
+        },
+    )
 }
 
 @Composable
@@ -223,17 +290,54 @@ private fun PlaylistList(
 private fun PlaylistDetail(
     state: PlaylistUiState,
     onEvent: (PlaylistEvent) -> Unit,
+    songById: (Long) -> Song?,
+    onSongClick: (Song, List<Song>) -> Unit,
+    onGoToAlbum: (Album) -> Unit,
+    onGoToArtist: (Artist) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onPlayNext: (Song) -> Unit,
+    onShare: (Song) -> Unit,
+    onDetails: (Song) -> Unit,
+    onDeleteRequest: (Song) -> Unit,
+    currentSongId: Long?,
 ) {
     val id = state.selectedId ?: return
-    Row(Modifier.fillMaxWidth().padding(8.dp)) {
-        Button(onClick = { onEvent(PlaylistEvent.Play(id, false)) }) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-            Text(stringResource(R.string.play_playlist))
+    val queueSongs = state.songs.filter { it.available }.mapNotNull { songById(it.songId) }
+    val noopSong: (Song) -> Unit = {}
+
+    CountActionHeader(
+        countText = countLabel(
+            state.songs.size,
+            R.string.song_count_one,
+            R.string.song_count_other,
+        ),
+    ) {
+        TextButton(
+            onClick = { onEvent(PlaylistEvent.Play(id, false)) },
+            enabled = queueSongs.isNotEmpty(),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PlayArrow,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.play_all))
         }
-        TextButton(onClick = { onEvent(PlaylistEvent.Play(id, true)) }) {
-            Icon(Icons.Filled.Shuffle, contentDescription = null)
-            Text(stringResource(R.string.shuffle_playlist))
+        TextButton(
+            onClick = { onEvent(PlaylistEvent.Play(id, true)) },
+            enabled = queueSongs.isNotEmpty(),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Shuffle,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.shuffle_all))
         }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         TextButton(onClick = { onEvent(PlaylistEvent.AddAll(id, state.allSongs)) }) {
             Text(stringResource(R.string.add_all_library_songs))
         }
@@ -266,57 +370,71 @@ private fun PlaylistDetail(
     } else {
         LazyColumn {
             itemsIndexed(state.songs, key = { _, item -> item.itemId }) { index, item ->
-                PlaylistSongRow(
-                    item = item,
-                    index = index,
-                    count = state.songs.size,
-                    onEvent = onEvent,
-                    playlistId = id,
+                val resolved = if (item.available) songById(item.songId) else null
+                SongRow(
+                    song = resolved ?: snapshotSong(item),
+                    isCurrentlyPlaying = resolved?.id == currentSongId,
+                    isUnavailable = !item.available,
+                    onClick = if (resolved != null) {
+                        { onSongClick(resolved, queueSongs) }
+                    } else {
+                        {}
+                    },
+                    onPlayNext = if (resolved != null) onPlayNext else noopSong,
+                    onGoToAlbum = if (resolved != null) onGoToAlbum else ({}),
+                    onGoToArtist = if (resolved != null) onGoToArtist else ({}),
+                    onAddToPlaylist = if (resolved != null) onAddToPlaylist else noopSong,
+                    onDetails = if (resolved != null) onDetails else noopSong,
+                    onShare = if (resolved != null) onShare else noopSong,
+                    onDelete = if (resolved != null) onDeleteRequest else noopSong,
+                    onRemoveFromPlaylist = { ps ->
+                        onEvent(PlaylistEvent.RemoveItem(id, ps.itemId))
+                    },
+                    playlistSong = item,
+                    onMoveUp = if (index > 0) {
+                        { onEvent(PlaylistEvent.MoveItem(id, index, index - 1)) }
+                    } else {
+                        null
+                    },
+                    onMoveDown = if (index < state.songs.size - 1) {
+                        { onEvent(PlaylistEvent.MoveItem(id, index, index + 1)) }
+                    } else {
+                        null
+                    },
                 )
             }
         }
     }
 }
 
+/** Fallback row model for unavailable items, built from the stored snapshot. */
+private fun snapshotSong(item: PlaylistSong): Song = Song(
+    id = item.songId,
+    title = item.title,
+    artist = item.artist,
+    artistId = 0,
+    album = "",
+    albumId = 0,
+    genre = "",
+    durationMs = item.durationMs,
+    track = 0,
+    year = 0,
+    dateAdded = 0,
+    mimeType = "",
+    displayName = item.displayName,
+    artworkUri = null,
+)
+
 @Composable
-private fun PlaylistSongRow(
-    item: PlaylistSong,
-    index: Int,
-    count: Int,
-    playlistId: Long,
-    onEvent: (PlaylistEvent) -> Unit,
-) {
-    ListItem(
-        headlineContent = {
-            Text(
-                text = if (item.available) item.title else stringResource(R.string.unavailable_song),
-                color = if (item.available) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                textDecoration = if (item.available) null else TextDecoration.LineThrough,
-            )
-        },
-        supportingContent = { Text(formatDuration(item.durationMs)) },
-        trailingContent = {
-            Row {
-                IconButton(
-                    enabled = index > 0,
-                    onClick = { onEvent(PlaylistEvent.MoveItem(playlistId, index, index - 1)) },
-                ) {
-                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.move_up))
-                }
-                IconButton(
-                    enabled = index < count - 1,
-                    onClick = { onEvent(PlaylistEvent.MoveItem(playlistId, index, index + 1)) },
-                ) {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.move_down))
-                }
-                IconButton(onClick = { onEvent(PlaylistEvent.RemoveItem(playlistId, item.itemId)) }) {
-                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.remove_from_playlist))
-                }
-            }
-        },
-    )
-}
+private fun countLabel(count: Int, oneRes: Int, otherRes: Int): String =
+    stringResource(if (count == 1) oneRes else otherRes, count)
+
+private fun playlistSortOptions(): List<SortOption> = listOf(
+    SortOption(LibrarySort.KEY_NAME, R.string.sort_by_name),
+    SortOption(LibrarySort.KEY_DATE_CREATED, R.string.sort_by_date_created),
+    SortOption(LibrarySort.KEY_DATE_UPDATED, R.string.sort_by_date_updated),
+    SortOption(LibrarySort.KEY_SONG_COUNT, R.string.sort_by_song_count),
+)
 
 @Composable
 private fun PlaylistSongGridItem(

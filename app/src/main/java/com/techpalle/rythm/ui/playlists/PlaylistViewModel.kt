@@ -5,8 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.techpalle.rythm.domain.model.Playlist
 import com.techpalle.rythm.domain.model.PlaylistSong
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.repository.MusicRepository
 import com.techpalle.rythm.domain.repository.PlaylistRepository
+import com.techpalle.rythm.ui.library.LibrarySort
+import com.techpalle.rythm.ui.library.SortChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +24,7 @@ data class PlaylistUiState(
     val snackbar: String? = null,
     val allSongs: List<Song> = emptyList(),
     val gridView: Boolean = false,
+    val playlistSort: SortChoice = SortChoice(LibrarySort.KEY_NAME, ascending = true),
 )
 
 sealed interface PlaylistEvent {
@@ -41,11 +45,14 @@ sealed interface PlaylistEvent {
     data class RemoveDuplicates(val playlistId: Long) : PlaylistEvent
     data class SortSongs(val playlistId: Long) : PlaylistEvent
     data class SetArtwork(val playlistId: Long, val uri: String) : PlaylistEvent
+    data class SortKeySelected(val key: String) : PlaylistEvent
+    data class SortDirectionSelected(val ascending: Boolean) : PlaylistEvent
 }
 
 class PlaylistViewModel(
     private val repository: PlaylistRepository,
     private val musicRepository: MusicRepository,
+    private val sortPreferences: SortPreferences,
     private val onPlay: (List<Song>, Int) -> Unit,
     private val alreadyInPlaylistMessage: String,
 ) : ViewModel() {
@@ -57,8 +64,26 @@ class PlaylistViewModel(
     private var songsJob: kotlinx.coroutines.Job? = null
 
     init {
-        viewModelScope.launch { repository.playlists.collect { list -> _uiState.update { it.copy(playlists = list) } } }
+        viewModelScope.launch {
+            repository.playlists.collect { list ->
+                _uiState.update { applyPlaylistSort(it.copy(playlists = list)) }
+            }
+        }
         viewModelScope.launch { musicRepository.songs.collect { list -> _uiState.update { it.copy(allSongs = list) } } }
+        viewModelScope.launch {
+            sortPreferences.observePlaylists().collect { choice ->
+                _uiState.update { applyPlaylistSort(it.copy(playlistSort = choice)) }
+            }
+        }
+    }
+
+    private fun applyPlaylistSort(state: PlaylistUiState): PlaylistUiState =
+        state.copy(playlists = PlaylistSort.sort(state.playlists, state.playlistSort))
+
+    private fun updatePlaylistSort(transform: (SortChoice) -> SortChoice) {
+        val choice = transform(_uiState.value.playlistSort)
+        _uiState.update { applyPlaylistSort(it.copy(playlistSort = choice)) }
+        viewModelScope.launch { sortPreferences.savePlaylist(choice) }
     }
 
     fun onEvent(event: PlaylistEvent) {
@@ -134,6 +159,9 @@ class PlaylistViewModel(
             is PlaylistEvent.SetArtwork -> viewModelScope.launch {
                 repository.setArtwork(event.playlistId, event.uri)
             }
+            is PlaylistEvent.SortKeySelected -> updatePlaylistSort { it.copy(key = event.key) }
+            is PlaylistEvent.SortDirectionSelected ->
+                updatePlaylistSort { it.copy(ascending = event.ascending) }
         }
     }
 

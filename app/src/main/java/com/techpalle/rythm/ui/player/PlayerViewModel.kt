@@ -17,6 +17,8 @@ sealed interface PlayerEvent {
         val repeat: RepeatMode = RepeatMode.OFF,
     ) : PlayerEvent
 
+    data class PlayNext(val song: Song) : PlayerEvent
+    data class SongsDeleted(val songIds: Set<Long>) : PlayerEvent
     data object TogglePlayPause : PlayerEvent
     data object Next : PlayerEvent
     data object Previous : PlayerEvent
@@ -48,6 +50,8 @@ class PlayerViewModel(
                 event.shuffle,
                 event.repeat,
             )
+            is PlayerEvent.PlayNext -> controller.playNext(event.song)
+            is PlayerEvent.SongsDeleted -> controller.removeFromQueue(event.songIds)
             PlayerEvent.TogglePlayPause -> controller.togglePlayPause()
             PlayerEvent.Next -> controller.skipNext()
             PlayerEvent.Previous -> controller.skipPrevious()

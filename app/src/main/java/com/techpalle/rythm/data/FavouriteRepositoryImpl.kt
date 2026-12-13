@@ -20,9 +20,17 @@ class FavouriteRepositoryImpl(
     private val _favouriteIds = MutableStateFlow<Set<Long>>(emptySet())
     override val favouriteIds: StateFlow<Set<Long>> = _favouriteIds.asStateFlow()
 
+    private val _favourites = MutableStateFlow<Map<Long, Long>>(emptyMap())
+    override val favourites: StateFlow<Map<Long, Long>> = _favourites.asStateFlow()
+
     init {
         scope.launch {
             dao.observeSongIds().collect { ids -> _favouriteIds.value = ids.toSet() }
+        }
+        scope.launch {
+            dao.observeAll().collect { entities ->
+                _favourites.value = entities.associate { it.songId to it.addedAt }
+            }
         }
     }
 
