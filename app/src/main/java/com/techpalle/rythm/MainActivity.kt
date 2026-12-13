@@ -192,7 +192,7 @@ class MainActivity : ComponentActivity() {
 
                 val libraryState by libraryVm.uiState.collectAsStateWithLifecycle()
                 val playerState by playerVm.uiState.collectAsStateWithLifecycle()
-                val positionMs by playerVm.positionMs.collectAsStateWithLifecycle()
+                val positionMs = playerVm.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
                 val favouriteIds by favouriteVm.favouriteIds.collectAsStateWithLifecycle()
                 val playlistState by playlistVm.uiState.collectAsStateWithLifecycle()
                 val searchState by searchVm.uiState.collectAsStateWithLifecycle()

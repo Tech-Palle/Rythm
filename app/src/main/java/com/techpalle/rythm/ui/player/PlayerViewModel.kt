@@ -9,10 +9,14 @@ import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.QueueSource
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface PlayerEvent {
@@ -45,8 +49,12 @@ class PlayerViewModel(
 
     val uiState: kotlinx.coroutines.flow.StateFlow<PlayerUiState> = controller.uiState
 
+    private val positionCollectors = MutableStateFlow(0)
+
     /** Live position for progress UI; ticks only while playing and collected. */
-    val positionMs: kotlinx.coroutines.flow.StateFlow<Long> = controller.positionMs
+    val positionMs: kotlinx.coroutines.flow.Flow<Long> = controller.positionMs
+        .onStart { positionCollectors.update { it + 1 } }
+        .onCompletion { positionCollectors.update { it - 1 } }
 
     init {
         // Restore the persisted repeat mode once; the controller stays the
@@ -59,7 +67,7 @@ class PlayerViewModel(
         viewModelScope.launch {
             combine(
                 uiState.map { it.isPlaying }.distinctUntilChanged(),
-                controller.positionMs.subscriptionCount,
+                positionCollectors,
             ) { playing, collectors -> playing && collectors > 0 }
                 .collect { active ->
                     tickerJob?.cancel()
