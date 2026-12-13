@@ -40,6 +40,7 @@ import com.techpalle.rythm.ui.library.LibraryViewModel
 import com.techpalle.rythm.ui.navigation.RythmNavHost
 import com.techpalle.rythm.ui.playlists.PlaylistEvent
 import com.techpalle.rythm.ui.playlists.PlaylistViewModel
+import com.techpalle.rythm.playback.QueueSource
 import com.techpalle.rythm.ui.search.SearchEvent
 import com.techpalle.rythm.ui.search.SearchViewModel
 import com.techpalle.rythm.ui.player.PlayerEvent
@@ -166,7 +167,7 @@ class MainActivity : ComponentActivity() {
                                 repository = container.playlistRepository,
                                 musicRepository = container.musicRepository,
                                 sortPreferences = container.sortPreferences,
-                                onPlay = { songs, index -> playSongs(songs, index) },
+                                onPlay = { songs, index, source -> playSongs(songs, index, false, source) },
                                 alreadyInPlaylistMessage = getString(R.string.already_in_playlist),
                             ) as T
                         }
@@ -230,15 +231,16 @@ class MainActivity : ComponentActivity() {
                     playerState = playerState,
                     onLibraryEvent = libraryVm::onEvent,
                     onPlayerEvent = playerVm::onEvent,
-                    onPlaySong = { songs, index -> playSongs(songs, index) },
+                    onPlaySong = { songs, index, source -> playSongs(songs, index, false, source) },
                     onOpenSettings = { openAppSettings() },
                     favouriteIds = favouriteIds,
                     onToggleFavourite = { favouriteVm.onEvent(FavouriteEvent.Toggle(it)) },
                     playlistState = playlistState,
                     onPlaylistEvent = playlistVm::onEvent,
                     onAddToPlaylist = { songToAdd = it },
-                    onPlayAll = { songs -> playSongs(songs, 0, shuffle = false) },
-                    onShuffleAll = { songs -> playSongs(songs, 0, shuffle = true) },
+                    onPlayAll = { songs, source -> playSongs(songs, 0, shuffle = false, source = source) },
+                    onShuffleAll = { songs, source -> playSongs(songs, 0, shuffle = true, source = source) },
+                    onShuffleAllLibrary = { songs -> shuffleAllSongs(songs) },
                     onPlayNextSong = { song ->
                         playerViewModel?.onEvent(PlayerEvent.PlayNext(song))
                     },
@@ -287,11 +289,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Notification permission is requested in context, when playback starts. */
-    private fun playSongs(songs: List<Song>, index: Int, shuffle: Boolean = false) {
-        val play = {
-            playerViewModel?.onEvent(PlayerEvent.PlayQueue(songs, index, shuffle))
-            Unit
-        }
+    private fun playWithPermission(play: () -> Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 this,
@@ -301,7 +299,24 @@ class MainActivity : ComponentActivity() {
             pendingPlay = play
             requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            play()
+            play.invoke()
+        }
+    }
+
+    private fun playSongs(
+        songs: List<Song>,
+        index: Int,
+        shuffle: Boolean = false,
+        source: QueueSource = QueueSource.LIBRARY,
+    ) {
+        playWithPermission {
+            playerViewModel?.onEvent(PlayerEvent.PlayQueue(songs, index, shuffle, source = source))
+        }
+    }
+
+    private fun shuffleAllSongs(songs: List<Song>) {
+        playWithPermission {
+            playerViewModel?.onEvent(PlayerEvent.ShuffleAll(songs))
         }
     }
 

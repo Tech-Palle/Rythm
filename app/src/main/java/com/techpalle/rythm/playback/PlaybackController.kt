@@ -4,16 +4,23 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
+import androidx.media3.common.DefaultShuffleOrder
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
-import com.techpalle.rythm.domain.QueueLogic
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.domain.model.Song
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.random.Random
 
 data class PlayerUiState(
     val currentSong: Song? = null,
@@ -25,6 +32,7 @@ data class PlayerUiState(
     val queueSize: Int = 0,
     val currentIndex: Int = -1,
     val isBuffering: Boolean = false,
+    val queueSource: QueueSource = QueueSource.LIBRARY,
 )
 
 /**
@@ -55,6 +63,8 @@ class PlaybackController(context: Context) {
     private var controller: MediaController? = null
     private var songsById: Map<Long, Song> = emptyMap()
     private var pendingQueue: (() -> Unit)? = null
+    private var queueSource: QueueSource = QueueSource.LIBRARY
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) = publish()
@@ -88,16 +98,60 @@ class PlaybackController(context: Context) {
         controller = null
     }
 
-    fun playQueue(songs: List<Song>, startIndex: Int, shuffle: Boolean, repeat: RepeatMode = RepeatMode.OFF) {
+    fun playQueue(
+        songs: List<Song>,
+        startIndex: Int,
+        shuffle: Boolean,
+        repeat: RepeatMode = RepeatMode.OFF,
+        source: QueueSource = QueueSource.LIBRARY,
+    ) {
+        if (songs.isEmpty()) return
+        val items = songs.map { it.toMediaItem() }
+        playItems(items, songs, startIndex, shuffle, repeat, source)
+    }
+
+    /**
+     * Shuffle All entry point: loads [songs] (the whole library) into the
+     * queue in original order and starts playing at the first item of a fresh
+     * shuffle order. MediaItem building happens on [Dispatchers.Default] so a
+     * 10k-song library never blocks the main thread; the controller is handed
+     * the finished list once.
+     */
+    fun shuffleAll(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        scope.launch {
+            val items = withContext(Dispatchers.Default) { songs.map { it.toMediaItem() } }
+            playItems(items, songs, 0, shuffle = true, RepeatMode.OFF, QueueSource.LIBRARY)
+        }
+    }
+
+    private fun playItems(
+        items: List<MediaItem>,
+        songs: List<Song>,
+        startIndex: Int,
+        shuffle: Boolean,
+        repeat: RepeatMode,
+        source: QueueSource,
+    ) {
+        if (items.isEmpty()) return
         songsById = songs.associateBy { it.id }
-        val start = if (songs.isEmpty()) 0 else startIndex.coerceIn(songs.indices)
-        val queue = QueueLogic.buildQueue(songs, start, shuffle)
-        val items = queue.map { it.toMediaItem() }
+        queueSource = source
+        val start = startIndex.coerceIn(items.indices)
 
         val play = {
             controller?.apply {
-                setMediaItems(items, if (shuffle) 0 else start, C.TIME_UNSET)
-                shuffleModeEnabled = shuffle
+                setMediaItems(items, start, C.TIME_UNSET)
+                if (shuffle) {
+                    // Original order stays in the timeline; only playback
+                    // traversal is shuffled, starting at the chosen song.
+                    // Turning shuffle off therefore restores the order.
+                    setShuffleOrder(
+                        DefaultShuffleOrder(start, items.size, Random(System.nanoTime())),
+                    )
+                    shuffleModeEnabled = true
+                } else {
+                    shuffleModeEnabled = false
+                }
                 this.repeatMode = repeat.toPlayerRepeatMode()
                 prepare()
                 play()
@@ -148,7 +202,21 @@ class PlaybackController(context: Context) {
     fun skipPrevious() = controller?.seekToPreviousMediaItem()
 
     fun toggleShuffle() {
-        controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+        controller?.let { c ->
+            val enabling = !c.shuffleModeEnabled
+            if (enabling && c.mediaItemCount > 0) {
+                // New shuffle order anchored at the current track so traversal
+                // continues from here; earlier items remain reachable in order.
+                c.setShuffleOrder(
+                    DefaultShuffleOrder(
+                        c.currentMediaItemIndex.coerceIn(0, c.mediaItemCount - 1),
+                        c.mediaItemCount,
+                        Random(System.nanoTime()),
+                    ),
+                )
+            }
+            c.shuffleModeEnabled = enabling
+        }
     }
 
     fun cycleRepeat() {
@@ -190,6 +258,7 @@ class PlaybackController(context: Context) {
             queueSize = c.mediaItemCount,
             currentIndex = c.currentMediaItemIndex,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
+            queueSource = queueSource,
         )
     }
 

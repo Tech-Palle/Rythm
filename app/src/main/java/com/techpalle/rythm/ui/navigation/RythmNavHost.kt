@@ -26,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.PlayerUiState
+import com.techpalle.rythm.playback.QueueSource
 import com.techpalle.rythm.ui.favourites.FavouriteEvent
 import com.techpalle.rythm.ui.favourites.FavouritesScreen
 import com.techpalle.rythm.ui.favourites.FavouritesUiState
@@ -68,15 +69,16 @@ fun RythmNavHost(
     playerState: PlayerUiState,
     onLibraryEvent: (LibraryEvent) -> Unit,
     onPlayerEvent: (PlayerEvent) -> Unit,
-    onPlaySong: (List<Song>, Int) -> Unit,
+    onPlaySong: (List<Song>, Int, QueueSource) -> Unit,
     onOpenSettings: () -> Unit,
     favouriteIds: Set<Long>,
     onToggleFavourite: (Long) -> Unit,
     playlistState: PlaylistUiState,
     onPlaylistEvent: (PlaylistEvent) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
-    onPlayAll: (List<Song>) -> Unit,
-    onShuffleAll: (List<Song>) -> Unit,
+    onPlayAll: (List<Song>, QueueSource) -> Unit,
+    onShuffleAll: (List<Song>, QueueSource) -> Unit,
+    onShuffleAllLibrary: (List<Song>) -> Unit,
     onPlayNextSong: (Song) -> Unit,
     onShareSong: (Song) -> Unit,
     onDeleteSong: (Song) -> Unit,
@@ -144,14 +146,15 @@ fun RythmNavHost(
                 LibraryScreen(
                     state = libraryState,
                     onEvent = onLibraryEvent,
-                    onSongClick = { song, list ->
+                    onSongClick = { song, list, source ->
                         val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                        onPlaySong(list, index)
+                        onPlaySong(list, index, source)
                     },
                     onOpenSettings = onOpenSettings,
                     onAddToPlaylist = onAddToPlaylist,
                     onPlayAll = onPlayAll,
                     onShuffleAll = onShuffleAll,
+                    onShuffleAllLibrary = onShuffleAllLibrary,
                     currentSongId = playerState.currentSong?.id,
                     onPlayNext = onPlayNextSong,
                     onShareSong = onShareSong,
@@ -166,7 +169,7 @@ fun RythmNavHost(
                     songById = songById,
                     onSongClick = { song, list ->
                         val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                        onPlaySong(list, index)
+                        onPlaySong(list, index, QueueSource.PLAYLIST)
                     },
                     onGoToAlbum = { album ->
                         openInLibrary { onLibraryEvent(LibraryEvent.OpenAlbum(album.id)) }
@@ -187,7 +190,7 @@ fun RythmNavHost(
                     onEvent = onFavouriteEvent,
                     onSongClick = { song, list ->
                         val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                        onPlaySong(list, index)
+                        onPlaySong(list, index, QueueSource.FAVOURITES)
                     },
                     onPlayAll = onPlayAll,
                     onShuffleAll = onShuffleAll,
@@ -221,7 +224,7 @@ fun RythmNavHost(
                     onBack = { navController.popBackStack() },
                     onSongClick = { song, list ->
                         val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                        onPlaySong(list, index)
+                        onPlaySong(list, index, QueueSource.SEARCH)
                     },
                     onGoToAlbum = { album ->
                         onLibraryEvent(LibraryEvent.OpenAlbum(album.id))

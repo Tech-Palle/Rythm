@@ -57,6 +57,7 @@ import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.playback.QueueSource
 import com.techpalle.rythm.ui.components.CountActionHeader
 import com.techpalle.rythm.ui.components.RythmTopBar
 import com.techpalle.rythm.ui.components.SongActionDialogs
@@ -88,11 +89,12 @@ private data class SongRowHandlers(
 fun LibraryScreen(
     state: LibraryUiState,
     onEvent: (LibraryEvent) -> Unit,
-    onSongClick: (Song, List<Song>) -> Unit,
+    onSongClick: (Song, List<Song>, QueueSource) -> Unit,
     onOpenSettings: () -> Unit = {},
     onAddToPlaylist: (Song) -> Unit = {},
-    onPlayAll: (List<Song>) -> Unit = {},
-    onShuffleAll: (List<Song>) -> Unit = {},
+    onPlayAll: (List<Song>, QueueSource) -> Unit = { _, _ -> },
+    onShuffleAll: (List<Song>, QueueSource) -> Unit = { _, _ -> },
+    onShuffleAllLibrary: (List<Song>) -> Unit = {},
     currentSongId: Long? = null,
     onPlayNext: (Song) -> Unit = {},
     onShareSong: (Song) -> Unit = {},
@@ -129,6 +131,7 @@ fun LibraryScreen(
             onAddToPlaylist = onAddToPlaylist,
             onPlayAll = onPlayAll,
             onShuffleAll = onShuffleAll,
+            onShuffleAllLibrary = onShuffleAllLibrary,
             handlers = handlers,
             currentSongId = currentSongId,
             onSearchClick = onSearchClick,
@@ -152,11 +155,12 @@ fun LibraryScreen(
 private fun LibraryHome(
     state: LibraryUiState,
     onEvent: (LibraryEvent) -> Unit,
-    onSongClick: (Song, List<Song>) -> Unit,
+    onSongClick: (Song, List<Song>, QueueSource) -> Unit,
     onOpenSettings: () -> Unit,
     onAddToPlaylist: (Song) -> Unit,
-    onPlayAll: (List<Song>) -> Unit,
-    onShuffleAll: (List<Song>) -> Unit,
+    onPlayAll: (List<Song>, QueueSource) -> Unit,
+    onShuffleAll: (List<Song>, QueueSource) -> Unit,
+    onShuffleAllLibrary: (List<Song>) -> Unit,
     handlers: SongRowHandlers,
     currentSongId: Long?,
     onSearchClick: () -> Unit,
@@ -194,7 +198,7 @@ private fun LibraryHome(
                 songsTabSongs = songs,
                 onEvent = onEvent,
                 onPlayAll = onPlayAll,
-                onShuffleAll = onShuffleAll,
+                onShuffleAllLibrary = onShuffleAllLibrary,
             )
 
             var dragAccum by remember { mutableFloatStateOf(0f) }
@@ -242,8 +246,8 @@ private fun LibraryCountHeader(
     filteredCounts: IntArray,
     songsTabSongs: List<Song>,
     onEvent: (LibraryEvent) -> Unit,
-    onPlayAll: (List<Song>) -> Unit,
-    onShuffleAll: (List<Song>) -> Unit,
+    onPlayAll: (List<Song>, QueueSource) -> Unit,
+    onShuffleAllLibrary: (List<Song>) -> Unit,
 ) {
     val tab = LibraryTab.fromIndex(state.tab)
     val count = filteredCounts[state.tab]
@@ -258,7 +262,7 @@ private fun LibraryCountHeader(
     CountActionHeader(countText = countText) {
         if (tab == LibraryTab.SONGS) {
             TextButton(
-                onClick = { onPlayAll(songsTabSongs) },
+                onClick = { onPlayAll(songsTabSongs, QueueSource.LIBRARY) },
                 enabled = songsTabSongs.isNotEmpty(),
             ) {
                 Icon(
@@ -270,7 +274,7 @@ private fun LibraryCountHeader(
                 Text(stringResource(R.string.play_all))
             }
             TextButton(
-                onClick = { onShuffleAll(songsTabSongs) },
+                onClick = { onShuffleAllLibrary(songsTabSongs) },
                 enabled = songsTabSongs.isNotEmpty(),
             ) {
                 Icon(
@@ -326,10 +330,16 @@ private fun sortOptionsFor(tab: LibraryTab): List<SortOption> = when (tab) {
 private fun DetailScreen(
     state: LibraryUiState,
     onEvent: (LibraryEvent) -> Unit,
-    onSongClick: (Song, List<Song>) -> Unit,
+    onSongClick: (Song, List<Song>, QueueSource) -> Unit,
     handlers: SongRowHandlers,
     currentSongId: Long?,
 ) {
+    val source = when (state.detail) {
+        is LibraryDetail.AlbumDetail -> QueueSource.ALBUM
+        is LibraryDetail.ArtistDetail -> QueueSource.ARTIST
+        is LibraryDetail.GenreDetail -> QueueSource.GENRE
+        null -> QueueSource.LIBRARY
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -371,7 +381,7 @@ private fun DetailScreen(
                         song = song,
                         handlers = handlers,
                         currentSongId = currentSongId,
-                        onClick = { onSongClick(song, state.detailSongs) },
+                        onClick = { onSongClick(song, state.detailSongs, source) },
                     )
                 }
             }
@@ -382,7 +392,7 @@ private fun DetailScreen(
 @Composable
 private fun SongList(
     songs: List<Song>,
-    onSongClick: (Song, List<Song>) -> Unit,
+    onSongClick: (Song, List<Song>, QueueSource) -> Unit,
     handlers: SongRowHandlers,
     currentSongId: Long?,
 ) {
@@ -392,7 +402,7 @@ private fun SongList(
                 song = song,
                 handlers = handlers,
                 currentSongId = currentSongId,
-                onClick = { onSongClick(song, songs) },
+                onClick = { onSongClick(song, songs, QueueSource.LIBRARY) },
             )
         }
     }

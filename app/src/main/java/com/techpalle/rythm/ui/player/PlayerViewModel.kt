@@ -6,6 +6,7 @@ import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.PlaybackController
 import com.techpalle.rythm.playback.PlayerUiState
+import com.techpalle.rythm.playback.QueueSource
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -19,7 +20,10 @@ sealed interface PlayerEvent {
         val startIndex: Int,
         val shuffle: Boolean = false,
         val repeat: RepeatMode = RepeatMode.OFF,
+        val source: QueueSource = QueueSource.LIBRARY,
     ) : PlayerEvent
+
+    data class ShuffleAll(val songs: List<Song>) : PlayerEvent
 
     data class PlayNext(val song: Song) : PlayerEvent
     data class SongsDeleted(val songIds: Set<Long>) : PlayerEvent
@@ -68,7 +72,9 @@ class PlayerViewModel(
                 event.startIndex,
                 event.shuffle,
                 event.repeat,
+                event.source,
             )
+            is PlayerEvent.ShuffleAll -> controller.shuffleAll(event.songs)
             is PlayerEvent.PlayNext -> controller.playNext(event.song)
             is PlayerEvent.SongsDeleted -> controller.removeFromQueue(event.songIds)
             PlayerEvent.TogglePlayPause -> controller.togglePlayPause()

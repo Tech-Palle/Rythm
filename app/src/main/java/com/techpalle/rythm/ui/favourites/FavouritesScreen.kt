@@ -32,6 +32,7 @@ import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.playback.QueueSource
 import com.techpalle.rythm.ui.components.CountActionHeader
 import com.techpalle.rythm.ui.components.RythmTopBar
 import com.techpalle.rythm.ui.components.SongActionDialogs
@@ -46,8 +47,8 @@ fun FavouritesScreen(
     state: FavouritesUiState,
     onEvent: (FavouriteEvent) -> Unit,
     onSongClick: (Song, List<Song>) -> Unit,
-    onPlayAll: (List<Song>) -> Unit,
-    onShuffleAll: (List<Song>) -> Unit,
+    onPlayAll: (List<Song>, QueueSource) -> Unit,
+    onShuffleAll: (List<Song>, QueueSource) -> Unit,
     onPlayNext: (Song) -> Unit,
     onGoToAlbum: (Album) -> Unit,
     onGoToArtist: (Artist) -> Unit,
@@ -77,7 +78,7 @@ fun FavouritesScreen(
                 ),
             ) {
                 TextButton(
-                    onClick = { onPlayAll(state.songs) },
+                    onClick = { onPlayAll(state.songs, QueueSource.FAVOURITES) },
                     enabled = state.songs.isNotEmpty(),
                 ) {
                     Icon(
@@ -89,7 +90,7 @@ fun FavouritesScreen(
                     Text(stringResource(R.string.play_all))
                 }
                 TextButton(
-                    onClick = { onShuffleAll(state.songs) },
+                    onClick = { onShuffleAll(state.songs, QueueSource.FAVOURITES) },
                     enabled = state.songs.isNotEmpty(),
                 ) {
                     Icon(
