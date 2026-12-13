@@ -1,10 +1,5 @@
 package com.techpalle.rythm.ui.navigation
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,16 +44,14 @@ import com.techpalle.rythm.ui.search.SearchUiState
 import com.techpalle.rythm.ui.playlists.PlaylistScreen
 import com.techpalle.rythm.ui.playlists.PlaylistUiState
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
-import com.techpalle.rythm.ui.player.MiniPlayer
+import com.techpalle.rythm.ui.player.PlayerSheet
 import com.techpalle.rythm.ui.player.miniPlayerInsetDp
-import com.techpalle.rythm.ui.player.NowPlayingScreen
 import com.techpalle.rythm.ui.player.PlayerEvent
 
 private object Route {
     const val LIBRARY = "library"
     const val PLAYLISTS = "playlists"
     const val FAVOURITES = "favourites"
-    const val NOW_PLAYING = "now_playing"
     const val SEARCH = "search"
 }
 
@@ -219,16 +212,6 @@ fun RythmNavHost(
                     isPlaying = playerState.isPlaying,
                 )
             }
-            composable(Route.NOW_PLAYING) {
-                NowPlayingScreen(
-                    state = playerState,
-                    positionMs = positionMs,
-                    onEvent = onPlayerEvent,
-                    onBack = { navController.popBackStack() },
-                    isFavourite = playerState.currentSong?.id in favouriteIds,
-                    onToggleFavourite = onToggleFavourite,
-                )
-            }
             composable(Route.SEARCH) {
                 SearchScreen(
                     state = searchState,
@@ -269,20 +252,13 @@ fun RythmNavHost(
             }
                 }
             }
-            AnimatedVisibility(
-                visible = miniVisible,
-                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
-                modifier = Modifier.align(Alignment.BottomCenter),
-            ) {
-                MiniPlayer(
-                    state = playerState,
-                    positionMs = positionMs,
-                    onEvent = onPlayerEvent,
-                    onOpen = { navController.navigate(Route.NOW_PLAYING) },
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
+            PlayerSheet(
+                state = playerState,
+                positionMs = positionMs,
+                onEvent = onPlayerEvent,
+                isFavourite = playerState.currentSong?.id in favouriteIds,
+                onToggleFavourite = onToggleFavourite,
+            )
         }
     }
 }

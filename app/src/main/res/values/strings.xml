@@ -131,6 +131,7 @@
     <string name="up_next">Up next</string>
     <string name="nothing_up_next">Nothing up next</string>
     <string name="reorder">Reorder</string>
+    <string name="collapse_player">Collapse player</string>
 
     <!-- SongRow overflow menu -->
     <string name="play_next">Play next</string>

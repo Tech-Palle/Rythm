@@ -167,3 +167,10 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
   dynamic schemes by construction. Bottom inset is computed once in
   `RythmNavHost` (`miniPlayerInsetDp`) and provided via
   `LocalMiniPlayerInset`; every scrollable applies it as `contentPadding`.
+- F8: one `PlayerSheet` in the host replaces the Now Playing destination
+  (collapsed = floating mini card, expanded = full player content).
+  Settle target comes from the pure `resolveSheetTarget` (35% / 400 dp/s)
+  invoked from a custom `FlingBehavior`; drag state is read only in
+  `graphicsLayer`. Expanded drag-down starts from the top handle strip
+  only. The mini card's F7 slide/fade entrance is superseded by sheet
+  presence (no separate appearance animation).

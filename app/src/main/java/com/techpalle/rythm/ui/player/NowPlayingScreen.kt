@@ -1,6 +1,7 @@
 package com.techpalle.rythm.ui.player
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,35 +12,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -50,60 +50,75 @@ import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.ui.components.formatDuration
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Full-player content, hosted by `PlayerSheet` when expanded (previously a
+ * standalone scaffolded route). [expandProgress] (0 collapsed → 1 expanded)
+ * is read only inside `graphicsLayer` blocks for the artwork/title motion.
+ */
 @Composable
-fun NowPlayingScreen(
+fun NowPlayingContent(
     state: PlayerUiState,
     positionMs: State<Long>,
     onEvent: (PlayerEvent) -> Unit,
-    onBack: () -> Unit,
     isFavourite: Boolean = false,
     onToggleFavourite: (Long) -> Unit = {},
+    onCollapse: () -> Unit = {},
+    expandProgress: () -> Float = { 1f },
 ) {
-    var showUpNext by remember { mutableStateOf(false) }
+    var showUpNext by rememberSaveable { mutableStateOf(false) }
+    val song = state.currentSong
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.now_playing)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showUpNext = true }) {
-                        Icon(
-                            imageVector = Icons.Filled.QueueMusic,
-                            contentDescription = stringResource(R.string.up_next),
-                        )
-                    }
-                },
+    if (song == null) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                stringResource(R.string.unknown_track),
+                style = MaterialTheme.typography.titleMedium,
             )
-        },
-    ) { padding ->
-        val song = state.currentSong
-        if (song == null) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(stringResource(R.string.unknown_track), style = MaterialTheme.typography.titleMedium)
-            }
-            return@Scaffold
         }
+        return
+    }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onCollapse) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.collapse_player),
+                )
+            }
+            Text(
+                text = stringResource(R.string.now_playing),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { showUpNext = true }) {
+                Icon(
+                    imageVector = Icons.Filled.QueueMusic,
+                    contentDescription = stringResource(R.string.up_next),
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+
+        Box(
+            Modifier.graphicsLayer {
+                val progress = expandProgress().coerceIn(0f, 1f)
+                scaleX = 0.9f + 0.1f * progress
+                scaleY = 0.9f + 0.1f * progress
+                translationY = (1f - progress) * 90.dp.toPx()
+            },
         ) {
             AsyncImage(
                 model = song.artworkUri,
@@ -113,93 +128,98 @@ fun NowPlayingScreen(
                     .size(240.dp)
                     .clip(MaterialTheme.shapes.large),
             )
-            Spacer(Modifier.height(24.dp))
-            Text(
-                text = song.title,
-                style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = song.artist,
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(24.dp))
+        }
+        Spacer(Modifier.height(24.dp))
+        Text(
+            text = song.title,
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.graphicsLayer {
+                val progress = expandProgress().coerceIn(0f, 1f)
+                translationY = (1f - progress) * 48.dp.toPx()
+            },
+        )
+        Text(
+            text = song.artist,
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
 
-            ProgressSection(
-                songId = song.id,
-                durationMs = state.durationMs,
-                positionMs = positionMs,
-                isBuffering = state.isBuffering,
-                onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
-            )
+        ProgressSection(
+            songId = song.id,
+            durationMs = state.durationMs,
+            positionMs = positionMs,
+            isBuffering = state.isBuffering,
+            onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
+        )
 
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                song.id.let { songId ->
-                    IconButton(onClick = { onToggleFavourite(songId) }) {
-                        Icon(
-                            imageVector = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = stringResource(
-                                if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
-                            ),
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = { onEvent(PlayerEvent.ToggleShuffle) },
-                ) {
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            song.id.let { songId ->
+                IconButton(onClick = { onToggleFavourite(songId) }) {
                     Icon(
-                        imageVector = Icons.Filled.Shuffle,
-                        contentDescription = stringResource(R.string.shuffle),
-                        tint = if (state.shuffle) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                IconButton(onClick = { onEvent(PlayerEvent.Previous) }) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
-                        contentDescription = stringResource(R.string.previous),
-                    )
-                }
-                IconButton(onClick = { onEvent(PlayerEvent.TogglePlayPause) }) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        imageVector = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         contentDescription = stringResource(
-                            if (state.isPlaying) R.string.pause else R.string.play,
+                            if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
                         ),
-                        modifier = Modifier.size(40.dp),
-                    )
-                }
-                IconButton(onClick = { onEvent(PlayerEvent.Next) }) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipNext,
-                        contentDescription = stringResource(R.string.next),
-                    )
-                }
-                IconButton(onClick = { onEvent(PlayerEvent.CycleRepeat) }) {
-                    val label = when (state.repeat) {
-                        RepeatMode.OFF -> R.string.repeat_off
-                        RepeatMode.ALL -> R.string.repeat_all
-                        RepeatMode.ONE -> R.string.repeat_one
-                    }
-                    Icon(
-                        imageVector = if (state.repeat == RepeatMode.ONE) {
-                            Icons.Filled.RepeatOne
-                        } else {
-                            Icons.Filled.Repeat
-                        },
-                        contentDescription = stringResource(label),
-                        tint = if (state.repeat != RepeatMode.OFF) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
+            IconButton(
+                onClick = { onEvent(PlayerEvent.ToggleShuffle) },
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Shuffle,
+                    contentDescription = stringResource(R.string.shuffle),
+                    tint = if (state.shuffle) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            IconButton(onClick = { onEvent(PlayerEvent.Previous) }) {
+                Icon(
+                    imageVector = Icons.Filled.SkipPrevious,
+                    contentDescription = stringResource(R.string.previous),
+                )
+            }
+            IconButton(onClick = { onEvent(PlayerEvent.TogglePlayPause) }) {
+                Icon(
+                    imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(
+                        if (state.isPlaying) R.string.pause else R.string.play,
+                    ),
+                    modifier = Modifier.size(40.dp),
+                )
+            }
+            IconButton(onClick = { onEvent(PlayerEvent.Next) }) {
+                Icon(
+                    imageVector = Icons.Filled.SkipNext,
+                    contentDescription = stringResource(R.string.next),
+                )
+            }
+            IconButton(onClick = { onEvent(PlayerEvent.CycleRepeat) }) {
+                val label = when (state.repeat) {
+                    RepeatMode.OFF -> R.string.repeat_off
+                    RepeatMode.ALL -> R.string.repeat_all
+                    RepeatMode.ONE -> R.string.repeat_one
+                }
+                Icon(
+                    imageVector = if (state.repeat == RepeatMode.ONE) {
+                        Icons.Filled.RepeatOne
+                    } else {
+                        Icons.Filled.Repeat
+                    },
+                    contentDescription = stringResource(label),
+                    tint = if (state.repeat != RepeatMode.OFF) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+            }
         }
+        Spacer(Modifier.weight(1f))
     }
 
     if (showUpNext) {
