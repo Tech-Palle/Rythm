@@ -52,6 +52,7 @@ data class Playlist(
     val updatedAt: Long,
     val songCount: Int,
     val totalDurationMs: Long,
+    val artworkUri: String? = null,
 )
 
 data class PlaylistSong(

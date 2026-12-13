@@ -20,6 +20,7 @@ data class PlaylistUiState(
     val showUndo: Boolean = false,
     val snackbar: String? = null,
     val allSongs: List<Song> = emptyList(),
+    val gridView: Boolean = false,
 )
 
 sealed interface PlaylistEvent {
@@ -36,6 +37,10 @@ sealed interface PlaylistEvent {
     data class MoveItem(val playlistId: Long, val from: Int, val to: Int) : PlaylistEvent
     data class Play(val playlistId: Long, val shuffle: Boolean) : PlaylistEvent
     data object ClearSnackbar : PlaylistEvent
+    data object ToggleView : PlaylistEvent
+    data class RemoveDuplicates(val playlistId: Long) : PlaylistEvent
+    data class SortSongs(val playlistId: Long) : PlaylistEvent
+    data class SetArtwork(val playlistId: Long, val uri: String) : PlaylistEvent
 }
 
 class PlaylistViewModel(
@@ -112,6 +117,23 @@ class PlaylistViewModel(
             }
 
             PlaylistEvent.ClearSnackbar -> _uiState.update { it.copy(snackbar = null) }
+            PlaylistEvent.ToggleView -> _uiState.update { it.copy(gridView = !it.gridView) }
+            is PlaylistEvent.RemoveDuplicates -> viewModelScope.launch {
+                val items = repository.songs(event.playlistId).value
+                val seen = linkedSetOf<Long>()
+                items.forEach { item ->
+                    if (!seen.add(item.songId)) {
+                        repository.removeItem(event.playlistId, item.itemId)
+                    }
+                }
+            }
+            is PlaylistEvent.SortSongs -> viewModelScope.launch {
+                val sorted = repository.songs(event.playlistId).value.sortedBy { it.title.lowercase() }
+                repository.reorder(event.playlistId, sorted.map { it.itemId })
+            }
+            is PlaylistEvent.SetArtwork -> viewModelScope.launch {
+                repository.setArtwork(event.playlistId, event.uri)
+            }
         }
     }
 

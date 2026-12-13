@@ -21,7 +21,9 @@ class AppContainer(context: Context) {
     val musicRepository: MusicRepository = MediaStoreMusicRepository(appContext)
 
     private val database: RythmDatabase by lazy {
-        Room.databaseBuilder(appContext, RythmDatabase::class.java, "rythm.db").build()
+        Room.databaseBuilder(appContext, RythmDatabase::class.java, "rythm.db")
+            .addMigrations(RythmDatabase.MIGRATION_1_2)
+            .build()
     }
 
     val favouriteRepository: FavouriteRepository by lazy {

@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
                 val favouriteIds by favouriteVm.favouriteIds.collectAsStateWithLifecycle()
                 val playlistState by playlistVm.uiState.collectAsStateWithLifecycle()
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
+                var showPermissionDialog by remember { mutableStateOf(false) }
 
                 LaunchedEffect(Unit) {
                     if (ContextCompat.checkSelfPermission(
@@ -135,8 +136,27 @@ class MainActivity : ComponentActivity() {
                             storagePermission,
                         ) != PackageManager.PERMISSION_GRANTED
                     ) {
-                        requestStorage.launch(storagePermission)
+                        showPermissionDialog = true
                     }
+                }
+
+                if (showPermissionDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showPermissionDialog = false },
+                        title = { Text(stringResource(R.string.permission_title)) },
+                        text = { Text(stringResource(R.string.permission_body)) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showPermissionDialog = false
+                                requestStorage.launch(storagePermission)
+                            }) { Text(stringResource(R.string.allow_access)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showPermissionDialog = false }) {
+                                Text(stringResource(R.string.not_now))
+                            }
+                        },
+                    )
                 }
 
                 RythmNavHost(

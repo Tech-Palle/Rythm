@@ -31,6 +31,8 @@ data class LibraryUiState(
     val detailTitle: String = "",
     val detailSongs: List<Song> = emptyList(),
     val detailAlbums: List<Album> = emptyList(),
+    val query: String = "",
+    val searchActive: Boolean = false,
 )
 
 sealed interface LibraryEvent {
@@ -41,6 +43,8 @@ sealed interface LibraryEvent {
     data class OpenGenre(val id: Long) : LibraryEvent
     data object Back : LibraryEvent
     data class PermissionResult(val granted: Boolean) : LibraryEvent
+    data class QueryChanged(val query: String) : LibraryEvent
+    data object ToggleSearch : LibraryEvent
 }
 
 class LibraryViewModel(
@@ -95,6 +99,12 @@ class LibraryViewModel(
             is LibraryEvent.PermissionResult -> {
                 _uiState.update { it.copy(permissionGranted = event.granted) }
                 if (event.granted) viewModelScope.launch { repository.refresh() }
+            }
+
+            is LibraryEvent.QueryChanged -> _uiState.update { it.copy(query = event.query) }
+            LibraryEvent.ToggleSearch -> _uiState.update {
+                val next = !it.searchActive
+                it.copy(searchActive = next, query = if (next) it.query else "")
             }
         }
     }

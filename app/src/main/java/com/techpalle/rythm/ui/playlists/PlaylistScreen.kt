@@ -1,17 +1,25 @@
 package com.techpalle.rythm.ui.playlists
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
@@ -36,10 +44,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Playlist
 import com.techpalle.rythm.domain.model.PlaylistSong
@@ -79,14 +89,24 @@ fun PlaylistScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
 
+    val selectedPlaylist = state.playlists.firstOrNull { it.id == state.selectedId }
+
+    val artworkLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        val id = state.selectedId
+        if (id != null && uri != null) {
+            onEvent(PlaylistEvent.SetArtwork(id, uri.toString()))
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        state.playlists.firstOrNull { it.id == state.selectedId }?.name
-                            ?: stringResource(R.string.playlists_title),
+                        selectedPlaylist?.name ?: stringResource(R.string.playlists_title),
                     )
                 },
                 actions = {
@@ -97,6 +117,33 @@ fun PlaylistScreen(
                                 contentDescription = stringResource(R.string.create_playlist),
                             )
                         }
+                        TextButton(
+                            onClick = { onEvent(PlaylistEvent.ToggleView) },
+                        ) {
+                            Text(if (state.gridView) stringResource(R.string.list) else stringResource(R.string.grid))
+                        }
+                    } else {
+                        IconButton(onClick = { renameTarget = selectedPlaylist }) {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = stringResource(R.string.rename),
+                            )
+                        }
+                        TextButton(onClick = {
+                            onEvent(PlaylistEvent.SortSongs(state.selectedId))
+                        }) {
+                            Text(stringResource(R.string.sort_songs))
+                        }
+                        TextButton(onClick = {
+                            onEvent(PlaylistEvent.RemoveDuplicates(state.selectedId))
+                        }) {
+                            Text(stringResource(R.string.remove_duplicates))
+                        }
+                        TextButton(onClick = {
+                            artworkLauncher.launch(PickVisualMediaRequest())
+                        }) {
+                            Text(stringResource(R.string.set_artwork))
+                        }
                     }
                 },
             )
@@ -104,7 +151,7 @@ fun PlaylistScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (state.selectedId == null) {
-                PlaylistList(state.playlists, onEvent, { renameTarget = it })
+                PlaylistList(state.playlists, onEvent) { renameTarget = it }
             } else {
                 PlaylistDetail(state, onEvent)
             }
@@ -147,13 +194,16 @@ private fun PlaylistList(
                 supportingContent = {
                     Text(
                         stringResource(R.string.songs_count, playlist.songCount) +
-                            " · " + formatDuration(playlist.totalDurationMs)
+                            " · " + formatDuration(playlist.totalDurationMs),
                     )
                 },
                 trailingContent = {
                     Row {
                         IconButton(onClick = { onRename(playlist) }) {
-                            Text(stringResource(R.string.rename))
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = stringResource(R.string.rename),
+                            )
                         }
                         IconButton(onClick = { onEvent(PlaylistEvent.Delete(playlist.id)) }) {
                             Icon(
@@ -170,7 +220,10 @@ private fun PlaylistList(
 }
 
 @Composable
-private fun PlaylistDetail(state: PlaylistUiState, onEvent: (PlaylistEvent) -> Unit) {
+private fun PlaylistDetail(
+    state: PlaylistUiState,
+    onEvent: (PlaylistEvent) -> Unit,
+) {
     val id = state.selectedId ?: return
     Row(Modifier.fillMaxWidth().padding(8.dp)) {
         Button(onClick = { onEvent(PlaylistEvent.Play(id, false)) }) {
@@ -181,11 +234,15 @@ private fun PlaylistDetail(state: PlaylistUiState, onEvent: (PlaylistEvent) -> U
             Icon(Icons.Filled.Shuffle, contentDescription = null)
             Text(stringResource(R.string.shuffle_playlist))
         }
-        TextButton(onClick = {
-            onEvent(PlaylistEvent.AddAll(id, state.allSongs))
-        }) {
+        TextButton(onClick = { onEvent(PlaylistEvent.AddAll(id, state.allSongs)) }) {
             Text(stringResource(R.string.add_all_library_songs))
         }
+    }
+
+    val playlist = state.playlists.firstOrNull { it.id == id }
+    val artworkUri = playlist?.artworkUri
+    if (artworkUri != null) {
+        Artwork(uri = artworkUri)
     }
 
     if (state.songs.isEmpty()) {
@@ -193,15 +250,30 @@ private fun PlaylistDetail(state: PlaylistUiState, onEvent: (PlaylistEvent) -> U
         return
     }
 
-    LazyColumn {
-        itemsIndexed(state.songs, key = { _, item -> item.itemId }) { index, item ->
-            PlaylistSongRow(
-                item = item,
-                index = index,
-                count = state.songs.size,
-                onEvent = onEvent,
-                playlistId = id,
-            )
+    if (state.gridView) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            items(state.songs, key = { it.itemId }) { item ->
+                PlaylistSongGridItem(
+                    item = item,
+                    playlistId = id,
+                    onEvent = onEvent,
+                )
+            }
+        }
+    } else {
+        LazyColumn {
+            itemsIndexed(state.songs, key = { _, item -> item.itemId }) { index, item ->
+                PlaylistSongRow(
+                    item = item,
+                    index = index,
+                    count = state.songs.size,
+                    onEvent = onEvent,
+                    playlistId = id,
+                )
+            }
         }
     }
 }
@@ -244,6 +316,55 @@ private fun PlaylistSongRow(
             }
         },
     )
+}
+
+@Composable
+private fun PlaylistSongGridItem(
+    item: PlaylistSong,
+    playlistId: Long,
+    onEvent: (PlaylistEvent) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(8.dp),
+    ) {
+        Text(
+            text = if (item.available) item.title else stringResource(R.string.unavailable_song),
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 2,
+        )
+        Text(
+            text = if (item.available) item.artist else stringResource(R.string.unavailable_song),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            text = formatDuration(item.durationMs),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        IconButton(
+            onClick = { onEvent(PlaylistEvent.RemoveItem(playlistId, item.itemId)) },
+        ) {
+            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.remove_from_playlist))
+        }
+    }
+}
+
+@Composable
+private fun Artwork(uri: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            model = uri,
+            contentDescription = stringResource(R.string.album_art),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.size(96.dp),
+        )
+    }
 }
 
 @Composable

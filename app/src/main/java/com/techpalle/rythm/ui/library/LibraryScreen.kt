@@ -23,17 +23,26 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,15 +110,21 @@ private fun LibraryHome(
     onToggleFavourite: (Long) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
 ) {
+    val q = state.query.trim().lowercase()
+    val songs = if (q.isEmpty()) state.songs else state.songs.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q) }
+    val albums = if (q.isEmpty()) state.albums else state.albums.filter { it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) }
+    val artists = if (q.isEmpty()) state.artists else state.artists.filter { it.name.lowercase().contains(q) }
+    val genres = if (q.isEmpty()) state.genres else state.genres.filter { it.name.lowercase().contains(q) }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.library_title)) },
                 actions = {
-                    IconButton(onClick = { onEvent(LibraryEvent.Refresh) }) {
+                    IconButton(onClick = { onEvent(LibraryEvent.ToggleSearch) }) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = stringResource(R.string.refresh),
+                            imageVector = if (state.searchActive) Icons.Filled.Close else Icons.Filled.Search,
+                            contentDescription = stringResource(R.string.search),
                         )
                     }
                 },
@@ -117,7 +132,7 @@ private fun LibraryHome(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            TabRow(selectedTabIndex = state.tab) {
+            PrimaryTabRow(selectedTabIndex = state.tab) {
                 TAB_LABELS.forEachIndexed { index, labelRes ->
                     Tab(
                         selected = state.tab == index,
@@ -127,15 +142,43 @@ private fun LibraryHome(
                 }
             }
 
-            when {
-                !state.permissionGranted -> PermissionDenied(onOpenSettings)
-                state.isLoading && state.songs.isEmpty() -> Loading()
-                state.songs.isEmpty() -> EmptyLibrary()
-                else -> when (state.tab) {
-                    0 -> SongList(state.songs, onSongClick, favouriteIds, onToggleFavourite, onAddToPlaylist)
-                    1 -> AlbumList(state.albums) { onEvent(LibraryEvent.OpenAlbum(it)) }
-                    2 -> ArtistList(state.artists) { onEvent(LibraryEvent.OpenArtist(it)) }
-                    3 -> GenreList(state.genres) { onEvent(LibraryEvent.OpenGenre(it)) }
+            if (state.searchActive) {
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = { onEvent(LibraryEvent.QueryChanged(it)) },
+                    placeholder = { Text(stringResource(R.string.search_library)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                )
+            }
+
+            var dragAccum by remember { mutableFloatStateOf(0f) }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(state.tab) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                when {
+                                    dragAccum > 120f -> onEvent(LibraryEvent.SelectTab((state.tab - 1).coerceAtLeast(0)))
+                                    dragAccum < -120f -> onEvent(LibraryEvent.SelectTab((state.tab + 1).coerceAtMost(3)))
+                                }
+                                dragAccum = 0f
+                            },
+                            onHorizontalDrag = { _, amount -> dragAccum += amount },
+                        )
+                    },
+            ) {
+                when {
+                    !state.permissionGranted -> PermissionDenied(onOpenSettings)
+                    state.isLoading && state.songs.isEmpty() -> Loading()
+                    state.songs.isEmpty() -> EmptyLibrary()
+                    else -> when (state.tab) {
+                        0 -> SongList(songs, onSongClick, favouriteIds, onToggleFavourite, onAddToPlaylist)
+                        1 -> AlbumList(albums) { onEvent(LibraryEvent.OpenAlbum(it)) }
+                        2 -> ArtistList(artists) { onEvent(LibraryEvent.OpenArtist(it)) }
+                        3 -> GenreList(genres) { onEvent(LibraryEvent.OpenGenre(it)) }
+                    }
                 }
             }
         }

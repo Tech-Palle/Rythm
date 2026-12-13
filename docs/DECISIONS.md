@@ -59,3 +59,21 @@ Every non-obvious choice, with the reason. Update as work proceeds.
 - Action majors verified against GitHub releases on 13 Dec 2026:
   `actions/checkout@v7`, `actions/setup-java@v6`, `gradle/actions/setup-gradle@v6`,
   `actions/upload-artifact@v7`.
+
+## Post-M1-M6 UI decisions (13 Dec 2026)
+
+- Library search: top bar holds only a search toggle button; when active, an
+  `OutlinedTextField` appears in the content area below the tab row. The query
+  filters all four categories (songs, albums, artists, genres).
+- Library tabs can also be moved by horizontal swipe (right = previous tab,
+  left = next tab).
+- Playlist rename in the list is a clean edit-icon `IconButton` (content
+  description "Rename"); the crude Text-inside-IconButton is gone.
+- Playlist detail screen hosts Rename, Sort songs, Remove duplicates and
+  Set artwork (system photo picker via `ActivityResultContracts.PickVisualMedia`).
+- Playlist songs can be shown as list or grid via a List/Grid toggle in the
+  playlist top bar; the detail renders a 3-column grid in grid mode.
+- Playlist artwork is persisted: `PlaylistEntity`/domain `Playlist` gained
+  `artworkUri: String?`; Room DB version 1→2 with a real
+  `MIGRATION_1_2` (`ALTER TABLE playlist ADD COLUMN artworkUri TEXT`).
+  No destructive migration.

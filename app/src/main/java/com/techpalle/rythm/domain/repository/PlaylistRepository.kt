@@ -13,6 +13,7 @@ interface PlaylistRepository {
 
     suspend fun create(name: String): Long
     suspend fun rename(id: Long, name: String)
+    suspend fun setArtwork(id: Long, uri: String)
     suspend fun delete(id: Long)
     suspend fun undoLastDelete()
 

@@ -9,11 +9,15 @@
     <string name="tab_artists">Artists</string>
     <string name="tab_genres">Genres</string>
     <string name="refresh">Refresh</string>
+    <string name="search">Search</string>
+    <string name="search_library">Search songs, albums, artists, genres</string>
     <string name="back">Back</string>
     <string name="loading">Loading…</string>
 
-    <string name="permission_title">Music access needed</string>
-    <string name="permission_body">Rythm needs access to the audio files on your device to show your music.</string>
+    <string name="permission_title">Allow music access</string>
+    <string name="permission_body">Rythm needs access to your audio files to show and play your music. Your files stay on your device.</string>
+    <string name="allow_access">Allow access</string>
+    <string name="not_now">Not now</string>
     <string name="open_settings">Open settings</string>
     <string name="permission_needed_icon">Permission needed</string>
 
@@ -57,6 +61,11 @@
 
     <string name="already_in_playlist">Already in playlist</string>
     <string name="create_playlist">New playlist</string>
+    <string name="list">List</string>
+    <string name="grid">Grid</string>
+    <string name="sort_songs">Sort songs</string>
+    <string name="remove_duplicates">Remove duplicates</string>
+    <string name="set_artwork">Set artwork</string>
     <string name="playlist_name">Playlist name</string>
     <string name="create">Create</string>
     <string name="cancel">Cancel</string>

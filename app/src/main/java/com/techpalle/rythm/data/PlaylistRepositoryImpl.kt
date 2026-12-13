@@ -60,6 +60,7 @@ class PlaylistRepositoryImpl(
                         songCount = playlistSongs.size,
                         totalDurationMs = playlistSongs.filter { it.available }
                             .sumOf { it.durationMs },
+                        artworkUri = entity.artworkUri,
                     )
                 }
             }.collect { _playlists.value = it }
@@ -80,6 +81,13 @@ class PlaylistRepositoryImpl(
 
     override suspend fun rename(id: Long, name: String) = withContext(Dispatchers.IO) {
         dao.getById(id)?.let { dao.update(it.copy(name = name.trim(), updatedAt = System.currentTimeMillis())) }
+        Unit
+    }
+
+    override suspend fun setArtwork(id: Long, uri: String) = withContext(Dispatchers.IO) {
+        dao.getById(id)?.let {
+            dao.update(it.copy(artworkUri = uri, updatedAt = System.currentTimeMillis()))
+        }
         Unit
     }
 
