@@ -291,7 +291,7 @@ fun NowPlayingContent(
                         top = statusTop,
                         bottom = bottomInset,
                     )
-                    .padding(bottom = 20.dp),
+                    .padding(bottom = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 CollapseKnob(
@@ -377,7 +377,7 @@ private fun PlayerControls(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = horizontalAlignment,
     ) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = song.title,
             style = MaterialTheme.typography.headlineMedium,
@@ -385,7 +385,7 @@ private fun PlayerControls(
             maxLines = 1,
             modifier = Modifier.fillMaxWidth().basicMarquee(),
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = song.artist,
             style = MaterialTheme.typography.bodyLarge,
@@ -394,7 +394,7 @@ private fun PlayerControls(
             maxLines = 1,
             modifier = Modifier.fillMaxWidth().basicMarquee(),
         )
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
 
         ProgressSection(
             songId = song.id,
@@ -405,13 +405,13 @@ private fun PlayerControls(
             accent = accent,
         )
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(20.dp))
         TransportRow(
             state = state,
             onEvent = onEvent,
             accent = accent,
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
         ActionRow(
             isFavourite = isFavourite,
             onToggleFavourite = onToggleFavourite,
@@ -429,8 +429,8 @@ private fun TransportRow(
     accent: Color,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayerActionButton(
@@ -451,10 +451,10 @@ private fun TransportRow(
         }
         FilledIconButton(
             onClick = { onEvent(PlayerEvent.TogglePlayPause) },
-            modifier = Modifier.size(76.dp),
+            modifier = Modifier.size(68.dp),
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = accent.copy(alpha = 0.28f),
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ),
         ) {
             Icon(
@@ -462,7 +462,7 @@ private fun TransportRow(
                 contentDescription = stringResource(
                     if (state.isPlaying) R.string.pause else R.string.play,
                 ),
-                modifier = Modifier.size(38.dp),
+                modifier = Modifier.size(36.dp),
             )
         }
         IconButton(onClick = { onEvent(PlayerEvent.Next) }, modifier = Modifier.size(48.dp)) {
