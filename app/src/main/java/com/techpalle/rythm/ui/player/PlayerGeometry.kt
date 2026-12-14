@@ -127,6 +127,7 @@ class PlayerGeometry(
                 safeWidth - dp(EXPANDED_SIDE_PADDING_DP) * 2f,
                 (rootHeight - expandedArtTop) * EXPANDED_ART_MAX_HEIGHT_FRACTION,
                 rootHeight - bottomInset - expandedArtTop - controlsHeight,
+                dp(EXPANDED_ART_MAX_SIZE_DP),
             ).coerceAtLeast(dp(MIN_EXPANDED_ART_DP))
             expandedArtLeft = leftInset + (safeWidth - expandedArtSize) / 2f
         }
@@ -229,6 +230,8 @@ internal const val TITLE_LINE_SP = 32f
 internal const val ARTIST_LINE_SP = 24f
 internal const val EXPANDED_ART_MAX_HEIGHT_FRACTION = 0.5f
 internal const val MIN_EXPANDED_ART_DP = 72f
+/** Spec: artwork max 340dp square on portrait. */
+internal const val EXPANDED_ART_MAX_SIZE_DP = 340f
 
 /**
  * Everything under the artwork that must fit at a 1x font scale: the gap to the progress

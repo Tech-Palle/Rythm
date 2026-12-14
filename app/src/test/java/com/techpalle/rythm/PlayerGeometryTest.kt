@@ -55,9 +55,10 @@ class PlayerGeometryTest {
         assertEquals(2400f, frame.sheet.bottom, 0.01f)
 
         // The resting artwork slot is where the page expects it, and the page is not offset.
-        assertEquals(48f, frame.art.left, 0.01f)
+        // Spec caps portrait artwork at 340dp (680px at density 2) and centers it.
+        assertEquals(200f, frame.art.left, 0.01f)
         assertEquals(188f, frame.art.top, 0.01f)
-        assertEquals(984f, frame.art.width, 0.01f)
+        assertEquals(680f, frame.art.width, 0.01f)
         assertEquals(0f, frame.pageOffsetY, 0.001f)
 
         assertEquals(0f, frame.miniAlpha, 0.001f)
