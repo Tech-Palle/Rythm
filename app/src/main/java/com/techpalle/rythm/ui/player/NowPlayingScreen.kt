@@ -3,6 +3,7 @@ package com.techpalle.rythm.ui.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,8 +35,10 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -56,6 +59,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -165,7 +172,35 @@ fun NowPlayingContent(
         )
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val artworkColors = rememberPlayerArtworkColors(
+        songId = song.id,
+        artworkUri = song.artworkUri,
+        isDark = isDark,
+        colorScheme = MaterialTheme.colorScheme,
+    )
+    val tint by animateColorAsState(
+        targetValue = artworkColors.container,
+        animationSpec = com.techpalle.rythm.ui.theme.RythmMotion.artworkTintCrossfade,
+        label = "playerTint",
+    )
+    val baseSurface = MaterialTheme.colorScheme.surface
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .drawBehind {
+                // Art-forward tint: subtle gradient over theme surface, no blur.
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            tint.copy(alpha = 0.98f),
+                            baseSurface.copy(alpha = 0.96f),
+                        ),
+                    ),
+                )
+            },
+    ) {
         if (geometry.isLandscape) {
             Box(
                 Modifier
@@ -357,13 +392,20 @@ private fun TransportRow(
                 contentDescription = stringResource(R.string.previous),
             )
         }
-        IconButton(onClick = { onEvent(PlayerEvent.TogglePlayPause) }) {
+        FilledIconButton(
+            onClick = { onEvent(PlayerEvent.TogglePlayPause) },
+            modifier = Modifier.size(72.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ),
+        ) {
             Icon(
                 imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 contentDescription = stringResource(
                     if (state.isPlaying) R.string.pause else R.string.play,
                 ),
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(36.dp),
             )
         }
         IconButton(onClick = { onEvent(PlayerEvent.Next) }) {
