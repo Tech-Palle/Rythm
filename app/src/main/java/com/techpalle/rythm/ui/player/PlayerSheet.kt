@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -104,8 +103,12 @@ fun PlayerSheet(
             if (expandedSaved) sheetState.snapTo(PlayerSheetValue.Expanded)
         }
     }
-    LaunchedEffect(sheetState.currentValue) {
-        expandedSaved = sheetState.currentValue == PlayerSheetValue.Expanded
+    LaunchedEffect(sheetState.currentValue, restored) {
+        // Do not overwrite the restored flag before the snap above runs:
+        // a fresh AnchoredDraggableState starts Collapsed on recreation.
+        if (restored) {
+            expandedSaved = sheetState.currentValue == PlayerSheetValue.Expanded
+        }
     }
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -170,7 +173,9 @@ fun PlayerSheet(
                         translationY = expandDistancePx + sheetState.offset
                         alpha = expandProgress()
                     }
-                    .statusBarsPadding(),
+                    // The sheet is drawn above the nav host, so it must paint
+                    // its own opaque canvas or the library shows through.
+                    .background(MaterialTheme.colorScheme.background),
             ) {
                 NowPlayingContent(
                     state = state,

@@ -1,5 +1,6 @@
 package com.techpalle.rythm.ui.player
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -123,10 +124,18 @@ fun NowPlayingContent(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            // Clears the 32dp drag-handle strip that PlayerSheet overlays on
+            // top of this content; without it the strip swallows taps on the
+            // collapse chevron in the header row.
+            .padding(top = 32.dp)
             .padding(horizontal = 24.dp)
             .padding(bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -282,7 +291,8 @@ fun NowPlayingContent(
                 } else {
                     when (val timer = sleepTimerState) {
                         is SleepTimerState.Running -> formatDuration(timer.remainingMs)
-                        SleepTimerState.EndOfTrack -> stringResource(R.string.sleep_timer_end_of_track)
+                        SleepTimerState.EndOfTrack ->
+                            stringResource(R.string.sleep_timer_end_of_track_short)
                         SleepTimerState.Off -> stringResource(R.string.sleep_timer)
                     }
                 },
