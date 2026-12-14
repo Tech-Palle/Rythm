@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -158,20 +159,6 @@ fun NowPlayingContent(
         }
     }
 
-    val controls: @Composable (Alignment.Horizontal) -> Unit = { horizontalAlignment ->
-        PlayerControls(
-            state = state,
-            positionMs = positionMs,
-            onEvent = onEvent,
-            isFavourite = isFavourite,
-            onToggleFavourite = { toggleFavouriteWithUndo() },
-            sleepTimerState = sleepTimerState,
-            onOpenUpNext = { showUpNext = true },
-            onOpenSleepTimer = { showSleepSheet = true },
-            horizontalAlignment = horizontalAlignment,
-        )
-    }
-
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val artworkColors = rememberPlayerArtworkColors(
         songId = song.id,
@@ -184,18 +171,51 @@ fun NowPlayingContent(
         animationSpec = com.techpalle.rythm.ui.theme.RythmMotion.artworkTintCrossfade,
         label = "playerTint",
     )
+    val accent by animateColorAsState(
+        targetValue = artworkColors.accent,
+        animationSpec = com.techpalle.rythm.ui.theme.RythmMotion.artworkTintCrossfade,
+        label = "playerAccent",
+    )
     val baseSurface = MaterialTheme.colorScheme.surface
+
+    val controls: @Composable (Alignment.Horizontal) -> Unit = { horizontalAlignment ->
+        PlayerControls(
+            state = state,
+            positionMs = positionMs,
+            onEvent = onEvent,
+            isFavourite = isFavourite,
+            onToggleFavourite = { toggleFavouriteWithUndo() },
+            sleepTimerState = sleepTimerState,
+            onOpenUpNext = { showUpNext = true },
+            onOpenSleepTimer = { showSleepSheet = true },
+            horizontalAlignment = horizontalAlignment,
+            accent = accent,
+        )
+    }
 
     Box(
         Modifier
             .fillMaxSize()
             .drawBehind {
-                // Art-forward tint: subtle gradient over theme surface, no blur.
+                drawRect(baseSurface)
+                // Ambient art-forward glow (Stitch-like radial bloom behind artwork).
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            tint.copy(alpha = if (isDark) 0.72f else 0.30f),
+                            tint.copy(alpha = if (isDark) 0.28f else 0.12f),
+                            Color.Transparent,
+                        ),
+                        center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.34f),
+                        radius = size.minDimension * 0.95f,
+                    ),
+                )
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            tint.copy(alpha = 0.98f),
-                            baseSurface.copy(alpha = 0.96f),
+                            Color.Transparent,
+                            baseSurface.copy(alpha = 0.10f),
+                            baseSurface.copy(alpha = 0.45f),
                         ),
                     ),
                 )
@@ -218,20 +238,37 @@ fun NowPlayingContent(
                         .padding(top = LANDSCAPE_ART_TOP_MARGIN_DP.dp),
                 ) {
                     Spacer(Modifier.width(LANDSCAPE_ART_START_DP.dp))
-                    // The shared artwork's slot; swiping here changes track.
-                    ArtworkSwipeArea(
-                        modifier = Modifier
-                            .width(coverSize)
-                            .fillMaxHeight(),
-                        window = window,
-                        onSwipeNext = { onEvent(PlayerEvent.Next) },
-                        onSwipePrevious = { onEvent(PlayerEvent.Previous) },
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier
+                                .width(coverSize)
+                                .fillMaxHeight()
+                                .drawBehind {
+                                    drawRect(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                tint.copy(alpha = 0.35f),
+                                                Color.Transparent,
+                                            ),
+                                            radius = size.maxDimension * 0.90f,
+                                        ),
+                                    )
+                                },
+                        )
+                        ArtworkSwipeArea(
+                            modifier = Modifier
+                                .width(coverSize)
+                                .fillMaxHeight(),
+                            window = window,
+                            onSwipeNext = { onEvent(PlayerEvent.Next) },
+                            onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+                        )
+                    }
                     Box(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .padding(start = 48.dp, end = 24.dp),
+                            .padding(start = 40.dp, end = 24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         controls(Alignment.Start)
@@ -254,21 +291,37 @@ fun NowPlayingContent(
                         top = statusTop,
                         bottom = bottomInset,
                     )
-                    .padding(bottom = 16.dp),
+                    .padding(bottom = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 CollapseKnob(
                     onClick = onCollapse,
                     modifier = Modifier.height(EXPANDED_TOP_BAR_DP.dp),
                 )
-                Spacer(Modifier.height(EXPANDED_TOP_GAP_DP.dp))
-                // The shared artwork's slot; swiping here changes track.
-                ArtworkSwipeArea(
-                    modifier = Modifier.size(coverSize),
-                    window = window,
-                    onSwipeNext = { onEvent(PlayerEvent.Next) },
-                    onSwipePrevious = { onEvent(PlayerEvent.Previous) },
-                )
+                Spacer(Modifier.height(20.dp))
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .size(coverSize)
+                            .drawBehind {
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            tint.copy(alpha = 0.35f),
+                                            Color.Transparent,
+                                        ),
+                                        radius = size.maxDimension * 0.90f,
+                                    ),
+                                )
+                            },
+                    )
+                    ArtworkSwipeArea(
+                        modifier = Modifier.size(coverSize),
+                        window = window,
+                        onSwipeNext = { onEvent(PlayerEvent.Next) },
+                        onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -306,10 +359,6 @@ fun NowPlayingContent(
     }
 }
 
-/**
- * Title/artist, seek bar, transport and the aligned action row. It is shared by portrait and
- * landscape so the same controls never diverge.
- */
 @Composable
 private fun PlayerControls(
     state: PlayerUiState,
@@ -321,27 +370,31 @@ private fun PlayerControls(
     onOpenUpNext: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     horizontalAlignment: Alignment.Horizontal,
+    accent: Color,
 ) {
     val song = state.currentSong ?: return
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = horizontalAlignment,
     ) {
+        Spacer(Modifier.height(12.dp))
         Text(
             text = song.title,
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineMedium,
             textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
             maxLines = 1,
-            modifier = Modifier.basicMarquee(),
+            modifier = Modifier.fillMaxWidth().basicMarquee(),
         )
+        Spacer(Modifier.height(8.dp))
         Text(
             text = song.artist,
             style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
             maxLines = 1,
-            modifier = Modifier.basicMarquee(),
+            modifier = Modifier.fillMaxWidth().basicMarquee(),
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(28.dp))
 
         ProgressSection(
             songId = song.id,
@@ -349,14 +402,16 @@ private fun PlayerControls(
             positionMs = positionMs,
             isBuffering = state.isBuffering,
             onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
+            accent = accent,
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(22.dp))
         TransportRow(
             state = state,
             onEvent = onEvent,
+            accent = accent,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(20.dp))
         ActionRow(
             isFavourite = isFavourite,
             onToggleFavourite = onToggleFavourite,
@@ -371,6 +426,7 @@ private fun PlayerControls(
 private fun TransportRow(
     state: PlayerUiState,
     onEvent: (PlayerEvent) -> Unit,
+    accent: Color,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -386,18 +442,19 @@ private fun TransportRow(
             ),
             onClick = { onEvent(PlayerEvent.ToggleShuffle) },
         )
-        IconButton(onClick = { onEvent(PlayerEvent.Previous) }) {
+        IconButton(onClick = { onEvent(PlayerEvent.Previous) }, modifier = Modifier.size(48.dp)) {
             Icon(
                 imageVector = Icons.Filled.SkipPrevious,
                 contentDescription = stringResource(R.string.previous),
+                modifier = Modifier.size(30.dp),
             )
         }
         FilledIconButton(
             onClick = { onEvent(PlayerEvent.TogglePlayPause) },
-            modifier = Modifier.size(72.dp),
+            modifier = Modifier.size(76.dp),
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                containerColor = accent.copy(alpha = 0.28f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ),
         ) {
             Icon(
@@ -405,13 +462,14 @@ private fun TransportRow(
                 contentDescription = stringResource(
                     if (state.isPlaying) R.string.pause else R.string.play,
                 ),
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(38.dp),
             )
         }
-        IconButton(onClick = { onEvent(PlayerEvent.Next) }) {
+        IconButton(onClick = { onEvent(PlayerEvent.Next) }, modifier = Modifier.size(48.dp)) {
             Icon(
                 imageVector = Icons.Filled.SkipNext,
                 contentDescription = stringResource(R.string.next),
+                modifier = Modifier.size(30.dp),
             )
         }
         val repeatLabel = when (state.repeat) {
@@ -499,10 +557,6 @@ private fun ActionRow(
     }
 }
 
-/**
- * Small collapse affordance for the full player. The sheet is also draggable/back-collapsible;
- * this gives a visible, tappable target without a text header.
- */
 @Composable
 private fun CollapseKnob(
     onClick: () -> Unit,
@@ -517,19 +571,13 @@ private fun CollapseKnob(
     ) {
         Box(
             Modifier
-                .size(width = 36.dp, height = 4.dp)
+                .size(width = 40.dp, height = 4.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)),
         )
     }
 }
 
-/**
- * Invisible gesture area over the expanded artwork. A horizontal drag expresses next/previous
- * only; the pages are derived from player state, so nothing is rendered that could go stale. The
- * vertical sheet drag lives on an ancestor, and each axis has its own detector, so the dominant
- * axis decides which gesture wins.
- */
 @Composable
 private fun ArtworkSwipeArea(
     modifier: Modifier,
@@ -676,11 +724,6 @@ private fun SleepTimerSheet(
     }
 }
 
-/**
- * Seekable progress: follows the live position flow, but while dragging it shows the preview
- * position instead and only seeks on release. Duration 0 disables the slider and shows "--:--".
- * Drag state resets per track.
- */
 @Composable
 private fun ProgressSection(
     songId: Long,
@@ -688,6 +731,7 @@ private fun ProgressSection(
     positionMs: State<Long>,
     isBuffering: Boolean,
     onSeek: (Long) -> Unit,
+    accent: Color,
 ) {
     var draggingValue by remember(songId) { mutableStateOf<Float?>(null) }
     val duration = durationMs.coerceAtLeast(0L)
@@ -706,6 +750,11 @@ private fun ProgressSection(
         valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
         enabled = duration > 0,
         modifier = Modifier.fillMaxWidth(),
+        colors = SliderDefaults.colors(
+            thumbColor = accent,
+            activeTrackColor = accent,
+            inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+        ),
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -714,8 +763,10 @@ private fun ProgressSection(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (duration > 0) formatDuration(shown.toLong())
+                text = if (duration > 0) formatDuration(shown.toLong())
                 else stringResource(R.string.unknown_duration),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (isBuffering) {
                 Spacer(Modifier.width(8.dp))
@@ -723,8 +774,10 @@ private fun ProgressSection(
             }
         }
         Text(
-            if (duration > 0) formatDuration(duration)
+            text = if (duration > 0) formatDuration(duration)
             else stringResource(R.string.unknown_duration),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
