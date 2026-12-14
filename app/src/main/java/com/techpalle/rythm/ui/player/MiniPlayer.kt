@@ -3,6 +3,7 @@ package com.techpalle.rythm.ui.player
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -85,13 +86,13 @@ internal fun MiniPlayerContent(
                 Text(
                     text = entry.title,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.basicMarquee(),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
                     text = entry.artist,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.basicMarquee(),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

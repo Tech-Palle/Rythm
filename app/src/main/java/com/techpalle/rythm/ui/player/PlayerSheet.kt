@@ -150,9 +150,12 @@ fun PlayerSheet(
                 if (expandedSaved) morph.snapTo(expanded = true)
             }
         }
-        LaunchedEffect(morph.expandedTarget) {
-            expandedSaved = morph.expandedTarget
-            onExpandedChange(morph.expandedTarget)
+        LaunchedEffect(morph.expandedTarget, restored) {
+            // Do not overwrite the saved value before the restore snap runs.
+            if (restored) {
+                expandedSaved = morph.expandedTarget
+                onExpandedChange(morph.expandedTarget)
+            }
         }
 
         BackHandler(enabled = backEnabled, onBack = morph::collapse)

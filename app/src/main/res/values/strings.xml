@@ -67,6 +67,7 @@
     <string name="sleep_timer_off">Sleep timer off</string>
     <string name="sleep_timer_preset">%1$d min</string>
     <string name="sleep_timer_end_of_track">End of current track</string>
+    <string name="sleep_timer_end_of_track_short">End of track</string>
     <string name="sleep_timer_minutes">Minutes</string>
     <string name="sleep_timer_set">Set</string>
     <string name="sleep_timer_cancel">Cancel timer</string>

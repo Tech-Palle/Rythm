@@ -6,8 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,16 +19,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
 import com.techpalle.rythm.playback.QueueEntry
 import com.techpalle.rythm.playback.TrackWindow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Three-page track window (previous | current | next) for horizontal
@@ -76,9 +76,47 @@ fun TrackSwipeWindow(
             scope.launch { offset.animateTo(target, tween(durationMillis = 180)) }
         }
 
+        // Each page is placed explicitly instead of translating a 3x-wide row.
+        // A graphicsLayer is bounded by its layout size, so a translated row
+        // clipped the current page away; offset placement has no render layer
+        // and only the host (card or artwork box) decides what is visible.
+        window.previous?.let { entry ->
+            Box(
+                Modifier
+                    .width(pageWidthDp)
+                    .offset {
+                        IntOffset((-pageWidthPx + offset.value).roundToInt(), 0)
+                    },
+            ) {
+                content(entry, false)
+            }
+        }
+        window.next?.let { entry ->
+            Box(
+                Modifier
+                    .width(pageWidthDp)
+                    .offset {
+                        IntOffset((pageWidthPx + offset.value).roundToInt(), 0)
+                    },
+            ) {
+                content(entry, false)
+            }
+        }
         Box(
             Modifier
-                .fillMaxSize()
+                .width(pageWidthDp)
+                .offset { IntOffset(offset.value.roundToInt(), 0) },
+        ) {
+            window.current?.let { content(it, true) }
+        }
+
+        // Overlay that owns the drag gesture. matchParentSize() keeps it out of
+        // measurement so it cannot drive the window's size: in the mini player
+        // this is a weighted Row child, and fillMaxSize() there made the whole
+        // card measure a full screen tall.
+        Box(
+            Modifier
+                .matchParentSize()
                 .pointerInput(currentUid, window.hasPrevious, window.hasNext) {
                     detectHorizontalDragGestures(
                         onDragStart = {
@@ -137,22 +175,6 @@ fun TrackSwipeWindow(
                         },
                     )
                 },
-        ) {
-            Row(
-                Modifier.graphicsLayer {
-                    translationX = -pageWidthPx + offset.value
-                },
-            ) {
-                Box(Modifier.width(pageWidthDp)) {
-                    window.previous?.let { content(it, false) }
-                }
-                Box(Modifier.width(pageWidthDp)) {
-                    window.current?.let { content(it, true) }
-                }
-                Box(Modifier.width(pageWidthDp)) {
-                    window.next?.let { content(it, false) }
-                }
-            }
-        }
+        )
     }
 }

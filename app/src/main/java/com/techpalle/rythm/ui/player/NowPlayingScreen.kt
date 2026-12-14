@@ -1,5 +1,8 @@
 package com.techpalle.rythm.ui.player
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -51,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -197,15 +202,12 @@ fun NowPlayingContent(
                         controls(Alignment.Start)
                     }
                 }
-                IconButton(
+                CollapseKnob(
                     onClick = onCollapse,
-                    modifier = Modifier.align(Alignment.TopEnd),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.collapse_player),
-                    )
-                }
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp),
+                )
             }
         } else {
             Column(
@@ -220,24 +222,10 @@ fun NowPlayingContent(
                     .padding(bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(EXPANDED_TOP_BAR_DP.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onCollapse) {
-                        Icon(
-                            imageVector = Icons.Filled.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.collapse_player),
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.now_playing),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                CollapseKnob(
+                    onClick = onCollapse,
+                    modifier = Modifier.height(EXPANDED_TOP_BAR_DP.dp),
+                )
                 Spacer(Modifier.height(EXPANDED_TOP_GAP_DP.dp))
                 // The shared artwork's slot; swiping here changes track.
                 ArtworkSwipeArea(
@@ -309,14 +297,14 @@ private fun PlayerControls(
             style = MaterialTheme.typography.headlineSmall,
             textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.basicMarquee(),
         )
         Text(
             text = song.artist,
             style = MaterialTheme.typography.bodyLarge,
             textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.basicMarquee(),
         )
         Spacer(Modifier.height(16.dp))
 
@@ -462,6 +450,31 @@ private fun ActionRow(
             label = if (showActionLabels) stringResource(R.string.favourite) else null,
             onClick = onToggleFavourite,
             modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * Small collapse affordance for the full player. The sheet is also draggable/back-collapsible;
+ * this gives a visible, tappable target without a text header.
+ */
+@Composable
+private fun CollapseKnob(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(width = 36.dp, height = 4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
         )
     }
 }
