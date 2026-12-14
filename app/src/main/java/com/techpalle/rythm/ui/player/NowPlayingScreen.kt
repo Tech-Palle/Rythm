@@ -378,8 +378,11 @@ private fun TransportRow(
             RepeatMode.ONE -> R.string.repeat_one
         }
         PlayerActionButton(
-            icon = Icons.Filled.Repeat,
-            activeIcon = Icons.Filled.RepeatOne,
+            icon = if (state.repeat == RepeatMode.ONE) {
+                Icons.Filled.RepeatOne
+            } else {
+                Icons.Filled.Repeat
+            },
             active = state.repeat != RepeatMode.OFF,
             contentDescription = stringResource(repeatLabel),
             stateDescription = stringResource(repeatLabel),
