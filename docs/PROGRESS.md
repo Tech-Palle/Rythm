@@ -230,3 +230,17 @@ artist artwork, circular sleep timer, lyrics. On hardware, walk
 `docs/MANUAL_TEST.md` (Delete/Share only with generated files under
 `/sdcard/Music`), then capture screenshots and complete the M6 owner-side Play
 Console steps.
+
+## Now Playing full-player redesign (feat/ui-now-playing)
+
+- [x] Stage 1 — design/reference docs + Stitch screens saved (awaiting approval before Stage 2)
+- [ ] Stage 2 — implement/build/test/PR (only after approval)
+
+### Stage 1 structure summary (current)
+
+- `ui/player/PlayerSheet.kt` hosts the mini<->full morph (0..1 `PlayerMorphState` + `PlayerGeometry`): one clipped card/scrim, one shared `AsyncImage` artwork, `MiniPlayerContent` when collapsed and `NowPlayingContent` when expanded (no second player screen/state).
+- `ui/player/NowPlayingScreen.kt` owns the full-player page: `NowPlayingContent` receives geometry and lays out portrait (center knob, artwork swipe slot, controls) or landscape (art left, controls right, top-center knob).
+- `PlayerControls` composes title/artist (basicMarquee), `ProgressSection` (position StateFlow slider + elapsed/total/buffering), `TransportRow` (shuffle/prev/play-pause/next/repeat), and `ActionRow` (sleep timer, up next, favourite) using existing `PlayerActionButton`/theme tokens.
+- `ArtworkSwipeArea` is gesture-only over the shared artwork slot (horizontal next/prev intent via `TrackSwipeWindow` window logic); sheet drag/back collapse stays in `PlayerSheet`.
+- State/data flow is unchanged: `PlayerViewModel` exposes `PlayerUiState`/`SleepTimerState`/`positionMs`; composables emit `PlayerEvent` to `PlaybackController` only (no playback/state logic in UI).
+- Up Next and Sleep Timer remain separate sheets (`UpNextSheet.kt`, sleep sheet in `NowPlayingScreen.kt`) and are not to be redesigned in this task.

@@ -246,3 +246,12 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
   baked into the timeline and the queue/position are untouched by the
   transition.
 
+
+
+## Now Playing full-player redesign (feat/ui-now-playing, Stage 1 assumptions)
+- UI-only scope: full Now Playing portrait/landscape redesign; no playback/state-logic changes. Mini player, Up Next sheet, and Sleep Timer sheet are unchanged except they must keep working.
+- Reuse existing components/paths: `PlayerSheet` morph/geometry/modifiers, `TrackSwipeWindow`, `PlayerActionButton`, theme tokens, `PlayerViewModel` events/state.
+- Stitch: project "Rythm" (`projects/5532352477248315094`) created/used. Generated 1 portrait + 1 landscape screen only (cap respected). No light variant generated to conserve generation cap; light/dark implementation will still use Material 3 theme tokens.
+- Stitch landscape result is labeled DESKTOP by the tool but designed as mobile landscape layout; implementation target remains app mobile landscape.
+- Motion: explicit `RythmMotion` specs chosen (springs/tweens). `MaterialTheme.motionScheme` not used because non-experimental availability in pinned Compose Material3 BOM (`2026.12.00`) was not verified in this session.
+- Artwork tint: Stage 2 will use Palette (`androidx.palette:palette-ktx`) with downscaled image, Dispatcher.Default extraction, per-song LruCache, `resolvePlayerColors(swatches,isDark)` with >=4.5:1 contrast and theme fallback. (Recorded as plan; not implemented in Stage 1.)

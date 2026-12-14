@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>Rythm — Now Playing</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Manrope:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-primary-fixed": "#321300",
+            "surface-container-lowest": "#100e0d",
+            "surface-dim": "#151312",
+            "inverse-on-surface": "#33302e",
+            "on-tertiary-fixed": "#002023",
+            "primary-fixed-dim": "#ffb68a",
+            "secondary": "#ffb59a",
+            "surface-container": "#221f1e",
+            "on-primary-container": "#5b2800",
+            "inverse-primary": "#924c18",
+            "on-surface": "#e8e1df",
+            "inverse-surface": "#e8e1df",
+            "on-secondary-container": "#ffa17d",
+            "secondary-fixed-dim": "#ffb59a",
+            "primary-fixed": "#ffdbc8",
+            "surface-tint": "#ffb68a",
+            "on-tertiary-fixed-variant": "#004f55",
+            "surface": "#151312",
+            "error-container": "#93000a",
+            "on-background": "#e8e1df",
+            "surface-container-low": "#1d1b1a",
+            "on-error-container": "#ffdad6",
+            "outline": "#a18d81",
+            "tertiary-fixed": "#86f3fe",
+            "primary-container": "#e08a52",
+            "tertiary": "#68d6e2",
+            "surface-bright": "#3c3837",
+            "on-secondary-fixed": "#380d00",
+            "on-primary-fixed-variant": "#743501",
+            "on-secondary-fixed-variant": "#783113",
+            "on-tertiary-container": "#003d42",
+            "on-error": "#690005",
+            "on-primary": "#522300",
+            "background": "#151312",
+            "on-secondary": "#5a1b00",
+            "surface-container-high": "#2c2928",
+            "secondary-fixed": "#ffdbce",
+            "surface-variant": "#373433",
+            "outline-variant": "#54433a",
+            "secondary-container": "#7b3315",
+            "surface-container-highest": "#373433",
+            "primary": "#ffb68a",
+            "tertiary-container": "#37aeb9",
+            "on-surface-variant": "#d9c2b6",
+            "error": "#ffb4ab",
+            "tertiary-fixed-dim": "#68d6e2",
+            "on-tertiary": "#00363b"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xl": "2.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "gutter": "1rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1.5rem",
+            "margin": "1.5rem"
+          },
+          "fontFamily": {
+            "title-md": [
+              "Inter"
+            ],
+            "label-md": [
+              "Inter"
+            ],
+            "body-sm": [
+              "Inter"
+            ],
+            "title-lg": [
+              "Inter"
+            ],
+            "body-lg": [
+              "Inter"
+            ],
+            "headline-md": [
+              "Manrope"
+            ],
+            "headline-sm": [
+              "Manrope"
+            ],
+            "label-lg": [
+              "Inter"
+            ],
+            "body-md": [
+              "Inter"
+            ],
+            "label-sm": [
+              "Inter"
+            ],
+            "display-sm": [
+              "Manrope"
+            ],
+            "headline-lg": [
+              "Manrope"
+            ]
+          },
+          "fontSize": {
+            "title-md": [
+              "14px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "600"
+              }
+            ],
+            "label-md": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "letterSpacing": "0.02em",
+                "fontWeight": "500"
+              }
+            ],
+            "body-sm": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "fontWeight": "400"
+              }
+            ],
+            "title-lg": [
+              "16px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "600"
+              }
+            ],
+            "body-lg": [
+              "16px",
+              {
+                "lineHeight": "24px",
+                "fontWeight": "400"
+              }
+            ],
+            "headline-md": [
+              "20px",
+              {
+                "lineHeight": "26px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-sm": [
+              "18px",
+              {
+                "lineHeight": "24px",
+                "fontWeight": "600"
+              }
+            ],
+            "label-lg": [
+              "14px",
+              {
+                "lineHeight": "18px",
+                "letterSpacing": "0.01em",
+                "fontWeight": "500"
+              }
+            ],
+            "body-md": [
+              "14px",
+              {
+                "lineHeight": "20px",
+                "fontWeight": "400"
+              }
+            ],
+            "label-sm": [
+              "11px",
+              {
+                "lineHeight": "14px",
+                "letterSpacing": "0.03em",
+                "fontWeight": "500"
+              }
+            ],
+            "display-sm": [
+              "32px",
+              {
+                "lineHeight": "38px",
+                "letterSpacing": "-0.02em",
+                "fontWeight": "700"
+              }
+            ],
+            "headline-lg": [
+              "24px",
+              {
+                "lineHeight": "30px",
+                "letterSpacing": "-0.015em",
+                "fontWeight": "700"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    .ambient-glow {
+      background: radial-gradient(circle at 50% 42%, rgba(224, 138, 82, 0.22) 0%, rgba(196, 107, 72, 0.08) 42%, rgba(21, 19, 18, 0) 75%);
+    }
+    .artwork-shadow {
+      box-shadow: 0 28px 60px -12px rgba(0, 0, 0, 0.72), 0 0 40px -10px rgba(224, 138, 82, 0.16);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background antialiased selection:bg-primary-container selection:text-on-primary-container min-h-screen flex justify-center">
+<main class="relative w-full max-w-md min-h-screen flex flex-col justify-between px-6 pt-3 pb-8 overflow-hidden">
+<!-- Ambient radial glow behind artwork -->
+<div class="ambient-glow pointer-events-none absolute inset-0 z-0"></div>
+<!-- 1. Top: Collapse Handle / Knob -->
+<div class="relative z-10 flex justify-center pt-1 pb-4">
+<button aria-label="Collapse player" class="w-9 h-1 rounded-full bg-on-surface/25 hover:bg-on-surface/40 transition-colors duration-200 active:scale-95" type="button"></button>
+</div>
+<!-- 2. Artwork -->
+<section class="relative z-10 flex-1 flex items-center justify-center my-2">
+<div class="w-full aspect-square max-w-[340px] rounded-2xl overflow-hidden artwork-shadow bg-surface-container">
+<img alt="Solstice in Amber album artwork" class="w-full h-full object-cover select-none" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB1FjXuxaHPo63Rw0sB0qzO9djSw7wqpEINfCfKoRTmgV_7xweMBaAoj9DpaEGQWKsO38o8AZoYlnshPHC-O6MfblE0TXyzB0Yi-sYTSUUzsgVHM3SxWSV0H8CN3IUs1hZBSDAiN7bx3cgQQMZ32yI2KmO-1KKYxHGP7skoX426xuAJR9Zwc5hS-tQAJC8HZHRk75unNGJIJCK7Edh-XlLwodzCi2VhsPtiM6N1uB3dwmZcgfvALh7z30_uFeI4aQ"/>
+</div>
+</section>
+<!-- Lower Controls Stack -->
+<div class="relative z-10 flex flex-col gap-6 pt-4">
+<!-- 3. Track Info -->
+<section class="flex flex-col gap-1">
+<h1 class="font-headline-lg text-headline-lg text-on-surface truncate">
+          Solstice in Amber
+        </h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant truncate">
+          Kaelen Vance
+        </p>
+</section>
+<!-- 4. Seek / Progress Bar -->
+<section class="flex flex-col gap-2">
+<div aria-label="Seek audio" aria-valuemax="258" aria-valuemin="0" aria-valuenow="102" class="group relative w-full h-6 flex items-center cursor-pointer" id="seek-track" role="slider" tabindex="0">
+<div class="w-full h-1 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full bg-primary-container rounded-full transition-all duration-150" id="seek-fill" style="width: 39.5%;"></div>
+</div>
+<div class="absolute w-3 h-3 rounded-full bg-primary shadow-sm -translate-x-1/2 transition-transform duration-150 group-hover:scale-125" id="seek-thumb" style="left: 39.5%;"></div>
+</div>
+<div class="flex items-center justify-between font-label-md text-label-md text-on-surface-variant tabular-nums">
+<span id="elapsed-time">1:42</span>
+<span>4:18</span>
+</div>
+</section>
+<!-- 5. Transport Row -->
+<section class="flex items-center justify-between py-1">
+<button aria-label="Shuffle" aria-pressed="false" class="w-12 h-12 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/50 active:scale-95 transition-all duration-200" id="btn-shuffle" type="button">
+<span class="material-symbols-outlined text-[22px]">shuffle</span>
+</button>
+<button aria-label="Previous track" class="w-12 h-12 rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container-high/50 active:scale-95 transition-all duration-200" type="button">
+<span class="material-symbols-outlined text-[32px]" style="font-variation-settings: 'FILL' 1;">skip_previous</span>
+</button>
+<button aria-label="Play or Pause" aria-pressed="true" class="w-[68px] h-[68px] rounded-full flex items-center justify-center bg-primary-container text-on-primary-fixed shadow-lg hover:brightness-105 active:scale-95 transition-all duration-200" id="btn-play" type="button">
+<span class="material-symbols-outlined text-[36px]" id="play-icon" style="font-variation-settings: 'FILL' 1;">pause</span>
+</button>
+<button aria-label="Next track" class="w-12 h-12 rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container-high/50 active:scale-95 transition-all duration-200" type="button">
+<span class="material-symbols-outlined text-[32px]" style="font-variation-settings: 'FILL' 1;">skip_next</span>
+</button>
+<button aria-label="Repeat" aria-pressed="false" class="w-12 h-12 rounded-full flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/50 active:scale-95 transition-all duration-200" id="btn-repeat" type="button">
+<span class="material-symbols-outlined text-[22px]">repeat</span>
+</button>
+</section>
+<!-- 6. Bottom Action Row (Exactly 3 items) -->
+<section class="grid grid-cols-3 gap-2 pt-2">
+<button class="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low/60 active:scale-95 transition-all duration-200" id="btn-sleep" type="button">
+<span class="material-symbols-outlined text-[22px]">bedtime</span>
+<span class="font-label-md text-label-md">Sleep Timer</span>
+</button>
+<button class="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low/60 active:scale-95 transition-all duration-200" id="btn-upnext" type="button">
+<span class="material-symbols-outlined text-[22px]">queue_music</span>
+<span class="font-label-md text-label-md">Up Next</span>
+</button>
+<button aria-pressed="false" class="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low/60 active:scale-95 transition-all duration-200" id="btn-favourite" type="button">
+<span class="material-symbols-outlined text-[22px]" id="fav-icon">favorite</span>
+<span class="font-label-md text-label-md">Favourite</span>
+</button>
+</section>
+</div>
+</main>
+<script>
+    (function () {
+      const playBtn = document.getElementById('btn-play');
+      const playIcon = document.getElementById('play-icon');
+      let isPlaying = true;
+
+      playBtn.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        playIcon.textContent = isPlaying ? 'pause' : 'play_arrow';
+        playBtn.setAttribute('aria-pressed', String(isPlaying));
+      });
+
+      const shuffleBtn = document.getElementById('btn-shuffle');
+      shuffleBtn.addEventListener('click', () => {
+        const active = shuffleBtn.getAttribute('aria-pressed') === 'true';
+        shuffleBtn.setAttribute('aria-pressed', String(!active));
+        shuffleBtn.classList.toggle('text-primary', !active);
+        shuffleBtn.classList.toggle('text-on-surface-variant', active);
+      });
+
+      const repeatBtn = document.getElementById('btn-repeat');
+      repeatBtn.addEventListener('click', () => {
+        const active = repeatBtn.getAttribute('aria-pressed') === 'true';
+        repeatBtn.setAttribute('aria-pressed', String(!active));
+        repeatBtn.classList.toggle('text-primary', !active);
+        repeatBtn.classList.toggle('text-on-surface-variant', active);
+      });
+
+      const favBtn = document.getElementById('btn-favourite');
+      const favIcon = document.getElementById('fav-icon');
+      favBtn.addEventListener('click', () => {
+        const active = favBtn.getAttribute('aria-pressed') === 'true';
+        favBtn.setAttribute('aria-pressed', String(!active));
+        favBtn.classList.toggle('text-primary', !active);
+        favBtn.classList.toggle('text-on-surface-variant', active);
+        favIcon.style.fontVariationSettings = !active ? "'FILL' 1" : "'FILL' 0";
+      });
+
+      const seekTrack = document.getElementById('seek-track');
+      const seekFill = document.getElementById('seek-fill');
+      const seekThumb = document.getElementById('seek-thumb');
+      const elapsedEl = document.getElementById('elapsed-time');
+      const totalSeconds = 258; // 4:18
+
+      function updateSeek(clientX) {
+        const rect = seekTrack.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const pct = (ratio * 100).toFixed(1) + '%';
+        seekFill.style.width = pct;
+        seekThumb.style.left = pct;
+
+        const currentSec = Math.round(ratio * totalSeconds);
+        const mins = Math.floor(currentSec / 60);
+        const secs = String(currentSec % 60).padStart(2, '0');
+        elapsedEl.textContent = `${mins}:${secs}`;
+        seekTrack.setAttribute('aria-valuenow', String(currentSec));
+      }
+
+      seekTrack.addEventListener('click', (e) => updateSeek(e.clientX));
+    })();
+  </script>
+</body></html>
