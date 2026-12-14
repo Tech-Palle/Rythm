@@ -255,3 +255,12 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - Stitch landscape result is labeled DESKTOP by the tool but designed as mobile landscape layout; implementation target remains app mobile landscape.
 - Motion: explicit `RythmMotion` specs chosen (springs/tweens). `MaterialTheme.motionScheme` not used because non-experimental availability in pinned Compose Material3 BOM (`2026.12.00`) was not verified in this session.
 - Artwork tint: Stage 2 will use Palette (`androidx.palette:palette-ktx`) with downscaled image, Dispatcher.Default extraction, per-song LruCache, `resolvePlayerColors(swatches,isDark)` with >=4.5:1 contrast and theme fallback. (Recorded as plan; not implemented in Stage 1.)
+
+
+## Now Playing full-player redesign (feat/ui-now-playing, Stage 2)
+- Added `androidx.palette:palette-ktx:1.1.0` (Google Maven stable, verified 2026-12-14) for artwork color extraction. Reason: UI-only art-forward background tint requires extracting artwork swatches; Palette is small and purpose-built.
+- Artwork colors: loaded via existing Coil ImageLoader, request size 128x128, hardware disabled for Palette, extraction on `Dispatchers.Default`, cached per songId in a small LruCache (64). `resolvePlayerColors(swatches,isDark)` is pure and guarantees text contrast >= 4.5:1 (>=3.0 for accent) with theme-color fallback when artwork/swatches are missing or extraction fails.
+- Background tint crossfades with `RythmMotion.artworkTintCrossfade` (500ms, LinearOutSlowInEasing). No blur/RenderEffect; gradient drawBehind only. No recompute during drag/position ticks.
+- Full player UI kept structure-compatible with morph: PlayerSheet/geometry/morph untouched; NowPlayingContent keeps artwork swipe slot and controls; play/pause made a larger focal FilledIconButton; collapse knob and action row unchanged.
+- Motion constants centralized in `ui/theme/RythmMotion.kt` (explicit springs/tweens; motionScheme not used as noted in Stage 1).
+- Assumption: no new user-visible strings were needed; existing strings reused. Shared artwork shadow was not added inside PlayerSheet shared element to avoid morph/mini-player regressions (design depth approximated with gradient tint).

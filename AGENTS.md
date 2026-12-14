@@ -60,6 +60,10 @@ Shared UI components (`ui/components/`): `RythmTopBar` (collapsing large top
 bar), `CountActionHeader`, `SortMenu`, uniform `SongRow` (overflow menu),
 `SongDetailsSheet`, `SongActionDialogs`. See `docs/UI.md`.
 
+Now Playing UI polish (UI-only): `PlayerColorLogic`/`PlayerArtworkColors` resolve
+artwork tint (Palette + Coil 128px, Dispatchers.Default, per-song LruCache,
+>=4.5:1 contrast, theme fallback). Motion tokens: `ui/theme/RythmMotion.kt`.
+
 ## Gotchas
 
 - **AGP 9 built-in Kotlin**: do NOT apply `org.jetbrains.kotlin.android`, do NOT

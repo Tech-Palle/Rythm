@@ -233,8 +233,8 @@ Console steps.
 
 ## Now Playing full-player redesign (feat/ui-now-playing)
 
-- [x] Stage 1 — design/reference docs + Stitch screens saved (awaiting approval before Stage 2)
-- [ ] Stage 2 — implement/build/test/PR (only after approval)
+- [x] Stage 1 — design/reference docs + Stitch screens saved (approved)
+- [x] Stage 2 — implemented, built/tested, screenshots captured, PR opened (not merged)
 
 ### Stage 1 structure summary (current)
 
@@ -244,3 +244,10 @@ Console steps.
 - `ArtworkSwipeArea` is gesture-only over the shared artwork slot (horizontal next/prev intent via `TrackSwipeWindow` window logic); sheet drag/back collapse stays in `PlayerSheet`.
 - State/data flow is unchanged: `PlayerViewModel` exposes `PlayerUiState`/`SleepTimerState`/`positionMs`; composables emit `PlayerEvent` to `PlaybackController` only (no playback/state logic in UI).
 - Up Next and Sleep Timer remain separate sheets (`UpNextSheet.kt`, sleep sheet in `NowPlayingScreen.kt`) and are not to be redesigned in this task.
+
+### Stage 2 notes
+- Added artwork-tint color extraction (`PlayerColorLogic.kt` pure resolver + `PlayerArtworkColors.kt` Coil/Palette loader, 128px, Dispatchers.Default, per-song LruCache).
+- Added `ui/theme/RythmMotion.kt` motion tokens (explicit specs; motionScheme not used).
+- Full player (`NowPlayingScreen.kt`): art-forward background gradient tint crossfades on track/artwork change; play/pause is a larger focal FilledIconButton; collapse knob/action row/transport structure preserved.
+- Tests: `PlayerColorLogicTest` added (fallback, dark/light contrast, empty swatches). 
+- Device/emulator: headless API 36 emulator screenshots captured in `docs/design/screens/impl/` (portrait/landscape dark+light, font scale 1.3+2.0, two artworks, no-artwork case).

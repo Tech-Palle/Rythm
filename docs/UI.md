@@ -115,3 +115,11 @@ progress value drives the morph:
   artwork slot is where the shared artwork lands.
 - Expanded, the sheet covers the navigation bar; `LocalMiniPlayerInset` is 0
   while expanded, so scrollable screens do not reserve space for a hidden card.
+- **Now Playing visual polish (UI-only, `feat/ui-now-playing`)**: art-forward
+  background tint derived from the current artwork via Palette (`PlayerColorLogic`
+  pure resolver + `PlayerArtworkColors` Coil loader, 128px, Dispatchers.Default,
+  per-song LruCache). `resolvePlayerColors` enforces >=4.5:1 text contrast and
+  falls back to theme colors when artwork/swatches are missing. Tint crossfades
+  (500ms) on track change; no blur/RenderEffect. Play/pause is a larger focal
+  `FilledIconButton`; collapse knob and action row (Sleep timer / Up next /
+  Favourite) remain. Motion constants live in `ui/theme/RythmMotion.kt`.
