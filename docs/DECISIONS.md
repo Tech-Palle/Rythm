@@ -246,3 +246,38 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
   baked into the timeline and the queue/position are untouched by the
   transition.
 
+
+
+## Now Playing full-player redesign (feat/ui-now-playing, Stage 1 assumptions)
+- UI-only scope: full Now Playing portrait/landscape redesign; no playback/state-logic changes. Mini player, Up Next sheet, and Sleep Timer sheet are unchanged except they must keep working.
+- Reuse existing components/paths: `PlayerSheet` morph/geometry/modifiers, `TrackSwipeWindow`, `PlayerActionButton`, theme tokens, `PlayerViewModel` events/state.
+- Stitch: project "Rythm" (`projects/5532352477248315094`) created/used. Generated 1 portrait + 1 landscape screen only (cap respected). No light variant generated to conserve generation cap; light/dark implementation will still use Material 3 theme tokens.
+- Stitch landscape result is labeled DESKTOP by the tool but designed as mobile landscape layout; implementation target remains app mobile landscape.
+- Motion: explicit `RythmMotion` specs chosen (springs/tweens). `MaterialTheme.motionScheme` not used because non-experimental availability in pinned Compose Material3 BOM (`2026.12.00`) was not verified in this session.
+- Artwork tint: Stage 2 will use Palette (`androidx.palette:palette-ktx`) with downscaled image, Dispatcher.Default extraction, per-song LruCache, `resolvePlayerColors(swatches,isDark)` with >=4.5:1 contrast and theme fallback. (Recorded as plan; not implemented in Stage 1.)
+
+
+## Now Playing full-player redesign (feat/ui-now-playing, Stage 2)
+- Added `androidx.palette:palette-ktx:1.1.0` (Google Maven stable, verified 2026-12-14) for artwork color extraction. Reason: UI-only art-forward background tint requires extracting artwork swatches; Palette is small and purpose-built.
+- Artwork colors: loaded via existing Coil ImageLoader, request size 128x128, hardware disabled for Palette, extraction on `Dispatchers.Default`, cached per songId in a small LruCache (64). `resolvePlayerColors(swatches,isDark)` is pure and guarantees text contrast >= 4.5:1 (>=3.0 for accent) with theme-color fallback when artwork/swatches are missing or extraction fails.
+- Background tint crossfades with `RythmMotion.artworkTintCrossfade` (500ms, LinearOutSlowInEasing). No blur/RenderEffect; gradient drawBehind only. No recompute during drag/position ticks.
+- Full player UI kept structure-compatible with morph: PlayerSheet/geometry/morph untouched; NowPlayingContent keeps artwork swipe slot and controls; play/pause made a larger focal FilledIconButton; collapse knob and action row unchanged.
+- Motion constants centralized in `ui/theme/RythmMotion.kt` (explicit springs/tweens; motionScheme not used as noted in Stage 1).
+- Assumption: no new user-visible strings were needed; existing strings reused. Shared artwork shadow was not added inside PlayerSheet shared element to avoid morph/mini-player regressions (design depth approximated with gradient tint).
+
+
+## Now Playing spec-driven rework (feat/ui-now-playing)
+- Followed approved Stitch design (docs/design/screens/*.html/*.png) as source of truth; created `docs/design/SPEC.md` and `docs/design/DIFF.md` and fixed by spec numbers.
+- Fonts bundled offline (OFL): Manrope (`manrope_wght.ttf`) and Inter (`inter_opsz_wght.ttf`) from google/fonts repo; wired in `Type.kt`. No downloadable fonts.
+- Added `NowPlayingTokens` for spec sizes/spacing/radii. `PlayerGeometry` portrait art capped at 340dp (spec) and centered; PlayerGeometryTest updated to match.
+- Kept PlayerSheet morph/TrackSwipeWindow/PlayerActionButton/action row behavior. Did not add real shadow to shared artwork element (owned by PlayerSheet) to avoid morph regression; used ambient glow behind slot.
+- Slider uses M3 Slider with accent colors (spec colors) but default M3 track/thumb geometry (custom 4dp/12dp not implemented in this pass).
+- Visual checkpoint screenshots on emulator could not be completed in this pass because the headless AVD went offline repeatedly; no new post-fix emulator screenshots captured. Comparison tool created (`tools/compare.py`).
+
+## Now Playing fix pass (2026-12-14, after the spec audit)
+- Replaced the M3 Slider with a custom `CustomSeekBar` so portrait is exactly 4dp track / 12dp thumb in a 48dp touch target and landscape uses the spec 6dp / 14dp. The seek still commits on release, so playback logic is untouched.
+- Added an `ArtworkFrame` 28dp-elevation shadow layer behind the artwork slot. The shared bitmap remains owned by `PlayerSheet`/Coil; this layer does not change morph geometry. Compose's `Modifier.shadow` in this version has no blur/color parameters, so `ArtworkShadowBlur`/`ArtworkShadowColor` are documentation-only; a true image shadow needs a RenderEffect or layer-painting change in `PlayerSheet`.
+- Action row now passes portrait/landscape layout variants into `PlayerActionButton`: portrait vertical 22dp icon + 6dp gap + 12dp label with 8dp item padding; landscape horizontal 20dp icon + label with 12dp horizontal / 8dp vertical padding and `SpaceBetween`. Item padding was increased to 8/10dp to approximate the spec's 64dp-ish item height.
+- `CustomSeekBar` gained `isLandscape` for the 6dp/14dp landscape geometry. The landscape thumb stays fully opaque for touch accessibility; the spec's opacity-0-until-hover is intentionally not implemented.
+- Assumptions: no emulator/ADB or AVD is reachable in this environment, so visual verification remains code/SPEC based; no screenshot/overlay comparison was produced. The build/test/lint and signed release APK are the verified artifacts.
+- No hex colors were added; all colors remain theme roles plus the existing artwork-derived tint. No playback/state logic was changed.

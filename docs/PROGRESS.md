@@ -230,3 +230,33 @@ artist artwork, circular sleep timer, lyrics. On hardware, walk
 `docs/MANUAL_TEST.md` (Delete/Share only with generated files under
 `/sdcard/Music`), then capture screenshots and complete the M6 owner-side Play
 Console steps.
+
+## Now Playing full-player redesign (feat/ui-now-playing)
+
+- [x] Stage 1 — design/reference docs + Stitch screens saved (approved)
+- [x] Stage 2 — implemented, built/tested, screenshots captured, PR opened (not merged)
+- [x] Spec-driven rework pass — SPEC/DIFF created from Stitch HTML, tokens/fonts added, Now Playing layout/sizes/spacing adjusted; compile+unit tests+assembleDebug+lintDebug pass. Emulator visual checkpoint screenshots not completed (headless AVD instability).
+
+### Stage 1 structure summary (current)
+
+- `ui/player/PlayerSheet.kt` hosts the mini<->full morph (0..1 `PlayerMorphState` + `PlayerGeometry`): one clipped card/scrim, one shared `AsyncImage` artwork, `MiniPlayerContent` when collapsed and `NowPlayingContent` when expanded (no second player screen/state).
+- `ui/player/NowPlayingScreen.kt` owns the full-player page: `NowPlayingContent` receives geometry and lays out portrait (center knob, artwork swipe slot, controls) or landscape (art left, controls right, top-center knob).
+- `PlayerControls` composes title/artist (basicMarquee), `ProgressSection` (position StateFlow slider + elapsed/total/buffering), `TransportRow` (shuffle/prev/play-pause/next/repeat), and `ActionRow` (sleep timer, up next, favourite) using existing `PlayerActionButton`/theme tokens.
+- `ArtworkSwipeArea` is gesture-only over the shared artwork slot (horizontal next/prev intent via `TrackSwipeWindow` window logic); sheet drag/back collapse stays in `PlayerSheet`.
+- State/data flow is unchanged: `PlayerViewModel` exposes `PlayerUiState`/`SleepTimerState`/`positionMs`; composables emit `PlayerEvent` to `PlaybackController` only (no playback/state logic in UI).
+- Up Next and Sleep Timer remain separate sheets (`UpNextSheet.kt`, sleep sheet in `NowPlayingScreen.kt`) and are not to be redesigned in this task.
+
+### Stage 2 notes
+- Added artwork-tint color extraction (`PlayerColorLogic.kt` pure resolver + `PlayerArtworkColors.kt` Coil/Palette loader, 128px, Dispatchers.Default, per-song LruCache).
+- Added `ui/theme/RythmMotion.kt` motion tokens (explicit specs; motionScheme not used).
+- Full player (`NowPlayingScreen.kt`): art-forward background gradient tint crossfades on track/artwork change; play/pause is a larger focal FilledIconButton; collapse knob/action row/transport structure preserved.
+- Tests: `PlayerColorLogicTest` added (fallback, dark/light contrast, empty swatches). 
+- Device/emulator: headless API 36 emulator screenshots captured in `docs/design/screens/impl/` (portrait/landscape dark+light, font scale 1.3+2.0, two artworks, no-artwork case).
+
+### Now Playing fix pass (custom seek bar / action row / shadow layer)
+- [x] Custom seek bar: portrait 4dp/12dp/48dp, landscape 6dp/14dp; drag-to-seek commits on release; semantics + content description.
+- [x] Portrait/landscape action row: `PlayerActionButton` layout variants (vertical/horizontal), 22/20dp icons, 12dp labels, item padding approximating the spec's 64dp items.
+- [x] Landscape play/pause 64dp with onSurface container and 34dp icon.
+- [x] `ArtworkFrame` 28dp shadow layer behind the artwork slot (does not alter morph geometry).
+- [x] `assembleDebug testDebugUnitTest lintDebug` and `assembleRelease` PASS; signed release APK copied to `Desktop/Rythm-release-signed.apk`.
+- [ ] Emulator visual checkpoint screenshots not produced: no ADB/AVD reachable in this environment. Remaining visual diffs are recorded in `docs/design/DIFF.md` (image shadow, action-item backgrounds, landscape thumb opacity).

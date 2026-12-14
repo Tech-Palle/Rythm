@@ -113,9 +113,10 @@ class PlayerGeometry(
         if (isLandscape) {
             expandedArtTop = statusTop + dp(LANDSCAPE_ART_TOP_MARGIN_DP)
             expandedArtSize = minOf(
-                safeWidth * LANDSCAPE_ART_MAX_WIDTH_FRACTION,
-                rootHeight - statusTop - bottomInset - dp(LANDSCAPE_ART_TOP_MARGIN_DP) * 2f,
-            ).coerceAtLeast(dp(MIN_EXPANDED_ART_DP))
+                            safeWidth * LANDSCAPE_ART_MAX_WIDTH_FRACTION,
+                            rootHeight - statusTop - bottomInset - dp(LANDSCAPE_ART_TOP_MARGIN_DP) * 2f,
+                            rootHeight * LANDSCAPE_ART_MAX_HEIGHT_FRACTION,
+                        ).coerceAtLeast(dp(MIN_EXPANDED_ART_DP))
             expandedArtLeft = leftInset + dp(LANDSCAPE_ART_START_DP)
         } else {
             expandedArtTop = statusTop + dp(EXPANDED_TOP_BAR_DP) + dp(EXPANDED_TOP_GAP_DP)
@@ -127,6 +128,7 @@ class PlayerGeometry(
                 safeWidth - dp(EXPANDED_SIDE_PADDING_DP) * 2f,
                 (rootHeight - expandedArtTop) * EXPANDED_ART_MAX_HEIGHT_FRACTION,
                 rootHeight - bottomInset - expandedArtTop - controlsHeight,
+                dp(EXPANDED_ART_MAX_SIZE_DP),
             ).coerceAtLeast(dp(MIN_EXPANDED_ART_DP))
             expandedArtLeft = leftInset + (safeWidth - expandedArtSize) / 2f
         }
@@ -229,6 +231,8 @@ internal const val TITLE_LINE_SP = 32f
 internal const val ARTIST_LINE_SP = 24f
 internal const val EXPANDED_ART_MAX_HEIGHT_FRACTION = 0.5f
 internal const val MIN_EXPANDED_ART_DP = 72f
+/** Spec: artwork max 340dp square on portrait. */
+internal const val EXPANDED_ART_MAX_SIZE_DP = 340f
 
 /**
  * Everything under the artwork that must fit at a 1x font scale: the gap to the progress
@@ -242,6 +246,7 @@ internal const val LANDSCAPE_ASPECT_THRESHOLD = 1.2f
 internal const val LANDSCAPE_ART_START_DP = 32f
 internal const val LANDSCAPE_ART_TOP_MARGIN_DP = 16f
 internal const val LANDSCAPE_ART_MAX_WIDTH_FRACTION = 0.42f
+internal const val LANDSCAPE_ART_MAX_HEIGHT_FRACTION = 0.76f
 
 /** Pixels from dp; used by the host to convert measured inset/bar heights. */
 internal fun Float.dpToPx(density: Float): Float = this * density
