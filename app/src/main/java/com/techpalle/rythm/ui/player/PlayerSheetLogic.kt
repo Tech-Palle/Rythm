@@ -7,6 +7,20 @@ enum class PlayerSheetValue {
 }
 
 /**
+ * Alpha of the mini-bar text/controls at [progress]. It leaves early so it never stretches
+ * across the growing sheet; the artwork does the visual work during the first part of the drag.
+ */
+fun miniContentAlpha(progress: Float): Float =
+    (1f - progress.coerceIn(0f, 1f) / PlayerGestureConfig.MINI_CONTENT_FADE_END)
+        .coerceIn(0f, 1f)
+
+/** Alpha of the full-player page: it rises in after the card is already visibly growing. */
+fun expandedContentAlpha(progress: Float): Float {
+    val start = PlayerGestureConfig.EXPANDED_CONTENT_FADE_START
+    return ((progress.coerceIn(0f, 1f) - start) / (1f - start)).coerceIn(0f, 1f)
+}
+
+/**
  * Decides where the player sheet settles on release.
  *
  * [progress] is 0 at collapsed and 1 at expanded. [velocityDpPerSec] is

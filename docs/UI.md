@@ -1,9 +1,9 @@
 # UI Guide (Phase 1 overhaul)
 
 All screens are stateless (`XScreen(state, onEvent)`); ViewModels own filtering,
-sorting and persistence. User-visible strings live in `strings.xml`. Nothing here
-has been runtime-verified on a device yet (no device available) — see
-`docs/PROGRESS.md`.
+sorting and persistence. User-visible strings live in `strings.xml`. Runtime
+verification status lives in `docs/PROGRESS.md`; the device checklist is
+`docs/MANUAL_TEST.md`.
 
 ## Shared components (`ui/components/`)
 
@@ -91,3 +91,27 @@ else the `DATA` parent path).
 currently playing, unavailable, and large font (`fontScale = 1.4`). `RythmTopBar`,
 `CountActionHeader`, `SortMenu` and `SongDetailsSheet` each have a preview.
 They compile; they have not been visually checked on a device.
+
+## Player (`ui/player/`)
+
+The collapsed mini card and the expanded Now Playing page are one overlay
+(`PlayerSheet`) hosted above the `Scaffold`, not two screens. A single 0..1
+progress value drives the morph:
+
+- **Layout** comes from `PlayerGeometry` (pure pixels, unit-tested):
+  floating card bounds, expanded artwork slot (portrait: centred above the
+  controls; landscape: left of them), interpolated artwork size/corner/
+  position, root-sized translated page and content alphas. It reads density,
+  font scale, system insets and the measured navigation-bar height.
+- **Gesture**: vertical drag anywhere on the card expands/collapses 1:1 with
+  the finger; release settles at 35 % or 400 dp/s with the release velocity.
+  Tap expands while collapsed; back collapses. Horizontal swipes on the mini
+  title or the expanded artwork change track (dominant axis wins).
+- **Artwork** is a single `AsyncImage` with a fixed Coil request size, clipped
+  and placed by the current frame, so the transition reuses one bitmap.
+- **Content**: `MiniPlayerContent` (reserved art slot, swipeable title,
+  transport) fades out over the first 12 %; `NowPlayingContent` (top bar,
+  title/artist, seek, transport, action row) fades in from 35 % and its empty
+  artwork slot is where the shared artwork lands.
+- Expanded, the sheet covers the navigation bar; `LocalMiniPlayerInset` is 0
+  while expanded, so scrollable screens do not reserve space for a hidden card.
