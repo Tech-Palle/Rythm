@@ -252,3 +252,11 @@ Console steps.
 - Full player (`NowPlayingScreen.kt`): art-forward background gradient tint crossfades on track/artwork change; play/pause is a larger focal FilledIconButton; collapse knob/action row/transport structure preserved.
 - Tests: `PlayerColorLogicTest` added (fallback, dark/light contrast, empty swatches). 
 - Device/emulator: headless API 36 emulator screenshots captured in `docs/design/screens/impl/` (portrait/landscape dark+light, font scale 1.3+2.0, two artworks, no-artwork case).
+
+### Now Playing fix pass (custom seek bar / action row / shadow layer)
+- [x] Custom seek bar: portrait 4dp/12dp/48dp, landscape 6dp/14dp; drag-to-seek commits on release; semantics + content description.
+- [x] Portrait/landscape action row: `PlayerActionButton` layout variants (vertical/horizontal), 22/20dp icons, 12dp labels, item padding approximating the spec's 64dp items.
+- [x] Landscape play/pause 64dp with onSurface container and 34dp icon.
+- [x] `ArtworkFrame` 28dp shadow layer behind the artwork slot (does not alter morph geometry).
+- [x] `assembleDebug testDebugUnitTest lintDebug` and `assembleRelease` PASS; signed release APK copied to `Desktop/Rythm-release-signed.apk`.
+- [ ] Emulator visual checkpoint screenshots not produced: no ADB/AVD reachable in this environment. Remaining visual diffs are recorded in `docs/design/DIFF.md` (image shadow, action-item backgrounds, landscape thumb opacity).

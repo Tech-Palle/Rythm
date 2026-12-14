@@ -43,3 +43,27 @@ Updated after spec-driven fix pass (this branch).
 5. Adapt action row layout to match spec while keeping PlayerActionButton behavior/accessibility.
 6. Landscape-specific play button/action row treatment.
 7. Wire motion tokens where safe.
+
+## Current fix pass (custom seek bar + portrait/landscape action row)
+
+Status: source changes compile, unit tests, lint and debug/release builds pass. Emulator visual
+capture is not available in this environment, so no screenshot/overlay comparison was produced.
+
+| Element | SPEC | Current impl | Status |
+|---|---|---|---|
+| Seek track (portrait) | 4dp, 12dp thumb, 48dp hit | `CustomSeekBar`: 4dp track / 12dp thumb / 48dp height, drag-to-seek on release, `ProgressBarRangeInfo` + content description | MATCH (geometry) |
+| Seek track (landscape) | 6dp, 14dp thumb, accessible | `CustomSeekBar(isLandscape=true)`: 6dp track / 14dp thumb; thumb stays visible for touch accessibility (spec says opacity 0 until hover/focus) | CLOSE (opacity intentionally kept visible) |
+| Action row (portrait) | 3-col grid, gap 2, each vertical 22 icon + 6 gap + 12 label, 10dp padding, 8dp horizontal | `ActionRow` -> `PlayerActionButton` vertical, `weight(1f)`, 2dp gap; item padding now 8dp horizontal / 8dp vertical, icon 22dp, label 12dp, 6dp content gap | CLOSE (item box 64dp; rounded/hover background not painted) |
+| Action row (landscape) | horizontal row, gap 2, 20 icon + label, 12/10dp padding, rounded-full | `ActionRow` -> horizontal `PlayerActionButton`, `SpaceBetween`, 20dp icon, 12dp label, 12dp horizontal / 8dp vertical padding | CLOSE (pill background/hover not painted) |
+| Landscape play/pause | 64dp, bg-on-surface, icon 34dp | 64dp `FilledIconButton`, onSurface container, surface icon, 34dp icon | MATCH |
+| Artwork shadow | real soft shadow on shared artwork | `ArtworkFrame` adds a 28dp-elevation shadow layer behind the artwork slot; the shared bitmap itself is still drawn by `PlayerSheet` and does not receive the shadow | PARTIAL (layer present; image shadow owned by PlayerSheet) |
+| Ambient glow | warm portrait radial, cool landscape | tint-based radial bloom portrait; two cool blooms landscape | CLOSE (tint-derived, not exact palette) |
+
+Known remaining diffs:
+- Compose `Modifier.shadow` has no blur/color parameters in this version; `ArtworkShadowBlur` /
+  `ArtworkShadowColor` tokens are documented but not applied. The actual image shadow would need
+  `PlayerSheet`/Coil layer painting or a RenderEffect.
+- Action-row item backgrounds/hover states are not painted (existing `IconButton` behavior);
+  spec hover `bg-surface-container-low/60` is not visible.
+- Landscape seek thumb remains at full opacity for touch accessibility; spec hides it until hover/focus.
+- No emulator/screenshot verification; visual match is inferred from SPEC values and code review.

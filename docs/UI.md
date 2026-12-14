@@ -123,3 +123,11 @@ progress value drives the morph:
   (500ms) on track change; no blur/RenderEffect. Play/pause is a larger focal
   `FilledIconButton`; collapse knob and action row (Sleep timer / Up next /
   Favourite) remain. Motion constants live in `ui/theme/RythmMotion.kt`.
+- **Seek / action row (fix pass)**: `CustomSeekBar` replaces the M3 Slider. Portrait is
+  4dp track / 12dp thumb / 48dp height; landscape is 6dp / 14dp. Dragging updates the
+  displayed position and seeks on release, with `ProgressBarRangeInfo` and a content
+  description. `ActionRow` uses `PlayerActionButton` vertical in portrait (22dp icon +
+  12dp label, 8dp item padding) and horizontal in landscape (20dp icon + label,
+  `SpaceBetween`, 12/8dp padding). `ArtworkFrame` adds a 28dp shadow layer behind the
+  artwork slot without changing morph geometry. The shared bitmap's own shadow still
+  belongs to `PlayerSheet`; see `docs/design/DIFF.md` for the remaining visual diffs.
