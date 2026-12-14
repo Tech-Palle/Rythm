@@ -12,7 +12,8 @@ Spec: `docs/FEATURES_7_12.md`. Order is 7, 8, 9, 12, 10, 11 (dependencies first)
 - [x] **Feature 12 — Favourites (extend what exists)**
 - [x] **Feature 10 — Player action row and sleep timer**
 - [x] **Feature 11 — Active button highlighting (`PlayerActionButton`)**
-- [ ] **Final — full verify, `docs/MANUAL_TEST.md`, docs update, PR ready**
+- [x] **Final — full verify, `docs/MANUAL_TEST.md`, docs update** (PR left to
+  the owner by decision; device pass still open — see `docs/MANUAL_TEST.md`)
 
 ## Milestones
 
@@ -145,6 +146,55 @@ pre-existing ones). Manual device checks NOT RUN (`adb devices` empty).
 Known limitation (out of scope): the queue is not persisted/restored after a
 full process kill; controller rebind restores state from the service only.
 
+## Now Playing morph (`feat/player-morph`, 14 Dec 2026)
+
+Rebuilt the mini card → expanded player transition as one continuous,
+gesture-driven interface (Gramophone-inspired, independently implemented —
+no code or dependencies copied).
+
+- `ui/player/PlayerGeometry.kt` — pure pixel geometry for the morph: floating
+  mini card, expanded artwork slot (portrait and landscape), interpolated
+  artwork size/corner/position (smoothstep/ease-out so the cover never
+  overtakes the card), root-sized translated page, content alphas.
+  Responsive to density, font scale, system insets and the measured
+  navigation-bar height.
+- `ui/player/PlayerMorphState.kt` — one 0..1 progress value: drag writes it
+  directly (1:1 with the finger), release settles with `resolveSheetTarget`
+  (35 % / 400 dp/s) on a no-bounce spring carrying velocity; `expand`,
+  `collapse`, `snapTo` for restore.
+- `ui/player/PlayerMorphModifiers.kt` — layout/draw modifiers that place the
+  clipped card, the single artwork and the translated page; all read progress
+  in layout/draw, so a drag does not recompose the tree.
+- `PlayerSheet.kt` — one overlay above the Scaffold. Inside one clipped
+  container: card surface (interpolated colour + corners), full page,
+  single shared artwork, mini bar + progress line. Vertical drag and
+  tap-to-expand sit on an ancestor of the content, so buttons keep their
+  taps. Scrim only appears while expanding. Back collapses.
+- `NowPlayingScreen.kt` — `NowPlayingContent` is the expanded page at root
+  size; its artwork slot is empty and its swipe area only expresses the
+  gesture. Layout positions come from the geometry.
+- `MiniPlayer.kt` — `MiniPlayerContent` lays out only the mini bar (art slot,
+  swipeable title, transport), because the surface and artwork are drawn by
+  the sheet. Inset math unchanged (76 dp when visible).
+- Extended `PlayerGestureConfig` / `PlayerSheetLogic` with the sheet spring,
+  fade windows and `miniContentAlpha` / `expandedContentAlpha`.
+- `RythmNavHost.kt` — root `Box`; `PlayerSheet` outside the `Scaffold`,
+  nav-bar height measured via `onSizeChanged`, expansion reported so
+  `LocalMiniPlayerInset` is 0 while expanded.
+
+Tests: new `PlayerGeometryTest` (8 cases: both end states, page tracking,
+alpha crossfade, intermediate monotonicity, landscape, short screen);
+existing sheet/swipe/inset tests still pass.
+
+Verified on the Pixel 10 Pro emulator (API 37, 3 generated tracks):
+tap-to-expand, drag-follows-finger (mid-drag artwork centre matched the
+finger-derived progress exactly), threshold and velocity settle, drag-down
+collapse, expanded player covering the tab bar, track swipes on both the
+mini title and the expanded artwork, mini transport taps not expanding the
+player, and rotation while expanded. No crash-buffer entries.
+Not verified: real-device feel/refresh rate, back gesture, large font, very
+small screens (listed in `docs/MANUAL_TEST.md`).
+
 ## Verification log
 
 | What | How | Result |
@@ -155,20 +205,28 @@ full process kill; controller rebind restores state from the service only.
 | Phase 1 UI overhaul (6 commits) | local WSL, 13 Dec 2026, `feat/ui-overhaul` | PASS after each commit (assemble + 10 unit tests + lint; warnings only) |
 | Lint | `app/build/reports/lint-results-debug.*` | 0 errors, warnings only (deprecations) |
 | CI | GitHub Actions run 49097403595 (`feat/m0-foundation`) | SUCCESS, debug APK artifact |
-| Runtime/device checks | none (no device/emulator) | NOT RUN |
+| Now Playing morph | local macOS `sh gradlew :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`, 14 Dec 2026 | PASS (lint warnings only) |
+| Now Playing morph runtime | Pixel 10 Pro emulator, API 37, `-gpu host`, 3 generated tracks | PASS (see section above) |
+| Runtime/device checks | physical device not used (existing install has a different signature; not wiped) | PARTIAL — emulator only |
 
 ## Known gaps / honest notes
 
-- No device/emulator runtime verification. Anything involving real MediaStore results,
-  permission prompt UX, notification, lock-screen, headset/BT, audio focus, process death,
-  rotation, or R8 runtime is unconfirmed.
+- Device runtime is verified on the emulator only (Pixel 10 Pro, API 37, generated
+  tracks). Real-hardware feel/refresh rate, notification, lock-screen, headset/BT,
+  audio focus, process death and R8 runtime are still unconfirmed. The physical
+  device already has an install signed with a different key; it was not wiped.
+- Still missing from the P0–P3 roadmap: a Files/Folders browser, artist artwork
+  (a deliberate placeholder is shown today), the circular sleep-timer dial
+  (presets + custom minutes + end-of-track already work), and lyrics
+  (plain and synced).
 - Playlist reorder uses up/down controls (not drag handles) — functional but basic.
 - Release AAB is debug-signed fallback (no keystore provided) — local test only, not uploadable.
 - `libandroidx.graphics.path.so` is packaged; confirm 16 KB alignment before Play upload.
 
 ## Next step
 
-Owner review of the Phase 1 PR (merge when satisfied), then device verification:
-confirm M1-M4 acceptance checks and Phase 1 UI behavior on hardware (Delete/Share
-tests with generated files under `/sdcard/Music` only), fix runtime issues, then
-capture screenshots and complete M6 owner-side Play Console steps.
+Owner review of the morph branch, then the remaining roadmap: Files/Folders,
+artist artwork, circular sleep timer, lyrics. On hardware, walk
+`docs/MANUAL_TEST.md` (Delete/Share only with generated files under
+`/sdcard/Music`), then capture screenshots and complete the M6 owner-side Play
+Console steps.

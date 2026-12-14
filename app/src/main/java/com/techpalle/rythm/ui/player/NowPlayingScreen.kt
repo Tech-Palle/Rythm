@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Bedtime
@@ -49,20 +51,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.SleepTimerState
+import com.techpalle.rythm.playback.TrackWindow
 import com.techpalle.rythm.playback.UpNextLogic
 import com.techpalle.rythm.ui.components.PlayerActionButton
 import com.techpalle.rythm.ui.components.formatDuration
@@ -70,20 +74,24 @@ import com.techpalle.rythm.ui.theme.favouriteTint
 import kotlinx.coroutines.launch
 
 /**
- * Full-player content, hosted by `PlayerSheet` when expanded (previously a
- * standalone scaffolded route). [expandProgress] (0 collapsed → 1 expanded)
- * is read only inside `graphicsLayer` blocks for the artwork/title motion.
+ * Full-player page, hosted by `PlayerSheet` at the expanded end of the morph. The page is laid
+ * out at full screen size and translated by the host to follow the shared artwork, so the
+ * title, progress and controls rise with the card. The artwork slot below the top row is empty:
+ * the single shared artwork is drawn by `PlayerSheet` at exactly that position.
+ *
+ * All layout positions come from [geometry] so the resting page and the geometry's expanded
+ * artwork slot always agree, on any screen size, orientation and font scale.
  */
 @Composable
 fun NowPlayingContent(
     state: PlayerUiState,
     positionMs: State<Long>,
     onEvent: (PlayerEvent) -> Unit,
-    isFavourite: Boolean = false,
-    onToggleFavourite: (Long) -> Unit = {},
-    sleepTimerState: SleepTimerState = SleepTimerState.Off,
-    onCollapse: () -> Unit = {},
-    expandProgress: () -> Float = { 1f },
+    isFavourite: Boolean,
+    onToggleFavourite: (Long) -> Unit,
+    sleepTimerState: SleepTimerState,
+    onCollapse: () -> Unit,
+    geometry: PlayerGeometry,
 ) {
     var showUpNext by rememberSaveable { mutableStateOf(false) }
     var showSleepSheet by rememberSaveable { mutableStateOf(false) }
@@ -101,6 +109,21 @@ fun NowPlayingContent(
         }
         return
     }
+
+    val density = LocalDensity.current
+    val window = remember(state.queue, state.playbackOrder, state.currentIndex, state.repeat) {
+        UpNextLogic.resolveTrackWindow(
+            queue = state.queue,
+            playbackOrder = state.playbackOrder,
+            currentIndex = state.currentIndex,
+            repeat = state.repeat,
+        )
+    }
+    val coverSize = with(density) { geometry.expandedArtSize.toDp() }
+    val statusTop = with(density) { geometry.statusTop.toDp() }
+    val bottomInset = with(density) { geometry.bottomInset.toDp() }
+    val leftInset = with(density) { geometry.leftInset.toDp() }
+    val rightInset = with(density) { geometry.rightInset.toDp() }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -123,205 +146,123 @@ fun NowPlayingContent(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onCollapse) {
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.collapse_player),
-                )
-            }
-            Text(
-                text = stringResource(R.string.now_playing),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.weight(1f))
-
-        val trackWindow = remember(state.queue, state.playbackOrder, state.currentIndex, state.repeat) {
-            UpNextLogic.resolveTrackWindow(
-                queue = state.queue,
-                playbackOrder = state.playbackOrder,
-                currentIndex = state.currentIndex,
-                repeat = state.repeat,
-            )
-        }
-        Box(
-            Modifier.graphicsLayer {
-                val progress = expandProgress().coerceIn(0f, 1f)
-                scaleX = 0.9f + 0.1f * progress
-                scaleY = 0.9f + 0.1f * progress
-                translationY = (1f - progress) * 90.dp.toPx()
-            },
-        ) {
-            TrackSwipeWindow(
-                window = trackWindow,
-                onSwipeNext = { onEvent(PlayerEvent.Next) },
-                onSwipePrevious = { onEvent(PlayerEvent.Previous) },
-                modifier = Modifier.size(240.dp),
-            ) { entry, isCurrent ->
-                AsyncImage(
-                    model = entry.artworkUri,
-                    contentDescription = if (isCurrent) stringResource(R.string.album_art) else null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(MaterialTheme.shapes.large),
-                )
-            }
-        }
-        Spacer(Modifier.height(24.dp))
-        Text(
-            text = song.title,
-            style = MaterialTheme.typography.headlineSmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.graphicsLayer {
-                val progress = expandProgress().coerceIn(0f, 1f)
-                translationY = (1f - progress) * 48.dp.toPx()
-            },
-        )
-        Text(
-            text = song.artist,
-            style = MaterialTheme.typography.bodyLarge,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(24.dp))
-
-        ProgressSection(
-            songId = song.id,
-            durationMs = state.durationMs,
+    val controls: @Composable (Alignment.Horizontal) -> Unit = { horizontalAlignment ->
+        PlayerControls(
+            state = state,
             positionMs = positionMs,
-            isBuffering = state.isBuffering,
-            onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
+            onEvent = onEvent,
+            isFavourite = isFavourite,
+            onToggleFavourite = { toggleFavouriteWithUndo() },
+            sleepTimerState = sleepTimerState,
+            onOpenUpNext = { showUpNext = true },
+            onOpenSleepTimer = { showSleepSheet = true },
+            horizontalAlignment = horizontalAlignment,
         )
-
-        Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PlayerActionButton(
-                icon = Icons.Filled.Shuffle,
-                active = state.shuffle,
-                contentDescription = stringResource(R.string.shuffle),
-                stateDescription = stringResource(
-                    if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off,
-                ),
-                onClick = { onEvent(PlayerEvent.ToggleShuffle) },
-            )
-            IconButton(onClick = { onEvent(PlayerEvent.Previous) }) {
-                Icon(
-                    imageVector = Icons.Filled.SkipPrevious,
-                    contentDescription = stringResource(R.string.previous),
-                )
-            }
-            IconButton(onClick = { onEvent(PlayerEvent.TogglePlayPause) }) {
-                Icon(
-                    imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = stringResource(
-                        if (state.isPlaying) R.string.pause else R.string.play,
-                    ),
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-            IconButton(onClick = { onEvent(PlayerEvent.Next) }) {
-                Icon(
-                    imageVector = Icons.Filled.SkipNext,
-                    contentDescription = stringResource(R.string.next),
-                )
-            }
-            val repeatLabel = when (state.repeat) {
-                RepeatMode.OFF -> R.string.repeat_off
-                RepeatMode.ALL -> R.string.repeat_all
-                RepeatMode.ONE -> R.string.repeat_one
-            }
-            PlayerActionButton(
-                icon = Icons.Filled.Repeat,
-                activeIcon = Icons.Filled.RepeatOne,
-                active = state.repeat != RepeatMode.OFF,
-                contentDescription = stringResource(repeatLabel),
-                stateDescription = stringResource(repeatLabel),
-                onClick = { onEvent(PlayerEvent.CycleRepeat) },
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-        val showActionLabels = LocalDensity.current.fontScale <= 1.3f
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PlayerActionButton(
-                icon = Icons.Filled.Bedtime,
-                active = sleepTimerState != SleepTimerState.Off,
-                contentDescription = stringResource(R.string.sleep_timer),
-                stateDescription = stringResource(
-                    if (sleepTimerState == SleepTimerState.Off) {
-                        R.string.sleep_timer_off
-                    } else {
-                        R.string.sleep_timer_on
-                    },
-                ),
-                label = if (!showActionLabels) {
-                    null
-                } else {
-                    when (val timer = sleepTimerState) {
-                        is SleepTimerState.Running -> formatDuration(timer.remainingMs)
-                        SleepTimerState.EndOfTrack -> stringResource(R.string.sleep_timer_end_of_track)
-                        SleepTimerState.Off -> stringResource(R.string.sleep_timer)
-                    }
-                },
-                onClick = { showSleepSheet = true },
-                modifier = Modifier.weight(1f),
-            )
-            PlayerActionButton(
-                icon = Icons.AutoMirrored.Filled.QueueMusic,
-                active = showUpNext,
-                contentDescription = stringResource(R.string.up_next),
-                label = if (showActionLabels) stringResource(R.string.up_next) else null,
-                onClick = { showUpNext = true },
-                modifier = Modifier.weight(1f),
-            )
-            PlayerActionButton(
-                icon = Icons.Filled.FavoriteBorder,
-                activeIcon = Icons.Filled.Favorite,
-                active = isFavourite,
-                activeTint = favouriteTint(),
-                popOnToggle = true,
-                contentDescription = stringResource(
-                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
-                ),
-                stateDescription = stringResource(
-                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
-                ),
-                label = if (showActionLabels) stringResource(R.string.favourite) else null,
-                onClick = { toggleFavouriteWithUndo() },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.weight(1f))
     }
-    SnackbarHost(
-        hostState = snackbarHostState,
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(16.dp),
-    )
+
+    Box(Modifier.fillMaxSize()) {
+        if (geometry.isLandscape) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = leftInset,
+                        end = rightInset,
+                        top = statusTop,
+                        bottom = bottomInset,
+                    ),
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(top = LANDSCAPE_ART_TOP_MARGIN_DP.dp),
+                ) {
+                    Spacer(Modifier.width(LANDSCAPE_ART_START_DP.dp))
+                    // The shared artwork's slot; swiping here changes track.
+                    ArtworkSwipeArea(
+                        modifier = Modifier
+                            .width(coverSize)
+                            .fillMaxHeight(),
+                        window = window,
+                        onSwipeNext = { onEvent(PlayerEvent.Next) },
+                        onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+                    )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(start = 48.dp, end = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        controls(Alignment.Start)
+                    }
+                }
+                IconButton(
+                    onClick = onCollapse,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.collapse_player),
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = leftInset + EXPANDED_SIDE_PADDING_DP.dp,
+                        end = rightInset + EXPANDED_SIDE_PADDING_DP.dp,
+                        top = statusTop,
+                        bottom = bottomInset,
+                    )
+                    .padding(bottom = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(EXPANDED_TOP_BAR_DP.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onCollapse) {
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.collapse_player),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.now_playing),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(EXPANDED_TOP_GAP_DP.dp))
+                // The shared artwork's slot; swiping here changes track.
+                ArtworkSwipeArea(
+                    modifier = Modifier.size(coverSize),
+                    window = window,
+                    onSwipeNext = { onEvent(PlayerEvent.Next) },
+                    onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    controls(Alignment.CenterHorizontally)
+                }
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp),
+        )
     }
 
     if (showUpNext) {
@@ -340,6 +281,250 @@ fun NowPlayingContent(
             onCancel = { onEvent(PlayerEvent.CancelSleepTimer) },
         )
     }
+}
+
+/**
+ * Title/artist, seek bar, transport and the aligned action row. It is shared by portrait and
+ * landscape so the same controls never diverge.
+ */
+@Composable
+private fun PlayerControls(
+    state: PlayerUiState,
+    positionMs: State<Long>,
+    onEvent: (PlayerEvent) -> Unit,
+    isFavourite: Boolean,
+    onToggleFavourite: () -> Unit,
+    sleepTimerState: SleepTimerState,
+    onOpenUpNext: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    horizontalAlignment: Alignment.Horizontal,
+) {
+    val song = state.currentSong ?: return
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = horizontalAlignment,
+    ) {
+        Text(
+            text = song.title,
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = song.artist,
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(16.dp))
+
+        ProgressSection(
+            songId = song.id,
+            durationMs = state.durationMs,
+            positionMs = positionMs,
+            isBuffering = state.isBuffering,
+            onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
+        )
+
+        Spacer(Modifier.height(12.dp))
+        TransportRow(
+            state = state,
+            onEvent = onEvent,
+        )
+        Spacer(Modifier.height(8.dp))
+        ActionRow(
+            isFavourite = isFavourite,
+            onToggleFavourite = onToggleFavourite,
+            sleepTimerState = sleepTimerState,
+            onOpenSleepTimer = onOpenSleepTimer,
+            onOpenUpNext = onOpenUpNext,
+        )
+    }
+}
+
+@Composable
+private fun TransportRow(
+    state: PlayerUiState,
+    onEvent: (PlayerEvent) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayerActionButton(
+            icon = Icons.Filled.Shuffle,
+            active = state.shuffle,
+            contentDescription = stringResource(R.string.shuffle),
+            stateDescription = stringResource(
+                if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off,
+            ),
+            onClick = { onEvent(PlayerEvent.ToggleShuffle) },
+        )
+        IconButton(onClick = { onEvent(PlayerEvent.Previous) }) {
+            Icon(
+                imageVector = Icons.Filled.SkipPrevious,
+                contentDescription = stringResource(R.string.previous),
+            )
+        }
+        IconButton(onClick = { onEvent(PlayerEvent.TogglePlayPause) }) {
+            Icon(
+                imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = stringResource(
+                    if (state.isPlaying) R.string.pause else R.string.play,
+                ),
+                modifier = Modifier.size(40.dp),
+            )
+        }
+        IconButton(onClick = { onEvent(PlayerEvent.Next) }) {
+            Icon(
+                imageVector = Icons.Filled.SkipNext,
+                contentDescription = stringResource(R.string.next),
+            )
+        }
+        val repeatLabel = when (state.repeat) {
+            RepeatMode.OFF -> R.string.repeat_off
+            RepeatMode.ALL -> R.string.repeat_all
+            RepeatMode.ONE -> R.string.repeat_one
+        }
+        PlayerActionButton(
+            icon = Icons.Filled.Repeat,
+            activeIcon = Icons.Filled.RepeatOne,
+            active = state.repeat != RepeatMode.OFF,
+            contentDescription = stringResource(repeatLabel),
+            stateDescription = stringResource(repeatLabel),
+            onClick = { onEvent(PlayerEvent.CycleRepeat) },
+        )
+    }
+}
+
+@Composable
+private fun ActionRow(
+    isFavourite: Boolean,
+    onToggleFavourite: () -> Unit,
+    sleepTimerState: SleepTimerState,
+    onOpenSleepTimer: () -> Unit,
+    onOpenUpNext: () -> Unit,
+) {
+    val showActionLabels = LocalDensity.current.fontScale <= 1.3f
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayerActionButton(
+            icon = Icons.Filled.Bedtime,
+            active = sleepTimerState != SleepTimerState.Off,
+            contentDescription = stringResource(R.string.sleep_timer),
+            stateDescription = stringResource(
+                if (sleepTimerState == SleepTimerState.Off) {
+                    R.string.sleep_timer_off
+                } else {
+                    R.string.sleep_timer_on
+                },
+            ),
+            label = if (!showActionLabels) {
+                null
+            } else {
+                when (val timer = sleepTimerState) {
+                    is SleepTimerState.Running -> formatDuration(timer.remainingMs)
+                    SleepTimerState.EndOfTrack -> stringResource(R.string.sleep_timer_end_of_track)
+                    SleepTimerState.Off -> stringResource(R.string.sleep_timer)
+                }
+            },
+            onClick = onOpenSleepTimer,
+            modifier = Modifier.weight(1f),
+        )
+        PlayerActionButton(
+            icon = Icons.AutoMirrored.Filled.QueueMusic,
+            active = false,
+            contentDescription = stringResource(R.string.up_next),
+            label = if (showActionLabels) stringResource(R.string.up_next) else null,
+            onClick = onOpenUpNext,
+            modifier = Modifier.weight(1f),
+        )
+        PlayerActionButton(
+            icon = Icons.Filled.FavoriteBorder,
+            activeIcon = Icons.Filled.Favorite,
+            active = isFavourite,
+            activeTint = favouriteTint(),
+            popOnToggle = true,
+            contentDescription = stringResource(
+                if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+            ),
+            stateDescription = stringResource(
+                if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+            ),
+            label = if (showActionLabels) stringResource(R.string.favourite) else null,
+            onClick = onToggleFavourite,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * Invisible gesture area over the expanded artwork. A horizontal drag expresses next/previous
+ * only; the pages are derived from player state, so nothing is rendered that could go stale. The
+ * vertical sheet drag lives on an ancestor, and each axis has its own detector, so the dominant
+ * axis decides which gesture wins.
+ */
+@Composable
+private fun ArtworkSwipeArea(
+    modifier: Modifier,
+    window: TrackWindow,
+    onSwipeNext: () -> Unit,
+    onSwipePrevious: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    Box(
+        modifier = modifier.pointerInput(
+            window.current?.uid,
+            window.hasPrevious,
+            window.hasNext,
+        ) {
+            val tracker = VelocityTracker()
+            var accumulated = 0f
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    tracker.resetTracking()
+                    accumulated = 0f
+                },
+                onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    tracker.addPosition(change.uptimeMillis, change.position)
+                    accumulated += dragAmount
+                },
+                onDragEnd = {
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    val velocityDpPerSec = tracker.calculateVelocity().x / density.density
+                    when (
+                        resolveSwipe(
+                            distanceFraction = accumulated / width,
+                            velocityDpPerSec = velocityDpPerSec,
+                            hasPrevious = window.hasPrevious,
+                            hasNext = window.hasNext,
+                        )
+                    ) {
+                        SwipeAction.NEXT -> {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSwipeNext()
+                        }
+                        SwipeAction.PREVIOUS -> {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSwipePrevious()
+                        }
+                        SwipeAction.NONE -> Unit
+                    }
+                },
+                onDragCancel = { accumulated = 0f },
+            )
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -406,7 +591,7 @@ private fun SleepTimerSheet(
                 Button(
                     onClick = {
                         if (customValid) {
-                            onStartMinutes(customMinutes!! * 60_000L)
+                            onStartMinutes(customMinutes * 60_000L)
                             onDismiss()
                         }
                     },
@@ -434,9 +619,9 @@ private fun SleepTimerSheet(
 }
 
 /**
- * Seekable progress: follows the live position flow, but while dragging it
- * shows the preview position instead and only seeks on release. Duration 0
- * disables the slider and shows "--:--". Drag state resets per track.
+ * Seekable progress: follows the live position flow, but while dragging it shows the preview
+ * position instead and only seeks on release. Duration 0 disables the slider and shows "--:--".
+ * Drag state resets per track.
  */
 @Composable
 private fun ProgressSection(

@@ -206,3 +206,43 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
   transport controls; the favourite button moved there from the transport
   row, and the top-bar Up Next button was removed (one Up Next entry).
   Labels hide above fontScale 1.3.
+
+## Now Playing morph (14 Dec 2026)
+
+- One continuous progress value (`PlayerMorphState`, 0 = floating mini card,
+  1 = full player) drives the whole transition. A drag writes progress
+  directly (1:1 with the finger, normalised by the mini card's top offset);
+  release settles through `resolveSheetTarget` (35 % distance or 400 dp/s)
+  on a no-bounce spring that carries the release velocity.
+- `PlayerGeometry` is pure pixel math (`PlayerGeometryTest`): mini card
+  bounds, expanded artwork slot in portrait and landscape, artwork
+  size/corner/position interpolation, page translation and content alphas.
+  It takes density, font scale, status/navigation insets and the measured
+  navigation-bar height, so the layout is derived rather than hard-coded.
+- The full player page is laid out at root size and translated (never
+  scaled) so its intentionally empty artwork slot tracks the shared
+  artwork; `NowPlayingContent` does not know about the drag. The title,
+  progress, transport and action rows therefore rise with the artwork.
+- The player is a single overlay above the `Scaffold` (root `Box` in
+  `RythmNavHost`), so expanded it covers the navigation bar. The bar stays
+  composed to avoid a layout jump; the host measures its height
+  (`onSizeChanged`) for the mini card and reports expansion so
+  `LocalMiniPlayerInset` becomes 0 while the player is expanded.
+- The artwork is one `AsyncImage` with a fixed Coil request size (the
+  expanded artwork size, `Precision.INEXACT`), positioned and clipped by the
+  current morph frame. The same bitmap/cache entry is reused for the whole
+  transition, so there is no reload or flicker; a track change still
+  crossfades through Coil.
+- Surface, expanded page, artwork and mini bar share one clipped container,
+  so nothing paints outside the card's rounded bounds mid-drag. The drag and
+  tap gesture sits on an ancestor of the content, so transport/action
+  buttons keep their own taps (device-verified: Pause/Next on the mini card
+  do not expand the player).
+- Dominant-axis detection: a vertical `draggable` on the card plus
+  per-area horizontal `detectHorizontalDragGestures` (mini title window,
+  expanded artwork). Whichever touch slop is crossed first wins.
+- Deliberately not adopted: shared-element navigation, `AnchoredDraggableState`,
+  a second player screen/ViewModel, or any new dependency. Shuffle stays
+  baked into the timeline and the queue/position are untouched by the
+  transition.
+

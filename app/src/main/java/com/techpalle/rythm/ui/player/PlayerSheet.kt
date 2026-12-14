@@ -1,33 +1,27 @@
 package com.techpalle.rythm.ui.player
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.exponentialDecay
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.AnchoredDraggableState
-import androidx.compose.foundation.gestures.DraggableAnchors
-import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.ScrollScope
-import androidx.compose.foundation.gestures.anchoredDraggable
-import androidx.compose.foundation.gestures.animateTo
-import androidx.compose.foundation.gestures.snapTo
-import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,24 +29,43 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
+import com.techpalle.rythm.R
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.SleepTimerState
-import kotlinx.coroutines.launch
+import com.techpalle.rythm.playback.UpNextLogic
 
-/** Visible height of the collapsed mini card from the container bottom, in dp. */
-private const val MINI_VISIBLE_BOTTOM_DP = MINI_CARD_HEIGHT_DP + MINI_BOTTOM_MARGIN_DP
+/** Fraction of the expansion past which the mini tap no longer expands the player. */
+private const val TAP_EXPAND_LIMIT = 0.25f
+
+/** How opaque the app content behind the morphing card becomes, at most. */
+private const val SCRIM_MAX_ALPHA = 0.36f
+
+/** The default Material navigation bar height, used until the real bar is measured. */
+private const val DEFAULT_NAV_BAR_DP = 80f
 
 /**
- * Swipe-up player hosted over the whole app content: collapsed shows the
- * floating mini card, expanded shows the full player. One
- * [AnchoredDraggableState] with two anchors drives both layers; the offset
- * is read only inside `graphicsLayer` blocks so drags never recompose the
- * underlying screens. Settle decisions go through [resolveSheetTarget].
+ * Swipe-up player hosted over the whole app: collapsed it is the floating mini card, expanded
+ * the full Now Playing screen. One continuous 0..1 progress value drives everything, so a drag
+ * moves the card, its artwork and the expanded page together, every frame.
+ *
+ * The artwork is a single composable drawn between the two layouts, which is why the transition
+ * never swaps or reloads an image. Both layers are laid out from the same [PlayerGeometry], and
+ * the progress is read only in layout/draw lambdas so dragging does not recompose the app.
+ *
+ * [bottomBarHeightPx] is the measured navigation bar height: the mini card floats this far above
+ * the screen bottom, while the expanded card covers the bar completely.
  */
 @Composable
 fun PlayerSheet(
@@ -62,192 +75,232 @@ fun PlayerSheet(
     isFavourite: Boolean,
     onToggleFavourite: (Long) -> Unit,
     sleepTimerState: SleepTimerState = SleepTimerState.Off,
+    bottomBarHeightPx: Float = 0f,
+    onExpandedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (state.currentSong == null || state.queue.isEmpty()) return
 
     val density = LocalDensity.current
-    var containerHeightPx by remember { mutableFloatStateOf(0f) }
-    val miniVisiblePx = with(density) { MINI_VISIBLE_BOTTOM_DP.dp.toPx() }
-    val expandDistancePx = (containerHeightPx - miniVisiblePx).coerceAtLeast(0f)
+    val layoutDirection = LocalLayoutDirection.current
+    val scope = rememberCoroutineScope()
+    val morph = remember(scope) { PlayerMorphState(scope) }
 
-    var expandedSaved by rememberSaveable { mutableStateOf(false) }
-    val sheetState = remember(density) {
-        AnchoredDraggableState<PlayerSheetValue>(
-            initialValue = PlayerSheetValue.Collapsed,
-            positionalThreshold = { totalDistance ->
-                totalDistance * PlayerGestureConfig.EXPAND_THRESHOLD_FRACTION
-            },
-            velocityThreshold = {
-                with(density) { PlayerGestureConfig.EXPAND_FLING_DP_PER_SEC.dp.toPx() }
-            },
-            snapAnimationSpec = tween<Float>(durationMillis = 300),
-            decayAnimationSpec = exponentialDecay<Float>(),
-        )
+    // System bars only: the player must not resize when a dialog opens the keyboard.
+    val bars = WindowInsets.systemBars
+    val safe = WindowInsets.safeDrawing
+    val statusTop = bars.getTop(density).toFloat()
+    val bottomInset = bars.getBottom(density).toFloat()
+    val leftInset = safe.getLeft(density, layoutDirection).toFloat()
+    val rightInset = safe.getRight(density, layoutDirection).toFloat()
+    // The card and the navigation bar are separate hosts. The measured bar already includes its
+    // system inset; only fall back to the standard height until the host reports the real one.
+    val bottomBarHeight = if (bottomBarHeightPx > 0f) {
+        bottomBarHeightPx
+    } else {
+        bottomInset + with(density) { DEFAULT_NAV_BAR_DP.dp.toPx() }
     }
 
-    LaunchedEffect(expandDistancePx) {
-        if (expandDistancePx > 0f) {
-            sheetState.updateAnchors(
-                DraggableAnchors {
-                    PlayerSheetValue.Collapsed at 0f
-                    PlayerSheetValue.Expanded at -expandDistancePx
-                },
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val rootWidth = constraints.maxWidth.toFloat()
+        val rootHeight = constraints.maxHeight.toFloat()
+        val fontScale = density.fontScale
+        val geometry = remember(
+            rootWidth,
+            rootHeight,
+            statusTop,
+            bottomInset,
+            leftInset,
+            rightInset,
+            bottomBarHeight,
+            density.density,
+            fontScale,
+        ) {
+            PlayerGeometry(
+                rootWidth = rootWidth,
+                rootHeight = rootHeight,
+                statusTop = statusTop,
+                bottomInset = bottomInset,
+                leftInset = leftInset,
+                rightInset = rightInset,
+                bottomBarHeight = bottomBarHeight,
+                density = density.density,
+                fontScale = fontScale,
             )
         }
-    }
+        morph.travelPx = geometry.travelPx
 
-    var restored by remember { mutableStateOf(false) }
-    LaunchedEffect(expandDistancePx) {
-        if (!restored && expandDistancePx > 0f) {
-            restored = true
-            if (expandedSaved) sheetState.snapTo(PlayerSheetValue.Expanded)
+        // The frame is derived once per progress change and only read in layout/draw lambdas.
+        val frameState = remember(geometry) { derivedStateOf { geometry.frameAt(morph.progress) } }
+        val frame = remember(frameState) { { frameState.value } }
+        val composeExpanded by remember { derivedStateOf { morph.progress > 0f } }
+        val showMini by remember {
+            derivedStateOf { morph.progress < PlayerGestureConfig.MINI_CONTENT_FADE_END + 0.03f }
         }
-    }
-    LaunchedEffect(sheetState.currentValue) {
-        expandedSaved = sheetState.currentValue == PlayerSheetValue.Expanded
-    }
+        val backEnabled by remember { derivedStateOf { morph.progress > 0.5f } }
+        val tapExpandEnabled by remember {
+            derivedStateOf { morph.progress < TAP_EXPAND_LIMIT }
+        }
 
-    val interactionSource = remember { MutableInteractionSource() }
-    var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(interactionSource) {
-        interactionSource.interactions.collect { interaction ->
-            when (interaction) {
-                is DragInteraction.Start -> dragging = true
-                is DragInteraction.Stop, is DragInteraction.Cancel -> dragging = false
+        var expandedSaved by rememberSaveable { mutableStateOf(false) }
+        var restored by remember { mutableStateOf(false) }
+        LaunchedEffect(geometry) {
+            if (!restored) {
+                restored = true
+                if (expandedSaved) morph.snapTo(expanded = true)
             }
         }
-    }
-
-    val scope = rememberCoroutineScope()
-    val flingBehavior = remember(sheetState, expandDistancePx, density) {
-        object : FlingBehavior {
-            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
-                val progress = if (expandDistancePx > 0f) {
-                    (-sheetState.offset / expandDistancePx).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
-                val target = resolveSheetTarget(
-                    progress = progress,
-                    // Initial velocity is px/s along the offset axis (positive
-                    // = downward/collapse); flip and convert to dp/s.
-                    velocityDpPerSec = -initialVelocity / density.density,
-                    currentlyExpanded = sheetState.currentValue == PlayerSheetValue.Expanded,
-                )
-                sheetState.animateTo(target)
-                return 0f
-            }
+        LaunchedEffect(morph.expandedTarget) {
+            expandedSaved = morph.expandedTarget
+            onExpandedChange(morph.expandedTarget)
         }
-    }
 
-    val expandProgress: () -> Float = {
-        if (expandDistancePx > 0f) {
-            (-sheetState.offset / expandDistancePx).coerceIn(0f, 1f)
-        } else {
-            0f
+        BackHandler(enabled = backEnabled, onBack = morph::collapse)
+
+        val song = state.currentSong
+        val window = remember(state.queue, state.playbackOrder, state.currentIndex, state.repeat) {
+            UpNextLogic.resolveTrackWindow(
+                queue = state.queue,
+                playbackOrder = state.playbackOrder,
+                currentIndex = state.currentIndex,
+                repeat = state.repeat,
+            )
         }
-    }
 
-    val settledExpanded = sheetState.currentValue == PlayerSheetValue.Expanded
-    val showExpanded = settledExpanded || dragging || sheetState.isAnimationRunning
-    val showMini = !settledExpanded || dragging || sheetState.isAnimationRunning
+        // Read once in the composition; the draw phase only interpolates between the two.
+        val miniSurface = MaterialTheme.colorScheme.surfaceContainerHigh
+        val expandedSurface = MaterialTheme.colorScheme.surfaceContainerLow
+        val interaction = remember { MutableInteractionSource() }
 
-    BackHandler(enabled = settledExpanded) {
-        scope.launch { sheetState.animateTo(PlayerSheetValue.Collapsed) }
-    }
+        // Scrim over the app content: transparent when collapsed, so the mini card still floats.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = frame().progress * SCRIM_MAX_ALPHA }
+                .background(androidx.compose.ui.graphics.Color.Black),
+        )
 
-    Box(
-        modifier
-            .fillMaxSize()
-            .onSizeChanged { containerHeightPx = it.height.toFloat() },
-    ) {
-        if (showExpanded) {
+        // One clipped card: surface, page, artwork and mini bar all live inside it, so nothing
+        // paints outside the card's rounded bounds while it morphs. The drag and the tap are
+        // ancestors of the content, so buttons keep receiving their own taps.
+        Box(Modifier.fillMaxSize().onPlayerSheet(frame)) {
             Box(
                 Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        translationY = expandDistancePx + sheetState.offset
-                        alpha = expandProgress()
-                    }
-                    .statusBarsPadding(),
-            ) {
-                NowPlayingContent(
-                    state = state,
-                    positionMs = positionMs,
-                    onEvent = onEvent,
-                    isFavourite = isFavourite,
-                    onToggleFavourite = onToggleFavourite,
-                    sleepTimerState = sleepTimerState,
-                    onCollapse = {
-                        scope.launch { sheetState.animateTo(PlayerSheetValue.Collapsed) }
+                    .fillMaxSize()
+                    .draggable(
+                        state = morph.draggableState,
+                        orientation = Orientation.Vertical,
+                        onDragStopped = { velocity -> morph.settle(velocity, density.density) },
+                    )
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        enabled = tapExpandEnabled,
+                    ) {
+                        morph.expand()
                     },
-                    expandProgress = expandProgress,
-                )
-                // Top handle strip: the expanded sheet drags down from here,
-                // not from the seek bar or controls.
+            ) {
+                // Card surface. Colour and corners are interpolated in the draw phase.
                 Box(
                     Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .height(32.dp)
-                        .then(
-                            if (expandDistancePx > 0f) {
-                                Modifier.anchoredDraggable(
-                                    state = sheetState,
-                                    orientation = Orientation.Vertical,
-                                    interactionSource = interactionSource,
-                                    flingBehavior = flingBehavior,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .padding(top = 8.dp),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
+                        .fillMaxSize()
+                        .drawBehind {
+                            drawRect(lerp(miniSurface, expandedSurface, frame().progress))
+                        },
+                )
+
+                // The full Now Playing page, following the artwork up from the collapsed card.
+                if (composeExpanded) {
                     Box(
                         Modifier
-                            .size(width = 36.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            ),
+                            .fillMaxSize()
+                            .playerPage(frame, alpha = { frame().expandedAlpha }),
+                    ) {
+                        NowPlayingContent(
+                            state = state,
+                            positionMs = positionMs,
+                            onEvent = onEvent,
+                            isFavourite = isFavourite,
+                            onToggleFavourite = onToggleFavourite,
+                            sleepTimerState = sleepTimerState,
+                            onCollapse = morph::collapse,
+                            geometry = geometry,
+                        )
+                    }
+                }
+
+                // The one shared artwork, drawn between the two layouts.
+                SharedArtwork(
+                    artworkUri = song.artworkUri,
+                    requestSizePx = artworkRequestSizePx(geometry.expandedArtSize),
+                    frame = frame,
+                )
+
+                // Mini bar content. The horizontal track swipe inside the title area wins
+                // horizontal drags, so the dominant axis decides the gesture.
+                if (showMini) {
+                    MiniPlayerContent(
+                        state = state,
+                        window = window,
+                        onEvent = onEvent,
+                        alpha = { frame().miniAlpha },
+                    )
+                    MiniProgressBar(
+                        positionMs = positionMs,
+                        durationMs = state.durationMs,
+                        songId = song.id,
+                        alpha = { frame().miniAlpha },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(),
                     )
                 }
             }
         }
+    }
+}
 
-        if (showMini) {
+/** The single artwork: one request, one composable, positioned by the current morph frame. */
+@Composable
+private fun SharedArtwork(
+    artworkUri: String?,
+    requestSizePx: Int,
+    frame: () -> PlayerFrame,
+) {
+    val context = LocalContext.current
+    val request = remember(artworkUri, requestSizePx) {
+        artworkUri?.let { uri ->
+            ImageRequest.Builder(context)
+                .data(uri)
+                .size(requestSizePx)
+                .precision(Precision.INEXACT)
+                .crossfade(true)
+                .build()
+        }
+    }
+    val description = stringResource(R.string.album_art)
+    // The caller already clips to the card, so this only positions the single artwork.
+    Box(Modifier.fillMaxSize()) {
+        if (request != null) {
+            AsyncImage(
+                model = request,
+                contentDescription = description,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .playerArt(frame)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+        } else {
             Box(
                 Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        translationY = sheetState.offset
-                        alpha = 1f - expandProgress()
-                    }
-                    .then(
-                        if (expandDistancePx > 0f) {
-                            Modifier.anchoredDraggable(
-                                state = sheetState,
-                                orientation = Orientation.Vertical,
-                                interactionSource = interactionSource,
-                                flingBehavior = flingBehavior,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(bottom = MINI_BOTTOM_MARGIN_DP.dp),
+                    .playerArt(frame)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
             ) {
-                MiniPlayer(
-                    state = state,
-                    positionMs = positionMs,
-                    onEvent = onEvent,
-                    onOpen = {
-                        scope.launch { sheetState.animateTo(PlayerSheetValue.Expanded) }
-                    },
+                Icon(
+                    imageVector = Icons.Filled.MusicNote,
+                    contentDescription = description,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
