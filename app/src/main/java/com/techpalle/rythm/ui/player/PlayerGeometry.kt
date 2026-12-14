@@ -113,9 +113,10 @@ class PlayerGeometry(
         if (isLandscape) {
             expandedArtTop = statusTop + dp(LANDSCAPE_ART_TOP_MARGIN_DP)
             expandedArtSize = minOf(
-                safeWidth * LANDSCAPE_ART_MAX_WIDTH_FRACTION,
-                rootHeight - statusTop - bottomInset - dp(LANDSCAPE_ART_TOP_MARGIN_DP) * 2f,
-            ).coerceAtLeast(dp(MIN_EXPANDED_ART_DP))
+                            safeWidth * LANDSCAPE_ART_MAX_WIDTH_FRACTION,
+                            rootHeight - statusTop - bottomInset - dp(LANDSCAPE_ART_TOP_MARGIN_DP) * 2f,
+                            rootHeight * LANDSCAPE_ART_MAX_HEIGHT_FRACTION,
+                        ).coerceAtLeast(dp(MIN_EXPANDED_ART_DP))
             expandedArtLeft = leftInset + dp(LANDSCAPE_ART_START_DP)
         } else {
             expandedArtTop = statusTop + dp(EXPANDED_TOP_BAR_DP) + dp(EXPANDED_TOP_GAP_DP)
@@ -245,6 +246,7 @@ internal const val LANDSCAPE_ASPECT_THRESHOLD = 1.2f
 internal const val LANDSCAPE_ART_START_DP = 32f
 internal const val LANDSCAPE_ART_TOP_MARGIN_DP = 16f
 internal const val LANDSCAPE_ART_MAX_WIDTH_FRACTION = 0.42f
+internal const val LANDSCAPE_ART_MAX_HEIGHT_FRACTION = 0.76f
 
 /** Pixels from dp; used by the host to convert measured inset/bar heights. */
 internal fun Float.dpToPx(density: Float): Float = this * density

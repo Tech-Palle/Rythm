@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -61,9 +62,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -73,6 +77,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import com.techpalle.rythm.R
@@ -81,8 +87,10 @@ import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.SleepTimerState
 import com.techpalle.rythm.playback.TrackWindow
 import com.techpalle.rythm.playback.UpNextLogic
+import com.techpalle.rythm.ui.components.ActionButtonLayout
 import com.techpalle.rythm.ui.components.PlayerActionButton
 import com.techpalle.rythm.ui.components.formatDuration
+import com.techpalle.rythm.ui.theme.NowPlayingTokens
 import com.techpalle.rythm.ui.theme.favouriteTint
 import kotlinx.coroutines.launch
 
@@ -179,48 +187,64 @@ fun NowPlayingContent(
     val baseSurface = MaterialTheme.colorScheme.surface
 
     val controls: @Composable (Alignment.Horizontal) -> Unit = { horizontalAlignment ->
-        PlayerControls(
-            state = state,
-            positionMs = positionMs,
-            onEvent = onEvent,
-            isFavourite = isFavourite,
-            onToggleFavourite = { toggleFavouriteWithUndo() },
-            sleepTimerState = sleepTimerState,
-            onOpenUpNext = { showUpNext = true },
-            onOpenSleepTimer = { showSleepSheet = true },
-            horizontalAlignment = horizontalAlignment,
-            accent = accent,
-        )
-    }
+            PlayerControls(
+                state = state,
+                positionMs = positionMs,
+                onEvent = onEvent,
+                isFavourite = isFavourite,
+                onToggleFavourite = { toggleFavouriteWithUndo() },
+                sleepTimerState = sleepTimerState,
+                onOpenUpNext = { showUpNext = true },
+                onOpenSleepTimer = { showSleepSheet = true },
+                horizontalAlignment = horizontalAlignment,
+                accent = accent,
+                isLandscape = geometry.isLandscape,
+            )
+        }
 
     Box(
-        Modifier
-            .fillMaxSize()
-            .drawBehind {
-                drawRect(baseSurface)
-                // Ambient art-forward glow (Stitch-like radial bloom behind artwork).
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            tint.copy(alpha = if (isDark) 0.72f else 0.30f),
-                            tint.copy(alpha = if (isDark) 0.28f else 0.12f),
-                            Color.Transparent,
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawRect(baseSurface)
+                    // Warm/cool radial bloom behind the artwork, with the Stitch falloff.
+                    val glowAlpha = if (isDark) 0.22f else 0.10f
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                tint.copy(alpha = glowAlpha),
+                                tint.copy(alpha = glowAlpha * 0.35f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.42f),
+                            radius = size.minDimension * 0.95f,
                         ),
-                        center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.34f),
-                        radius = size.minDimension * 0.95f,
-                    ),
-                )
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            baseSurface.copy(alpha = 0.10f),
-                            baseSurface.copy(alpha = 0.45f),
-                        ),
-                    ),
-                )
-            },
-    ) {
+                    )
+                    if (geometry.isLandscape) {
+                        // Landscape uses a pair of cool blooms rather than one centered wash.
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    tint.copy(alpha = glowAlpha * 0.85f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.22f, size.height * 0.52f),
+                                radius = size.maxDimension * 0.75f,
+                            ),
+                        )
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    tint.copy(alpha = glowAlpha * 0.60f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.92f, size.height * 0.92f),
+                                radius = size.maxDimension * 0.65f,
+                            ),
+                        )
+                    }
+                },
+        ) {
         if (geometry.isLandscape) {
             Box(
                 Modifier
@@ -233,115 +257,87 @@ fun NowPlayingContent(
                     ),
             ) {
                 Row(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(top = LANDSCAPE_ART_TOP_MARGIN_DP.dp),
-                ) {
-                    Spacer(Modifier.width(LANDSCAPE_ART_START_DP.dp))
-                    Box(contentAlignment = Alignment.Center) {
-                        Box(
-                            Modifier
-                                .width(coverSize)
-                                .fillMaxHeight()
-                                .drawBehind {
-                                    drawRect(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                tint.copy(alpha = 0.35f),
-                                                Color.Transparent,
-                                            ),
-                                            radius = size.maxDimension * 0.90f,
-                                        ),
-                                    )
-                                },
-                        )
-                        ArtworkSwipeArea(
-                            modifier = Modifier
-                                .width(coverSize)
-                                .fillMaxHeight(),
-                            window = window,
-                            onSwipeNext = { onEvent(PlayerEvent.Next) },
-                            onSwipePrevious = { onEvent(PlayerEvent.Previous) },
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .padding(start = 40.dp, end = 24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        controls(Alignment.Start)
-                    }
-                }
-                CollapseKnob(
-                    onClick = onCollapse,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 8.dp),
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = leftInset + EXPANDED_SIDE_PADDING_DP.dp,
-                        end = rightInset + EXPANDED_SIDE_PADDING_DP.dp,
-                        top = statusTop,
-                        bottom = bottomInset,
-                    )
-                    .padding(bottom = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CollapseKnob(
-                    onClick = onCollapse,
-                    modifier = Modifier.height(EXPANDED_TOP_BAR_DP.dp),
-                )
-                Spacer(Modifier.height(20.dp))
-                Box(contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier
-                            .size(coverSize)
-                            .drawBehind {
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            tint.copy(alpha = 0.35f),
-                                            Color.Transparent,
-                                        ),
-                                        radius = size.maxDimension * 0.90f,
-                                    ),
+                                    Modifier
+                                        .fillMaxSize()
+                                        .padding(top = LANDSCAPE_ART_TOP_MARGIN_DP.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Spacer(Modifier.width(LANDSCAPE_ART_START_DP.dp))
+                                    ArtworkFrame(
+                                        size = coverSize,
+                                        cornerRadius = NowPlayingTokens.ArtworkLandscapeCornerRadius,
+                                    ) {
+                                        ArtworkSwipeArea(
+                                            modifier = Modifier
+                                                .width(coverSize)
+                                                .fillMaxHeight(),
+                                            window = window,
+                                            onSwipeNext = { onEvent(PlayerEvent.Next) },
+                                            onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+                                        )
+                                    }
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .widthIn(max = 448.dp)
+                                            .padding(start = 40.dp, end = 24.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        controls(Alignment.Start)
+                                    }
+                                }
+                                CollapseKnob(
+                                    onClick = onCollapse,
+                                    isLandscape = true,
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .padding(top = 8.dp),
                                 )
-                            },
-                    )
-                    ArtworkSwipeArea(
-                        modifier = Modifier.size(coverSize),
-                        window = window,
-                        onSwipeNext = { onEvent(PlayerEvent.Next) },
-                        onSwipePrevious = { onEvent(PlayerEvent.Previous) },
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    controls(Alignment.CenterHorizontally)
-                }
-            }
-        }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        start = leftInset + EXPANDED_SIDE_PADDING_DP.dp,
+                                        end = rightInset + EXPANDED_SIDE_PADDING_DP.dp,
+                                        top = statusTop,
+                                        bottom = bottomInset,
+                                    )
+                                    .padding(bottom = 32.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                CollapseKnob(
+                                    onClick = onCollapse,
+                                    isLandscape = false,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Spacer(Modifier.height(16.dp))
+                                ArtworkFrame(size = coverSize) {
+                                    ArtworkSwipeArea(
+                                        modifier = Modifier.size(coverSize),
+                                        window = window,
+                                        onSwipeNext = { onEvent(PlayerEvent.Next) },
+                                        onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+                                    )
+                                }
+                                // The lower block sits at the bottom of the screen; the flexible spacer
+                                // keeps the artwork anchored near the top and the controls near the bottom.
+                                Spacer(Modifier.weight(1f))
+                                                                controls(Alignment.CenterHorizontally)
+                                                            }
+                                                        }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(16.dp),
-        )
-    }
+                                                    SnackbarHost(
+                                                                            hostState = snackbarHostState,
+                                                                            modifier = Modifier
+                                                                                .align(Alignment.BottomCenter)
+                                                                                .padding(16.dp),
+                                                                        )
+                                                                                                                                            }
 
-    if (showUpNext) {
+                                                                                                                                if (showUpNext) {
         UpNextSheet(
             state = state,
             onEvent = onEvent,
@@ -359,6 +355,32 @@ fun NowPlayingContent(
     }
 }
 
+/**
+ * Artwork surface with the Stitch soft depth: a deep, blurred drop shadow plus the rounded
+ * clip. The actual bitmap is still the single shared image drawn by [PlayerSheet]; this frame
+ * only provides the shadow/glow layer behind it and does not affect the morph geometry.
+ */
+@Composable
+private fun ArtworkFrame(
+    size: Dp,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = NowPlayingTokens.ArtworkCornerRadius,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier
+            .size(size)
+            .shadow(
+                            elevation = NowPlayingTokens.ArtworkShadowElevation,
+                            shape = RoundedCornerShape(cornerRadius),
+                            clip = false,
+                        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
 @Composable
 private fun PlayerControls(
     state: PlayerUiState,
@@ -370,64 +392,72 @@ private fun PlayerControls(
     onOpenUpNext: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     horizontalAlignment: Alignment.Horizontal,
-    accent: Color,
-) {
-    val song = state.currentSong ?: return
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = horizontalAlignment,
+        accent: Color,
+        isLandscape: Boolean,
     ) {
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = song.title,
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.fillMaxWidth().basicMarquee(),
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = song.artist,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.fillMaxWidth().basicMarquee(),
-        )
-        Spacer(Modifier.height(24.dp))
+        val song = state.currentSong ?: return
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = horizontalAlignment,
+        ) {
+            Spacer(Modifier.height(if (isLandscape) 0.dp else 16.dp))
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.headlineMedium,
+                textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth().basicMarquee(),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = song.artist,
+                style = NowPlayingTokens.NowPlayingArtist,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth().basicMarquee(),
+            )
+            Spacer(Modifier.height(24.dp))
 
-        ProgressSection(
-            songId = song.id,
-            durationMs = state.durationMs,
-            positionMs = positionMs,
-            isBuffering = state.isBuffering,
-            onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
-            accent = accent,
-        )
+            ProgressSection(
+                songId = song.id,
+                durationMs = state.durationMs,
+                positionMs = positionMs,
+                isBuffering = state.isBuffering,
+                onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
+                accent = accent,
+                isLandscape = isLandscape,
+            )
 
-        Spacer(Modifier.height(20.dp))
-        TransportRow(
-            state = state,
-            onEvent = onEvent,
-            accent = accent,
-        )
-        Spacer(Modifier.height(16.dp))
-        ActionRow(
-            isFavourite = isFavourite,
-            onToggleFavourite = onToggleFavourite,
-            sleepTimerState = sleepTimerState,
-            onOpenSleepTimer = onOpenSleepTimer,
-            onOpenUpNext = onOpenUpNext,
-        )
+            Spacer(Modifier.height(24.dp))
+            TransportRow(
+                state = state,
+                onEvent = onEvent,
+                accent = accent,
+                isLandscape = isLandscape,
+            )
+            Spacer(Modifier.height(24.dp))
+            ActionRow(
+                isFavourite = isFavourite,
+                onToggleFavourite = onToggleFavourite,
+                sleepTimerState = sleepTimerState,
+                onOpenSleepTimer = onOpenSleepTimer,
+                onOpenUpNext = onOpenUpNext,
+                isLandscape = isLandscape,
+            )
+        }
     }
-}
 
 @Composable
 private fun TransportRow(
     state: PlayerUiState,
     onEvent: (PlayerEvent) -> Unit,
     accent: Color,
+    isLandscape: Boolean,
 ) {
+    val playSize = if (isLandscape) NowPlayingTokens.PlayButtonSizeLandscape else NowPlayingTokens.PlayButtonSize
+    val playIconSize = if (isLandscape) NowPlayingTokens.PlayIconSizeLandscape else NowPlayingTokens.PlayIconSize
+    val prevNextIconSize = if (isLandscape) 30.dp else 32.dp
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -441,20 +471,31 @@ private fun TransportRow(
                 if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off,
             ),
             onClick = { onEvent(PlayerEvent.ToggleShuffle) },
+            iconSize = NowPlayingTokens.TransportToggleIconSize,
         )
         IconButton(onClick = { onEvent(PlayerEvent.Previous) }, modifier = Modifier.size(48.dp)) {
             Icon(
                 imageVector = Icons.Filled.SkipPrevious,
                 contentDescription = stringResource(R.string.previous),
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(prevNextIconSize),
             )
         }
         FilledIconButton(
             onClick = { onEvent(PlayerEvent.TogglePlayPause) },
-            modifier = Modifier.size(68.dp),
+            modifier = Modifier
+                .size(playSize)
+                .shadow(8.dp, RoundedCornerShape(32.dp)),
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                containerColor = if (isLandscape) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer
+                },
+                contentColor = if (isLandscape) {
+                    MaterialTheme.colorScheme.surface
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                },
             ),
         ) {
             Icon(
@@ -462,14 +503,14 @@ private fun TransportRow(
                 contentDescription = stringResource(
                     if (state.isPlaying) R.string.pause else R.string.play,
                 ),
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(playIconSize),
             )
         }
         IconButton(onClick = { onEvent(PlayerEvent.Next) }, modifier = Modifier.size(48.dp)) {
             Icon(
                 imageVector = Icons.Filled.SkipNext,
                 contentDescription = stringResource(R.string.next),
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(prevNextIconSize),
             )
         }
         val repeatLabel = when (state.repeat) {
@@ -487,6 +528,7 @@ private fun TransportRow(
             contentDescription = stringResource(repeatLabel),
             stateDescription = stringResource(repeatLabel),
             onClick = { onEvent(PlayerEvent.CycleRepeat) },
+            iconSize = NowPlayingTokens.TransportToggleIconSize,
         )
     }
 }
@@ -498,82 +540,195 @@ private fun ActionRow(
     sleepTimerState: SleepTimerState,
     onOpenSleepTimer: () -> Unit,
     onOpenUpNext: () -> Unit,
+    isLandscape: Boolean,
 ) {
-    val showActionLabels = LocalDensity.current.fontScale <= 1.3f
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PlayerActionButton(
-            icon = Icons.Filled.Bedtime,
-            active = sleepTimerState != SleepTimerState.Off,
-            contentDescription = stringResource(R.string.sleep_timer),
-            stateDescription = stringResource(
-                if (sleepTimerState == SleepTimerState.Off) {
-                    R.string.sleep_timer_off
-                } else {
-                    R.string.sleep_timer_on
-                },
-            ),
-            label = if (!showActionLabels) {
-                null
-            } else {
-                when (val timer = sleepTimerState) {
-                    is SleepTimerState.Running -> formatDuration(timer.remainingMs)
-                    SleepTimerState.EndOfTrack -> stringResource(R.string.sleep_timer_end_of_track)
-                    SleepTimerState.Off -> stringResource(R.string.sleep_timer)
-                }
-            },
-            onClick = onOpenSleepTimer,
-            modifier = Modifier.weight(1f),
-        )
-        PlayerActionButton(
-            icon = Icons.AutoMirrored.Filled.QueueMusic,
-            active = false,
-            contentDescription = stringResource(R.string.up_next),
-            label = if (showActionLabels) stringResource(R.string.up_next) else null,
-            onClick = onOpenUpNext,
-            modifier = Modifier.weight(1f),
-        )
-        PlayerActionButton(
-            icon = Icons.Filled.FavoriteBorder,
-            activeIcon = Icons.Filled.Favorite,
-            active = isFavourite,
-            activeTint = favouriteTint(),
-            popOnToggle = true,
-            contentDescription = stringResource(
-                if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
-            ),
-            stateDescription = stringResource(
-                if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
-            ),
-            label = if (showActionLabels) stringResource(R.string.favourite) else null,
-            onClick = onToggleFavourite,
-            modifier = Modifier.weight(1f),
-        )
+    val showActionLabels = LocalDensity.current.fontScale <= if (isLandscape) 1.5f else 1.3f
+    val labelStyle = NowPlayingTokens.NowPlayingLabel
+    val sleepLabel = when (val timer = sleepTimerState) {
+        is SleepTimerState.Running -> formatDuration(timer.remainingMs)
+        SleepTimerState.EndOfTrack -> stringResource(R.string.sleep_timer_end_of_track)
+        SleepTimerState.Off -> stringResource(R.string.sleep_timer)
     }
+
+    if (isLandscape) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ActionItem(
+                icon = Icons.Filled.Bedtime,
+                active = sleepTimerState != SleepTimerState.Off,
+                contentDescription = stringResource(R.string.sleep_timer),
+                stateDescription = stringResource(
+                    if (sleepTimerState == SleepTimerState.Off) {
+                        R.string.sleep_timer_off
+                    } else {
+                        R.string.sleep_timer_on
+                    },
+                ),
+                label = sleepLabel,
+                onClick = onOpenSleepTimer,
+                isLandscape = true,
+                showLabels = showActionLabels,
+                labelStyle = labelStyle,
+            )
+            ActionItem(
+                icon = Icons.AutoMirrored.Filled.QueueMusic,
+                active = false,
+                contentDescription = stringResource(R.string.up_next),
+                label = stringResource(R.string.up_next),
+                onClick = onOpenUpNext,
+                isLandscape = true,
+                showLabels = showActionLabels,
+                labelStyle = labelStyle,
+            )
+            ActionItem(
+                icon = Icons.Filled.FavoriteBorder,
+                activeIcon = Icons.Filled.Favorite,
+                active = isFavourite,
+                activeTint = favouriteTint(),
+                popOnToggle = true,
+                contentDescription = stringResource(
+                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+                ),
+                stateDescription = stringResource(
+                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+                ),
+                label = stringResource(R.string.favourite),
+                onClick = onToggleFavourite,
+                isLandscape = true,
+                showLabels = showActionLabels,
+                labelStyle = labelStyle,
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ActionItem(
+                icon = Icons.Filled.Bedtime,
+                active = sleepTimerState != SleepTimerState.Off,
+                contentDescription = stringResource(R.string.sleep_timer),
+                stateDescription = stringResource(
+                    if (sleepTimerState == SleepTimerState.Off) {
+                        R.string.sleep_timer_off
+                    } else {
+                        R.string.sleep_timer_on
+                    },
+                ),
+                label = sleepLabel,
+                onClick = onOpenSleepTimer,
+                isLandscape = false,
+                showLabels = showActionLabels,
+                labelStyle = labelStyle,
+                modifier = Modifier.weight(1f),
+            )
+            ActionItem(
+                icon = Icons.AutoMirrored.Filled.QueueMusic,
+                active = false,
+                contentDescription = stringResource(R.string.up_next),
+                label = stringResource(R.string.up_next),
+                onClick = onOpenUpNext,
+                isLandscape = false,
+                showLabels = showActionLabels,
+                labelStyle = labelStyle,
+                modifier = Modifier.weight(1f),
+            )
+            ActionItem(
+                icon = Icons.Filled.FavoriteBorder,
+                activeIcon = Icons.Filled.Favorite,
+                active = isFavourite,
+                activeTint = favouriteTint(),
+                popOnToggle = true,
+                contentDescription = stringResource(
+                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+                ),
+                stateDescription = stringResource(
+                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+                ),
+                label = stringResource(R.string.favourite),
+                onClick = onToggleFavourite,
+                isLandscape = false,
+                showLabels = showActionLabels,
+                labelStyle = labelStyle,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionItem(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    isLandscape: Boolean,
+    showLabels: Boolean,
+    labelStyle: TextStyle,
+    label: String? = null,
+    active: Boolean = false,
+    activeIcon: ImageVector? = null,
+    activeTint: Color? = null,
+    popOnToggle: Boolean = false,
+    stateDescription: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    PlayerActionButton(
+        icon = icon,
+        contentDescription = contentDescription,
+        stateDescription = stateDescription,
+        label = if (showLabels) label else null,
+        onClick = onClick,
+        active = active,
+        activeIcon = activeIcon,
+        activeTint = activeTint,
+        popOnToggle = popOnToggle,
+        iconSize = if (isLandscape) {
+            NowPlayingTokens.ActionIconSizeLandscape
+        } else {
+            NowPlayingTokens.ActionIconSize
+        },
+        labelStyle = labelStyle,
+        layout = if (isLandscape) {
+            ActionButtonLayout.Horizontal
+        } else {
+            ActionButtonLayout.Vertical
+        },
+        showStateIndicator = false,
+        modifier = modifier.padding(
+                    horizontal = if (isLandscape) 12.dp else 8.dp,
+                    vertical = 8.dp,
+                ),
+    )
 }
 
 @Composable
 private fun CollapseKnob(
     onClick: () -> Unit,
+    isLandscape: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier
             .fillMaxWidth()
-            .height(32.dp)
+            .height(NowPlayingTokens.KnobTouchHeight)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
-                .size(width = 40.dp, height = 4.dp)
+                .size(width = NowPlayingTokens.KnobWidth, height = NowPlayingTokens.KnobHeight)
                 .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)),
+                .background(
+                    if (isLandscape) {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.30f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+                    },
+                ),
         )
     }
 }
@@ -732,30 +887,41 @@ private fun ProgressSection(
     isBuffering: Boolean,
     onSeek: (Long) -> Unit,
     accent: Color,
+    isLandscape: Boolean,
 ) {
     var draggingValue by remember(songId) { mutableStateOf<Float?>(null) }
     val duration = durationMs.coerceAtLeast(0L)
-    val livePosition = positionMs.value.toFloat().coerceIn(0f, duration.toFloat())
+    val durationFloat = duration.toFloat().coerceAtLeast(1f)
+    val livePosition = positionMs.value.toFloat().coerceIn(0f, durationFloat)
     val shown = draggingValue ?: livePosition
 
-    Slider(
-        value = shown.coerceAtMost(duration.toFloat().coerceAtLeast(1f)),
-        onValueChange = { draggingValue = it },
+    CustomSeekBar(
+        value = if (duration > 0) shown / durationFloat else 0f,
+        onValueChange = { fraction ->
+            draggingValue = (fraction * durationFloat).coerceIn(0f, durationFloat)
+        },
         onValueChangeFinished = {
             draggingValue?.let { value ->
                 onSeek(value.toLong())
                 draggingValue = null
             }
         },
-        valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
         enabled = duration > 0,
-        modifier = Modifier.fillMaxWidth(),
-        colors = SliderDefaults.colors(
-            thumbColor = accent,
-            activeTrackColor = accent,
-            inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
-        ),
-    )
+                isLandscape = isLandscape,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        fillColor = if (isLandscape) {
+            MaterialTheme.colorScheme.tertiary
+        } else {
+            accent
+        },
+        thumbColor = if (isLandscape) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    accent
+                },
+                label = stringResource(R.string.seek_audio),
+                modifier = Modifier.fillMaxWidth(),
+            )
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -765,7 +931,7 @@ private fun ProgressSection(
             Text(
                 text = if (duration > 0) formatDuration(shown.toLong())
                 else stringResource(R.string.unknown_duration),
-                style = MaterialTheme.typography.labelMedium,
+                style = NowPlayingTokens.NowPlayingLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (isBuffering) {
@@ -776,7 +942,7 @@ private fun ProgressSection(
         Text(
             text = if (duration > 0) formatDuration(duration)
             else stringResource(R.string.unknown_duration),
-            style = MaterialTheme.typography.labelMedium,
+            style = NowPlayingTokens.NowPlayingLabel,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
