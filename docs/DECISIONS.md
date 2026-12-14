@@ -264,3 +264,12 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - Full player UI kept structure-compatible with morph: PlayerSheet/geometry/morph untouched; NowPlayingContent keeps artwork swipe slot and controls; play/pause made a larger focal FilledIconButton; collapse knob and action row unchanged.
 - Motion constants centralized in `ui/theme/RythmMotion.kt` (explicit springs/tweens; motionScheme not used as noted in Stage 1).
 - Assumption: no new user-visible strings were needed; existing strings reused. Shared artwork shadow was not added inside PlayerSheet shared element to avoid morph/mini-player regressions (design depth approximated with gradient tint).
+
+
+## Now Playing spec-driven rework (feat/ui-now-playing)
+- Followed approved Stitch design (docs/design/screens/*.html/*.png) as source of truth; created `docs/design/SPEC.md` and `docs/design/DIFF.md` and fixed by spec numbers.
+- Fonts bundled offline (OFL): Manrope (`manrope_wght.ttf`) and Inter (`inter_opsz_wght.ttf`) from google/fonts repo; wired in `Type.kt`. No downloadable fonts.
+- Added `NowPlayingTokens` for spec sizes/spacing/radii. `PlayerGeometry` portrait art capped at 340dp (spec) and centered; PlayerGeometryTest updated to match.
+- Kept PlayerSheet morph/TrackSwipeWindow/PlayerActionButton/action row behavior. Did not add real shadow to shared artwork element (owned by PlayerSheet) to avoid morph regression; used ambient glow behind slot.
+- Slider uses M3 Slider with accent colors (spec colors) but default M3 track/thumb geometry (custom 4dp/12dp not implemented in this pass).
+- Visual checkpoint screenshots on emulator could not be completed in this pass because the headless AVD went offline repeatedly; no new post-fix emulator screenshots captured. Comparison tool created (`tools/compare.py`).

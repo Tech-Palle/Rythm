@@ -235,6 +235,7 @@ Console steps.
 
 - [x] Stage 1 — design/reference docs + Stitch screens saved (approved)
 - [x] Stage 2 — implemented, built/tested, screenshots captured, PR opened (not merged)
+- [x] Spec-driven rework pass — SPEC/DIFF created from Stitch HTML, tokens/fonts added, Now Playing layout/sizes/spacing adjusted; compile+unit tests+assembleDebug+lintDebug pass. Emulator visual checkpoint screenshots not completed (headless AVD instability).
 
 ### Stage 1 structure summary (current)
 
