@@ -37,7 +37,11 @@ Status: implemented and built; PR opened, not merged.
 | 4 | `a3dddc5` | Preserve queue behaviours and reduced motion |
 | 5 | `01eea83` | Quality label, 48dp targets, large-font header |
 | 6 | `712e231` | Build fixes and build evidence |
-| 8 | this commit | DIFF/report and PR handoff |
+| 8 | `c1926e9` | DIFF/report and progress log |
+
+## PR
+
+https://github.com/Tech-Palle/Rythm/pull/21 — open, not merged.
 
 ## Build results
 
