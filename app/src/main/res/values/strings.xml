@@ -154,8 +154,18 @@
     <string name="queue_source_search">Search</string>
     <string name="playing_from">Playing from %1$s</string>
     <string name="up_next">Up next</string>
-    <string name="nothing_up_next">Nothing up next</string>
-    <string name="reorder">Reorder</string>
+        <string name="up_next_badge">Rythm · Offline Queue</string>
+        <string name="up_next_back">Back to Now Playing</string>
+        <string name="up_next_shuffle">Shuffle up next</string>
+        <string name="up_next_drag_tip">Drag the two-line handle to reorder your queue</string>
+        <string name="up_next_drag_tip_shuffled">Shuffle is on. Reorder is disabled.</string>
+        <string name="up_next_empty_body">This is the only track in the queue.</string>
+        <string name="up_next_play_track">Play track</string>
+        <string name="up_next_pause_track">Pause track</string>
+        <string name="nothing_up_next">Nothing up next</string>
+        <string name="reorder">Reorder</string>
+        <string name="reorder_row">Reorder %1$s</string>
+        <string name="unknown_artist">Unknown artist</string>
     <string name="collapse_player">Collapse player</string>
 
     <!-- SongRow overflow menu -->

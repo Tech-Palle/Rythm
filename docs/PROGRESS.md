@@ -263,4 +263,5 @@ Console steps.
 
 ### Up Next restyle (feat/ui-up-next)
 - [x] Stage 1 — `docs/design/SPEC_UPNEXT.md` written from the supplied Stitch HTML (dark sheet, header back/badge/shuffle, Now Playing card, 44dp art, ~72dp rows, duration in subtitle, drag tip, empty/no-art states). Owner answers recorded: 1a modal sheet, 2b dark palette, 3b design header, 4b quality when metadata exists, 5a design row geometry.
-- [ ] Stage 2 — tokens + strings; Stage 3 — sheet layout/rows; Stage 4 — behaviour/motion preservation; Stage 5 — quality/a11y; Stage 6 — one build pass; Stage 7 — evidence; Stage 8 — DIFF/report/PR.
+- [x] Stage 2 — dark Up Next tokens added to `CinemaTokens.kt` (surfaces, border, muted, coral play/ring, header glass, row hover, destructive) and new strings added (`up_next_badge`, `up_next_back`, `up_next_shuffle`, drag tips, empty body, play/pause track, `reorder_row`, `unknown_artist`).
+- [ ] Stage 3 — sheet layout/rows; Stage 4 — behaviour/motion preservation; Stage 5 — quality/a11y; Stage 6 — one build pass; Stage 7 — evidence; Stage 8 — DIFF/report/PR.
