@@ -313,5 +313,5 @@ deviations.
   expect trouble”; `adb` never reports boot-completed. No screenshots, no migration
   run, no device gesture/font-scale check. `docs/design/COVERAGE.md` marks these
   BLOCKED rather than claiming visual verification.
-- PR: opened from `feat/rythm-final`; link recorded below after creation.
+- PR: #22 — https://github.com/Tech-Palle/Rythm/pull/22
 
