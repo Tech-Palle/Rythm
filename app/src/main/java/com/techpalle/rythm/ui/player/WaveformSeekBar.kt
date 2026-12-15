@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -60,12 +61,17 @@ fun WaveformSeekBar(
     val touchSlop = with(density) { 8.dp.toPx() }
     val backLabel = stringResource(R.string.seek_back_10)
     val forwardLabel = stringResource(R.string.seek_forward_10)
+    val latestValue by rememberUpdatedState(value)
+    val latestDurationMs by rememberUpdatedState(durationMs)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
 
     fun seekBy(seconds: Long) {
-        if (durationMs <= 0L) return
-        val step = (seconds * 1000f) / durationMs.toFloat()
-        onValueChange((value + step).coerceIn(0f, 1f))
-        onValueChangeFinished()
+        val dur = latestDurationMs
+        if (dur <= 0L) return
+        val step = (seconds * 1000f) / dur.toFloat()
+        latestOnValueChange((latestValue + step).coerceIn(0f, 1f))
+        latestOnValueChangeFinished()
     }
 
     Canvas(
@@ -79,8 +85,8 @@ fun WaveformSeekBar(
                         0f..1f,
                     )
                     setProgress { target ->
-                        onValueChange(target.coerceIn(0f, 1f))
-                        onValueChangeFinished()
+                        latestOnValueChange(target.coerceIn(0f, 1f))
+                        latestOnValueChangeFinished()
                         true
                     }
                     customActions = listOf(
@@ -105,9 +111,9 @@ fun WaveformSeekBar(
             }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
-                val boxWidth = size.width.toFloat()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    val boxWidth = size.width.toFloat().coerceAtLeast(1f)
                     var isDragging = false
                     pressedX = down.position.x.coerceIn(0f, boxWidth)
                     pressed = true
@@ -117,11 +123,12 @@ fun WaveformSeekBar(
                         val change = event.changes.firstOrNull { it.id == down.id }
                         if (change == null || !change.pressed) {
                             if (!isDragging) {
-                                onValueChange(fraction(down.position, boxWidth))
+                                latestOnValueChange(fraction(down.position, boxWidth))
                             }
                             break
                         }
-                        pressedX = change.position.x.coerceIn(0f, boxWidth)
+                        val currentWidth = size.width.toFloat().coerceAtLeast(1f)
+                        pressedX = change.position.x.coerceIn(0f, currentWidth)
                         if (
                             !isDragging &&
                             (change.position - down.position).getDistance() > touchSlop
@@ -129,12 +136,12 @@ fun WaveformSeekBar(
                             isDragging = true
                         }
                         if (isDragging) {
-                            onValueChange(fraction(change.position, boxWidth))
+                            latestOnValueChange(fraction(change.position, currentWidth))
                         }
                         change.consume()
                     }
                     pressed = false
-                    onValueChangeFinished()
+                    latestOnValueChangeFinished()
                 }
             },
     ) {

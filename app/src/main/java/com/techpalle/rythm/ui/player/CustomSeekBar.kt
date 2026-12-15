@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
@@ -56,6 +57,8 @@ fun CustomSeekBar(
     )
     val density = LocalDensity.current
     val touchSlop = with(density) { 8.dp.toPx() }
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
 
     Canvas(
         modifier
@@ -72,9 +75,9 @@ fun CustomSeekBar(
             }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
-                val boxWidth = size.width.toFloat()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    val boxWidth = size.width.toFloat().coerceAtLeast(1f)
                     var isDragging = false
                     down.consume()
                     while (true) {
@@ -82,10 +85,11 @@ fun CustomSeekBar(
                         val change = event.changes.firstOrNull { it.id == down.id }
                         if (change == null || !change.pressed) {
                             if (!isDragging) {
-                                onValueChange(fraction(down.position, boxWidth))
+                                latestOnValueChange(fraction(down.position, boxWidth))
                             }
                             break
                         }
+                        val currentWidth = size.width.toFloat().coerceAtLeast(1f)
                         if (
                             !isDragging &&
                             (change.position - down.position).getDistance() > touchSlop
@@ -93,11 +97,11 @@ fun CustomSeekBar(
                             isDragging = true
                         }
                         if (isDragging) {
-                            onValueChange(fraction(change.position, boxWidth))
+                            latestOnValueChange(fraction(change.position, currentWidth))
                         }
                         change.consume()
                     }
-                    onValueChangeFinished()
+                    latestOnValueChangeFinished()
                 }
             }
     ) {

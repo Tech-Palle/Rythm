@@ -220,11 +220,11 @@ fun PlayerSheet(
                         },
                 )
 
-                // Card-surface backdrop (portrait): always opaque, clipped to the animated card.
-                if (!geometry.isLandscape) {
-                    CinemaPageBackground(artworkUri = song.artworkUri)
-                    if (showMini) {
-                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.20f)))
+                // Portrait backdrop: artwork-derived gradient behind expanded content only.
+                // Mini/collapsed state keeps the plain card surface (no artwork/gradient).
+                if (!geometry.isLandscape && composeExpanded) {
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = frame().progress }) {
+                        CinemaPageBackground(songId = song.id, artworkUri = song.artworkUri)
                     }
                 }
 
@@ -321,7 +321,7 @@ private fun SharedArtwork(
                 .data(uri)
                 .size(requestSizePx)
                 .precision(Precision.INEXACT)
-                .crossfade(true)
+                .crossfade(false)
                 .build()
         }
     }

@@ -277,9 +277,17 @@ class PlaybackController(context: Context) {
         controller?.let { if (it.isPlaying) it.pause() else it.play() }
     }
 
-    fun skipNext() = controller?.seekToNextMediaItem()
+    fun skipNext() {
+        val c = controller ?: return
+        c.seekToNextMediaItem()
+        if (!c.playWhenReady) c.play()
+    }
 
-    fun skipPrevious() = controller?.seekToPreviousMediaItem()
+    fun skipPrevious() {
+        val c = controller ?: return
+        c.seekToPreviousMediaItem()
+        if (!c.playWhenReady) c.play()
+    }
 
     /**
      * Toggles shuffle by rebuilding the timeline: shuffled permutation with
@@ -346,9 +354,10 @@ class PlaybackController(context: Context) {
         val song = c.currentMediaItem?.mediaId?.toLongOrNull()?.let(songsById::get)
         val duration = if (c.duration == C.TIME_UNSET) song?.durationMs ?: 0L else c.duration
         _positionMs.value = c.currentPosition.coerceAtLeast(0)
+        val playingUi = c.isPlaying || (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)
         _uiState.value = PlayerUiState(
             currentSong = song,
-            isPlaying = c.isPlaying,
+            isPlaying = playingUi,
             positionMs = c.currentPosition.coerceAtLeast(0),
             durationMs = duration.coerceAtLeast(0),
             shuffle = queueShuffled,
