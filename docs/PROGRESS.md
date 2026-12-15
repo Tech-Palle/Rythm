@@ -260,3 +260,7 @@ Console steps.
 - [x] `ArtworkFrame` 28dp shadow layer behind the artwork slot (does not alter morph geometry).
 - [x] `assembleDebug testDebugUnitTest lintDebug` and `assembleRelease` PASS; signed release APK copied to `Desktop/Rythm-release-signed.apk`.
 - [ ] Emulator visual checkpoint screenshots not produced: no ADB/AVD reachable in this environment. Remaining visual diffs are recorded in `docs/design/DIFF.md` (image shadow, action-item backgrounds, landscape thumb opacity).
+
+### Up Next restyle (feat/ui-up-next)
+- [x] Stage 1 — `docs/design/SPEC_UPNEXT.md` written from the supplied Stitch HTML (dark sheet, header back/badge/shuffle, Now Playing card, 44dp art, ~72dp rows, duration in subtitle, drag tip, empty/no-art states). Owner answers recorded: 1a modal sheet, 2b dark palette, 3b design header, 4b quality when metadata exists, 5a design row geometry.
+- [ ] Stage 2 — tokens + strings; Stage 3 — sheet layout/rows; Stage 4 — behaviour/motion preservation; Stage 5 — quality/a11y; Stage 6 — one build pass; Stage 7 — evidence; Stage 8 — DIFF/report/PR.
