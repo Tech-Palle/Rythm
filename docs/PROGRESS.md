@@ -260,3 +260,23 @@ Console steps.
 - [x] `ArtworkFrame` 28dp shadow layer behind the artwork slot (does not alter morph geometry).
 - [x] `assembleDebug testDebugUnitTest lintDebug` and `assembleRelease` PASS; signed release APK copied to `Desktop/Rythm-release-signed.apk`.
 - [ ] Emulator visual checkpoint screenshots not produced: no ADB/AVD reachable in this environment. Remaining visual diffs are recorded in `docs/design/DIFF.md` (image shadow, action-item backgrounds, landscape thumb opacity).
+
+## Sleep Timer sheet redesign (`feat/ui-sleep-timer`, 16 Dec 2026)
+
+Source: the supplied Stitch HTML `rythm_now_playing_sleep_timer/code.html`
+(different from the older Cinema HTML sheet). Implemented as-is on the Now
+Playing screen; see `docs/design/SLEEP_TIMER.md` for the token mapping and
+deviations.
+
+- [x] Dark compact sheet: grabber, Playfair headline, 176dp circular dial with
+  24 ticks / progress arc / draggable knob, live `Stops at` time.
+- [x] 5m/10m/15m/30m presets with active state, `Finish the current song` and
+  `Fade out` switches (on by default, as in the HTML), Cancel/Set actions.
+- [x] Missing functionality: `SleepTimerOptions` in `SleepTimerController`
+  (finish-at-end-of-track and fade toggles) carried by
+  `PlayerEvent.StartSleepTimer`; old callers keep their defaults.
+- [x] Tests: `SleepTimerFormatTest` (3) + 2 new controller option cases.
+- [x] `assembleDebug testDebugUnitTest lintDebug` PASS (75 tests, 0 failures;
+  lint 0 errors). No device/emulator used — visual match not claimed.
+- [ ] Owner device pass: dial drag, switch behaviour, Set/Cancel, rotation.
+

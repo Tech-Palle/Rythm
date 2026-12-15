@@ -7,6 +7,7 @@ import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.PlaybackController
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.QueueSource
+import com.techpalle.rythm.playback.SleepTimerOptions
 import com.techpalle.rythm.playback.SleepTimerState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,7 +42,10 @@ sealed interface PlayerEvent {
     data class JumpToQueue(val index: Int) : PlayerEvent
     data class RemoveQueueItem(val index: Int) : PlayerEvent
     data class MoveQueueItem(val from: Int, val to: Int) : PlayerEvent
-    data class StartSleepTimer(val durationMs: Long) : PlayerEvent
+    data class StartSleepTimer(
+        val durationMs: Long,
+        val options: SleepTimerOptions = SleepTimerOptions(),
+    ) : PlayerEvent
     data object StartSleepEndOfTrack : PlayerEvent
     data object CancelSleepTimer : PlayerEvent
 }
@@ -113,7 +117,7 @@ class PlayerViewModel(
             is PlayerEvent.JumpToQueue -> controller.jumpToQueueIndex(event.index)
             is PlayerEvent.RemoveQueueItem -> controller.removeQueueItem(event.index)
             is PlayerEvent.MoveQueueItem -> controller.moveQueueItem(event.from, event.to)
-            is PlayerEvent.StartSleepTimer -> controller.sleepTimer.start(event.durationMs)
+            is PlayerEvent.StartSleepTimer -> controller.sleepTimer.start(event.durationMs, event.options)
             PlayerEvent.StartSleepEndOfTrack -> controller.sleepTimer.startEndOfTrack()
             PlayerEvent.CancelSleepTimer -> controller.sleepTimer.cancel()
         }

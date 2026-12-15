@@ -66,6 +66,10 @@ artwork tint (Palette + Coil 128px, Dispatchers.Default, per-song LruCache,
 Now Playing fix pass: `ui/player/CustomSeekBar.kt` (4dp/12dp portrait,
 6dp/14dp landscape, commit-on-release) and `ActionRow` layout variants in
 `NowPlayingScreen.kt`; see `docs/design/DIFF.md` for remaining visual diffs.
+Sleep Timer sheet (`feat/ui-sleep-timer`): `ui/player/SleepTimerSheet.kt` is the
+Stitch dial/presets/switches/Cancel-Set design; timer options live in
+`playback/SleepTimerController.kt` (`SleepTimerOptions`) and arrive via
+`PlayerEvent.StartSleepTimer`. Deviations: `docs/design/SLEEP_TIMER.md`.
 
 ## Gotchas
 

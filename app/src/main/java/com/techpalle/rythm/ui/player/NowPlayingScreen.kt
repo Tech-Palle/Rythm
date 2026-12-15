@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -48,23 +47,17 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -106,7 +99,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
@@ -119,6 +111,7 @@ import coil.size.Precision
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.playback.PlayerUiState
+import com.techpalle.rythm.playback.SleepTimerOptions
 import com.techpalle.rythm.playback.SleepTimerState
 import com.techpalle.rythm.playback.TrackWindow
 import com.techpalle.rythm.playback.UpNextLogic
@@ -253,9 +246,22 @@ fun NowPlayingContent(
         SleepTimerSheet(
             timerState = sleepTimerState,
             onDismiss = { showSleepSheet = false },
-            onStartMinutes = { onEvent(PlayerEvent.StartSleepTimer(it)) },
-            onStartEndOfTrack = { onEvent(PlayerEvent.StartSleepEndOfTrack) },
-            onCancel = { onEvent(PlayerEvent.CancelSleepTimer) },
+            onSet = { minutes, finishCurrentSong, fadeOut ->
+                onEvent(
+                    PlayerEvent.StartSleepTimer(
+                        durationMs = minutes * 60_000L,
+                        options = SleepTimerOptions(
+                            finishCurrentSong = finishCurrentSong,
+                            fadeOut = fadeOut,
+                        ),
+                    ),
+                )
+                showSleepSheet = false
+            },
+            onCancel = {
+                onEvent(PlayerEvent.CancelSleepTimer)
+                showSleepSheet = false
+            },
         )
     }
 }
@@ -1730,150 +1736,14 @@ private fun ProgressSection(
 // Light sheets (both orientations)
 // ---------------------------------------------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SleepTimerSheet(
-    timerState: SleepTimerState,
-    onDismiss: () -> Unit,
-    onStartMinutes: (Long) -> Unit,
-    onStartEndOfTrack: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    var customText by rememberSaveable { mutableStateOf("") }
-    val customMinutes = customText.toLongOrNull()
-    val customValid = customMinutes != null && customMinutes in 1..720
-    val sheetShape = RoundedCornerShape(
-        topStart = CinemaTokens.RadiusSheet,
-        topEnd = CinemaTokens.RadiusSheet,
-    )
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = sheetShape,
-        containerColor = CinemaTokens.SheetWhite,
-        contentColor = CinemaTokens.SheetText,
-        dragHandle = null,
-        sheetMaxWidth = 448.dp,
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .sheetOutline()
-                .padding(24.dp),
-        ) {
-            SheetHeader(
-                title = stringResource(R.string.sleep_timer),
-                onClose = onDismiss,
-            )
-            Spacer(Modifier.height(16.dp))
-            if (timerState != SleepTimerState.Off) {
-                Text(
-                    text = when (timerState) {
-                        is SleepTimerState.Running -> stringResource(
-                            R.string.sleep_timer_remaining,
-                            formatClock(timerState.remainingMs),
-                        )
-                        SleepTimerState.EndOfTrack -> stringResource(
-                            R.string.sleep_timer_ends_with_track,
-                        )
-                        SleepTimerState.Off -> ""
-                    },
-                    style = CinemaTokens.Subtitle,
-                    color = CinemaTokens.SheetMuted,
-                )
-                Spacer(Modifier.height(12.dp))
-            }
-            listOf(5, 10, 15, 30, 45, 60).chunked(2).forEach { row ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    row.forEach { minutes ->
-                        SheetOptionButton(
-                            text = stringResource(R.string.sleep_timer_preset, minutes),
-                            onClick = {
-                                onStartMinutes(minutes * 60_000L)
-                                onDismiss()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-            SheetOptionButton(
-                text = stringResource(R.string.sleep_timer_end_of_track),
-                onClick = {
-                    onStartEndOfTrack()
-                    onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = customText,
-                    onValueChange = { customText = it.filter { c -> c.isDigit() } },
-                    label = { Text(stringResource(R.string.sleep_timer_minutes)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = CinemaTokens.SheetText,
-                        unfocusedTextColor = CinemaTokens.SheetText,
-                        focusedBorderColor = CinemaTokens.SheetText,
-                        unfocusedBorderColor = CinemaTokens.SheetBorder,
-                        focusedLabelColor = CinemaTokens.SheetMuted,
-                        unfocusedLabelColor = CinemaTokens.SheetMuted,
-                        cursorColor = CinemaTokens.SheetText,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        if (customValid) {
-                            onStartMinutes(customMinutes * 60_000L)
-                            onDismiss()
-                        }
-                    },
-                    enabled = customValid,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CinemaTokens.SheetText,
-                        contentColor = CinemaTokens.SheetWhite,
-                        disabledContainerColor = CinemaTokens.SheetBorder,
-                        disabledContentColor = CinemaTokens.SheetMuted,
-                    ),
-                ) {
-                    Text(
-                        stringResource(R.string.sleep_timer_set),
-                        style = CinemaTokens.SheetOption,
-                    )
-                }
-            }
-            if (timerState != SleepTimerState.Off) {
-                Spacer(Modifier.height(16.dp))
-                TextButton(
-                    onClick = {
-                        onCancel()
-                        onDismiss()
-                    },
-                ) {
-                    Text(
-                        stringResource(R.string.sleep_timer_cancel),
-                        color = CinemaTokens.SheetMuted,
-                    )
-                }
-            }
-        }
-    }
-}
-
 /**
  * The Cinema sheet outline: 1dp sheet border on the top, left and right edges only, following
  * the 24dp top corners. `ModalBottomSheet` already supplies the sheet elevation and scrim, so
  * no second shadow is drawn.
  */
-internal fun Modifier.sheetOutline(): Modifier = drawWithContent {
+internal fun Modifier.sheetOutline(
+    borderColor: Color = CinemaTokens.SheetBorder,
+): Modifier = drawWithContent {
     drawContent()
     val stroke = 1.dp.toPx()
     val inset = stroke / 2f
@@ -1903,7 +1773,7 @@ internal fun Modifier.sheetOutline(): Modifier = drawWithContent {
         )
         lineTo(width - inset, height)
     }
-    drawPath(path, CinemaTokens.SheetBorder, style = Stroke(width = stroke))
+    drawPath(path, borderColor, style = Stroke(width = stroke))
 }
 
 @Composable
@@ -1935,31 +1805,6 @@ internal fun SheetHeader(
                 modifier = Modifier.size(24.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun SheetOptionButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(CinemaTokens.RadiusSmall))
-            .background(CinemaTokens.SheetBackground)
-            .border(1.dp, CinemaTokens.SheetBorder, RoundedCornerShape(CinemaTokens.RadiusSmall))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            style = CinemaTokens.SheetOption,
-            color = CinemaTokens.SheetText,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 
