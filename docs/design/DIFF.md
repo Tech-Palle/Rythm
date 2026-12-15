@@ -106,3 +106,39 @@ Sources of truth, in order: `docs/design/CINEMA_PLAYER.md`, then
 - **No emulator, phone or adb was used.** There are no screenshots and no visual overlay
   comparison. The owner installs the APK and sends screenshots; layout/colour match is inferred
   from the measured brief, the HTML values and code review.
+
+---
+
+# cover-backdrop pass (feat/ui-player-cover-backdrop-opencode2)
+
+Source of truth: `docs/design/screens/now-playing-fullbleed.html` (1px = 1dp). Scope limited to (A) backdrop and (B) rounded-square cover + placement.
+
+## Implemented (A - backdrop)
+- `CinemaPageBackground` is drawn inside the animated player card in `PlayerSheet` (portrait only), clipped by the sheet; not full-screen.
+- Backdrop is fully opaque at every morph progress (no `alpha = progress` wrapper). A small dark overlay is applied only while mini content is visible for readability; it does not make the backdrop transparent.
+- 48px upscaled Coil request kept as blur technique; tuned to `scale 1.1`, image alpha `0.8`; vertical obsidian gradient stops `35%` (top) / `55%` (middle) / `95%` (bottom).
+- Track change crossfades between two opaque layers (500ms).
+- No-artwork fallback: obsidian base + faint radial coral glow (`#FF795B` at 12%).
+- Landscape background unchanged.
+
+## Implemented (B - rounded-square cover)
+- Removed portrait full-bleed art rect / fade mask / 112dp top scrim from portrait layout path.
+- Added pure `cinemaPortraitLayout(rootWidthDp, rootHeightDp, statusTopDp, bottomInsetDp, fontScale)` in `PlayerGeometry.kt` (single source of truth). Returns side S, header/content/dock heights, gap, coverTop, scrollable.
+- S rule: `min(screenWidth - 40dp, 408dp)`. Equal gaps: `(rootHeight - header - (S+32) - content - dock) / 3`. coverTop = header + gap + 16.
+- Shrinks S by deficit before scroll (min 180dp); falls back to scrollable with gap 0 when still negative.
+- `PlayerGeometry` portrait expanded art now uses layout: square side S, left centered, top = coverTop, corner 24dp. `frameAt` uses the same square interpolation for portrait and landscape (including pageOffsetY formula).
+- `CinemaNowPlaying` (portrait) uses 4-block Column (header, Spacer(gap), ArtBlock slot S+32, Spacer(gap), content, Spacer(gap), dock) with height/heightIn(min) from the layout function. ArtBlock slot is empty (shared artwork remains the only sharp image).
+- Shared artwork (portrait): 24dp corner, 1dp ivory `#F5F1EB` @20% border drawn inside the clip, soft shadow via graphicsLayer (`shadowElevation = 24dp * progress`, ambient/spot 25%) scaled by morph progress; no per-frame recomposition.
+- `ArtworkSwipeArea` moved to cover rect (covers cover top/size, centered horizontally) so horizontal swipe still changes track; no neighbour artwork added.
+
+## Tests
+- `PlayerGeometryTest` updated for new portrait rect and added layout-function tests (S rule + equal gaps, shrink-before-scroll, scroll fallback).
+
+## Not changed (by scope)
+- Colours, sizes, header buttons/icons, title/subtitle, waveform, transport row, dock, sheets, strings, fonts, landscape, playback/data/domain.
+
+## Unverified / notes
+- Emulator screenshots were attempted but emulator boot/device availability was unreliable in this environment; see PR comment/build notes for actual capture status.
+- Test tracks (for screenshot capture) used generated gradient PNGs embedded as artwork (not real photographs) where capture was possible.
+- Visual match to HTML not claimed (no image judgement). Shadow is graphicsLayer elevation approximation (not CSS shadow-2xl exact blur/offset).
+- Mid-drag frame capture may be missing if swipe/screencap timing was unreliable.
