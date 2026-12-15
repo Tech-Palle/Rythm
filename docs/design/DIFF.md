@@ -142,3 +142,71 @@ Source of truth: `docs/design/screens/now-playing-fullbleed.html` (1px = 1dp). S
 - Test tracks (for screenshot capture) used generated gradient PNGs embedded as artwork (not real photographs) where capture was possible.
 - Visual match to HTML not claimed (no image judgement). Shadow is graphicsLayer elevation approximation (not CSS shadow-2xl exact blur/offset).
 - Mid-drag frame capture may be missing if swipe/screencap timing was unreliable.
+
+
+
+# Up Next restyle (feat/ui-up-next)
+
+Status: implemented on `feat/ui-up-next`, branched from `main` at `33175d2`.
+Source of truth: the Stitch HTML supplied with the task (`up-next.html`; that file is
+not present in `docs/design/screens/`). Owner answers locked: 1a keep the modal sheet,
+2b dark palette, 3b replicate back/badge/shuffle, 4b quality when metadata exists,
+5a design row geometry.
+
+## What matches
+- Dark palette: sheet `#141414`, rows `#222222`, card `#303030`, ivory text,
+  `#B5AFA8` muted, coral `#FF795B`, terracotta `#C4482D` play fill/ring.
+- Header: back chevron, “Rythm · Offline Queue” pill, shuffle toggle with
+  on/off state description.
+- Now Playing card: 48dp artwork/equalizer, 16/22 title, album·duration·quality
+  subtitle, 48dp play/pause, terracotta fill with a 30% ring.
+- Upcoming-only rows: 44dp artwork, 72dp minimum height, 16dp radius, 8dp padding,
+  14/18 title, 12/16 “artist · duration” subtitle, 48dp drag handle.
+- Drag tip, empty/no-art placeholders, and “Playing from …” line.
+- Preserved behaviours: tap jump, swipe-to-remove, handle drag reorder when shuffle
+  is off, shuffle toggle, play/pause, equalizer on the current card.
+- Accessibility: 48dp targets, content descriptions (including row titles in the
+  reorder label), shuffle state description, two-line ellipsis, and a two-row header
+  at fontScale >= 1.3 so the badge cannot overflow.
+
+## Deviations and limitations
+1. Sheet body is `#141414`, not the HTML's `#222222`; `#222222` is used for rows.
+   The header glass then sits on the same dark as the page.
+2. Row minimum height is 72dp; the HTML row content is 60dp (44dp art + 16dp
+   padding). The owner chose 72dp.
+3. Header/play/handle are 48dp explicit targets, not the HTML's 40/44/36dp visuals.
+4. Soft shadows, backdrop blur, the HTML's 48dp page spacer, full-bleed artwork
+   backdrop, and a top-only sheet border are not reproduced inside the modal sheet.
+5. The current track is a Now Playing card, not a list row; the equalizer sits beside
+   the “Now playing” label and fills the card artwork slot when there is no artwork.
+   The old non-interactive current row was removed.
+6. “Playing from …” is retained although the HTML does not show it.
+7. 4b per-row quality is not available: `QueueEntry` carries no MIME/bitrate, and the
+   hard rules forbid changing `playback/`/`data/`/`domain/`/ViewModel logic. Quality
+   is derived only from `state.currentSong` (bitrate + MIME) on the Now Playing card.
+   If metadata is absent, no quality text is shown.
+8. At fontScale >= 1.3 the header uses a two-row layout (nav row + full-width badge);
+   below 1.3 it is the design's single centred row. The badge ellipsizes if needed.
+9. No emulator/device was attached, so no screenshots were captured and no visual
+   inspection was performed. “Not visually inspected” applies to every visual claim.
+
+## Verification
+- `:app:compileDebugKotlin` — BUILD SUCCESSFUL. One warning: the pre-existing
+  deprecated `rememberSwipeToDismissBoxState(confirmValueChange = ...)` in
+  `UpNextSheet`.
+- `:app:testDebugUnitTest` — 70 tests, 0 failures, 0 errors.
+- `:app:assembleDebug` — BUILD SUCCESSFUL; APK at
+  `app/build/outputs/apk/debug/app-debug.apk` (27,365,992 bytes).
+- `:app:lintDebug` — BUILD SUCCESSFUL, 0 errors.
+- Build required temporarily normalizing `gradlew` to LF for WSL; it was restored to
+  HEAD and shows no diff.
+- `adb devices` was empty; no device/emulator screenshots were taken.
+
+## Unverified
+- Visual match to the Stitch HTML (no image inspection).
+- FontScale 2.0 layout on a real device; the two-row header and two-line row text
+  are code-reviewed only.
+- Gesture routing after the row rewrite (jump/swipe/reorder) is inherited from the
+  previous implementation but was not device-tested.
+- Per-row quality metadata is absent by design (see 7).
+- No screenshots exist for 1/3/30 tracks, empty queue, current row, or font scales.
