@@ -83,6 +83,19 @@
     <string name="sleep_timer_cancel">Cancel timer</string>
     <string name="sleep_timer_remaining">Sleep timer: %1$s remaining</string>
     <string name="sleep_timer_ends_with_track">Sleep timer ends with the current track</string>
+    <!-- Sleep Timer sheet (circular dial design) -->
+    <string name="sleep_timer_preset_short">%1$dm</string>
+    <string name="sleep_timer_format_minutes">%1$d min</string>
+    <string name="sleep_timer_format_hours">%1$d hr</string>
+    <string name="sleep_timer_format_hours_minutes">%1$dh %2$dm</string>
+    <string name="sleep_timer_stops_at">Stops at %1$s</string>
+    <string name="sleep_timer_finish_song">Finish the current song</string>
+    <string name="sleep_timer_fade_out">Fade out</string>
+    <string name="sleep_timer_dial">Sleep timer duration</string>
+    <string name="sleep_timer_increase">Increase timer by 5 minutes</string>
+    <string name="sleep_timer_decrease">Decrease timer by 5 minutes</string>
+    <string name="switch_on">On</string>
+    <string name="switch_off">Off</string>
 
     <string name="already_in_playlist">Already in playlist</string>
     <string name="create_playlist">New playlist</string>

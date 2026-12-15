@@ -261,12 +261,33 @@ Console steps.
 - [x] `assembleDebug testDebugUnitTest lintDebug` and `assembleRelease` PASS; signed release APK copied to `Desktop/Rythm-release-signed.apk`.
 - [ ] Emulator visual checkpoint screenshots not produced: no ADB/AVD reachable in this environment. Remaining visual diffs are recorded in `docs/design/DIFF.md` (image shadow, action-item backgrounds, landscape thumb opacity).
 
-### Up Next restyle (feat/ui-up-next)
-- [x] Stage 1 — `docs/design/SPEC_UPNEXT.md` written from the supplied Stitch HTML (dark sheet, header back/badge/shuffle, Now Playing card, 44dp art, ~72dp rows, duration in subtitle, drag tip, empty/no-art states). Owner answers recorded: 1a modal sheet, 2b dark palette, 3b design header, 4b quality when metadata exists, 5a design row geometry.
-- [x] Stage 2 — dark Up Next tokens added to `CinemaTokens.kt` (surfaces, border, muted, coral play/ring, header glass, row hover, destructive) and new strings added (`up_next_badge`, `up_next_back`, `up_next_shuffle`, drag tips, empty body, play/pause track, `reorder_row`, `unknown_artist`).
-- [x] Stage 3 — `UpNextSheet.kt` rewritten: dark header (back/48dp, offline-queue badge, shuffle toggle), Now Playing card (48dp art/equalizer, 16/22 title, album·duration·quality, 48dp play/pause), upcoming-only 44dp-art/72dp-min rows with 48dp handles and duration in subtitle, drag tip, empty/no-art states. Kept jump, swipe-remove, drag-reorder-when-shuffle-off, equalizer on the current card, and “Playing from …”.
-- [x] Stage 4 — behaviour/motion preservation: jump, swipe-remove, handle drag reorder (shuffle off), shuffle toggle, play/pause and equalizer all retained; press scale now respects `rememberAnimationsEnabled`; DECISIONS.md records the 4b QueueEntry limitation, the card-vs-row current-track choice, “Playing from …” retention, and 48/48 hit-size decisions.
-- [x] Stage 5 — quality/a11y: quality label from `currentSong` bitrate/MIME on the Now Playing card; 48dp explicit targets for header/play/handle; shuffle state description; content descriptions including row titles; fontScale >= 1.3 switches the header to a two-row layout to prevent badge overflow; SPEC/DECISIONS updated.
-- [x] Stage 6 — one build pass after fixing a duplicate `unknown_artist` string and missing imports/48dp constants: `compileDebugKotlin`, `testDebugUnitTest`, `assembleDebug`, `lintDebug` all BUILD SUCCESSFUL. 70 unit tests, 0 failures/0 errors. lintDebug passed with no errors; one pre-existing deprecation warning for `rememberSwipeToDismissBoxState(confirmValueChange)` in UpNextSheet. APK: `app/build/outputs/apk/debug/app-debug.apk` (27,365,992 bytes). gradlew was temporarily LF-normalized for the WSL build and restored to HEAD; no diff.
-- [x] Stage 7 — no emulator/device attached (`adb devices` empty), so screenshots were skipped per the brief. No visual inspection; all visual claims are unverified.
-- [x] Stage 8 — `docs/design/DIFF.md` and `docs/UPNEXT_REPORT.md` written; PR #21 open (not merged): https://github.com/Tech-Palle/Rythm/pull/21
+## Sleep Timer sheet redesign (`feat/ui-sleep-timer`, 16 Dec 2026)
+
+Source: the supplied Stitch HTML `rythm_now_playing_sleep_timer/code.html`
+(different from the older Cinema HTML sheet). Implemented as-is on the Now
+Playing screen; see `docs/design/SLEEP_TIMER.md` for the token mapping and
+deviations.
+
+- [x] Dark compact sheet: grabber, Playfair headline, 176dp circular dial with
+  24 ticks / progress arc / draggable knob, live `Stops at` time.
+- [x] 5m/10m/15m/30m presets with active state, `Finish the current song` and
+  `Fade out` switches (on by default, as in the HTML), Cancel/Set actions.
+- [x] Missing functionality: `SleepTimerOptions` in `SleepTimerController`
+  (finish-at-end-of-track and fade toggles) carried by
+  `PlayerEvent.StartSleepTimer`; old callers keep their defaults.
+- [x] Tests: `SleepTimerFormatTest` (3) + 2 new controller option cases.
+- [x] `assembleDebug testDebugUnitTest lintDebug` PASS (75 tests, 0 failures;
+  lint 0 errors). No device/emulator used — visual match not claimed.
+- [ ] Owner device pass: dial drag, switch behaviour, Set/Cancel, rotation.
+
+## Up Next polishing (`feat/rythm-final`, from this point)
+
+- Scope guard: do not modify `NowPlayingScreen.kt` or the Sleep Timer sheet; upstream
+  `main` already implements them. Only `UpNextSheet.kt` and related non-player UI are in
+  scope for this pass.
+- Owner answers recorded: 3b dark-only (ignore light theme), 4a synthetic fixtures for
+  screenshots/harness with real MediaStore in the app, 5a omit unknown quality and handle
+  empty space locally, 6a dedicated Edit Playlist screen, 7a JVM screenshot harness fallback
+  allowed, 8a replace/align Up Next to the new design while preserving behaviors, 9a GitHub
+  README showcase is reference-only. Landscape deferred.
+

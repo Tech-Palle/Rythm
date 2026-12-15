@@ -1,5 +1,13 @@
 # Now Playing DIFF — Cinema portrait pass
 
+> **Sleep Timer sheet (new design).** `feat/ui-sleep-timer` replaces only the
+> Sleep Timer sheet with the Stitch "Now Playing (Sleep Timer)" HTML
+> (`rythm_now_playing_sleep_timer/code.html`): dark sheet, circular 2-hour dial,
+> 5/10/15/30 presets, Finish/Fade switches, Cancel/Set. See
+> `docs/design/SLEEP_TIMER.md`. The note in item 6 below describes the older
+> Cinema HTML and no longer applies to the sleep sheet. Everything else on this
+> page (portrait layout, waveform, transport, dock, Up Next) is unchanged.
+
 Status: implemented on `feat/ui-player-cinema`, branched from `main` at `dfaf5e6`.
 Scope: portrait Now Playing only. Landscape keeps the previous player layout; the light sheet
 palette is shared by both orientations.
