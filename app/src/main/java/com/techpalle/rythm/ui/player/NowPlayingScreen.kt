@@ -1,4 +1,4 @@
-package com.techpalle.rythm.ui.player
+﻿package com.techpalle.rythm.ui.player
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -258,50 +258,62 @@ fun NowPlayingContent(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Blurred artwork + vertical scrim behind the shared sharp cover. The blurred layer is a tiny
- * Coil request (48 px) upscaled, which is cheap on every API level; no RenderEffect is used on
- * API 26-30. Draw order is handled by `PlayerSheet`: this layer, then the sharp shared artwork,
- * then the page content.
+ * Blurred artwork card surface. Drawn inside the player card (clipped by the sheet). Always
+ * opaque at every morph progress. Uses a tiny 48px Coil request upscaled as blur (no RenderEffect).
  */
 @Composable
 internal fun CinemaPageBackground(artworkUri: String?) {
     val context = LocalContext.current
-    val request = remember(artworkUri) {
-        artworkUri?.let { uri ->
-            ImageRequest.Builder(context)
-                .data(uri)
-                .size(48)
-                .precision(Precision.INEXACT)
-                .crossfade(500)
-                .build()
-        }
-    }
     Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian)) {
-        if (request != null) {
-            AsyncImage(
-                model = request,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
+        if (artworkUri != null) {
+            val request = remember(artworkUri) {
+                ImageRequest.Builder(context)
+                    .data(artworkUri)
+                    .size(48)
+                    .precision(Precision.INEXACT)
+                    .build()
+            }
+            Crossfade(targetState = request, animationSpec = tween(500), label = "backdrop") { req ->
+                Box(Modifier.fillMaxSize()) {
+                    AsyncImage(
+                        model = req,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = 1.1f
+                                scaleY = 1.1f
+                                alpha = 0.8f
+                            },
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to CinemaTokens.Obsidian.copy(alpha = 0.35f),
+                                    0.5f to CinemaTokens.Obsidian.copy(alpha = 0.55f),
+                                    1f to CinemaTokens.Obsidian.copy(alpha = 0.95f),
+                                ),
+                            ),
+                    )
+                }
+            }
+        } else {
+            Box(
+                Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = 1.25f
-                        scaleY = 1.25f
-                        alpha = 0.9f
-                    },
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                CinemaTokens.Coral.copy(alpha = 0.12f),
+                                CinemaTokens.Obsidian,
+                            ),
+                        ),
+                    ),
             )
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.55f to CinemaTokens.Obsidian.copy(alpha = 0.55f),
-                        1f to CinemaTokens.Obsidian.copy(alpha = 0.90f),
-                    ),
-                ),
-        )
     }
 }
 
@@ -1915,3 +1927,4 @@ private fun SheetOptionButton(
         )
     }
 }
+

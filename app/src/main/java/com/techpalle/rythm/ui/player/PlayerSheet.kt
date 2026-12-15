@@ -214,15 +214,11 @@ fun PlayerSheet(
                         },
                 )
 
-                // Cinema background layer (portrait): blurred artwork + dark gradient, drawn
-                // behind the one shared sharp artwork.
-                if (composeExpanded && !geometry.isLandscape) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = frame().progress },
-                    ) {
-                        CinemaPageBackground(artworkUri = song.artworkUri)
+                // Card-surface backdrop (portrait): always opaque, clipped to the animated card.
+                if (!geometry.isLandscape) {
+                    CinemaPageBackground(artworkUri = song.artworkUri)
+                    if (showMini) {
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.20f)))
                     }
                 }
 
