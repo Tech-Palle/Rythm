@@ -13,6 +13,7 @@ interface PlaylistRepository {
 
     suspend fun create(name: String): Long
     suspend fun rename(id: Long, name: String)
+    suspend fun updateDetails(id: Long, name: String, description: String)
     suspend fun setArtwork(id: Long, uri: String)
     suspend fun delete(id: Long)
     suspend fun undoLastDelete()
@@ -22,4 +23,5 @@ interface PlaylistRepository {
     suspend fun removeSongEverywhere(songId: Long)
     suspend fun clear(playlistId: Long)
     suspend fun reorder(playlistId: Long, orderedItemIds: List<Long>)
+    suspend fun replaceItems(playlistId: Long, items: List<PlaylistSong>)
 }

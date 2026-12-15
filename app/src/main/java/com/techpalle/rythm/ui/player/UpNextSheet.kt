@@ -69,7 +69,6 @@ import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.QueueEntry
-import com.techpalle.rythm.playback.QueueSource
 import com.techpalle.rythm.playback.UpNextLogic
 import com.techpalle.rythm.ui.components.EqualizerIndicator
 import com.techpalle.rythm.ui.components.formatDuration
@@ -81,8 +80,8 @@ private val UpNextHorizontal = 20.dp
 private val UpNextTop = 20.dp
 private val UpNextBottom = 16.dp
 private val UpNextGap = 8.dp
-private val UpNextRowHeight = 72.dp
-private val UpNextRowCorner = 16.dp
+private val UpNextRowHeight = 60.dp
+private val UpNextRowCorner = 12.dp
 private val UpNextArt = 44.dp
 private val UpNextHandle = 48.dp
 private val UpNextHeaderButton = 48.dp
@@ -140,18 +139,23 @@ fun UpNextSheet(
                     bottom = UpNextBottom,
                 ),
         ) {
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(width = 10.dp, height = 1.dp)
+                        .clip(CircleShape)
+                        .background(CinemaTokens.UpNextBorder.copy(alpha = 0.6f)),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
             UpNextHeader(
                 onDismiss = onDismiss,
                 shuffle = state.shuffle,
                 onToggleShuffle = { onEvent(PlayerEvent.ToggleShuffle) },
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.playing_from, sourceLabel(state.queueSource)),
-                style = CinemaTokens.UpNextSubtitle,
-                color = CinemaTokens.UpNextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(12.dp))
             NowPlayingCard(
@@ -360,16 +364,32 @@ private fun NowPlayingCard(
     isPlaying: Boolean,
     onTogglePlayPause: () -> Unit,
 ) {
-    val title = currentSong?.title?.takeIf { it.isNotBlank() }
-        ?: currentEntry?.title?.takeIf { it.isNotBlank() }
-        ?: stringResource(R.string.unknown_track)
-    val albumOrArtist = currentSong?.album?.takeIf { it.isNotBlank() }
-        ?: currentSong?.artist?.takeIf { it.isNotBlank() }
-        ?: currentEntry?.artist?.takeIf { it.isNotBlank() }
-        ?: stringResource(R.string.unknown_artist)
-    val duration = currentSong?.durationMs ?: currentEntry?.durationMs ?: 0L
-    val durationText = if (duration > 0) formatDuration(duration) else ""
-    val quality = qualityLabel(currentSong)
+    val title = if (currentSong == null && currentEntry == null) {
+            stringResource(R.string.unknown_track)
+        } else {
+            currentSong?.title?.takeIf { it.isNotBlank() }
+                ?: currentEntry?.title?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.unknown_track)
+        }
+        val albumOrArtist = if (currentSong == null && currentEntry == null) {
+            stringResource(R.string.up_next_idle_subtitle)
+        } else {
+            currentSong?.album?.takeIf { it.isNotBlank() }
+                ?: currentSong?.artist?.takeIf { it.isNotBlank() }
+                ?: currentEntry?.artist?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.unknown_artist)
+        }
+        val duration = if (currentSong == null && currentEntry == null) {
+            0L
+        } else {
+            currentSong?.durationMs ?: currentEntry?.durationMs ?: 0L
+        }
+        val durationText = if (duration > 0) formatDuration(duration) else ""
+        val quality = if (currentSong == null && currentEntry == null) {
+            null
+        } else {
+            qualityLabel(currentSong)
+        }
     val subtitle = buildString {
         append(albumOrArtist)
         if (durationText.isNotEmpty()) {
@@ -448,10 +468,13 @@ private fun NowPlayingCard(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            PlayPauseButton(
-                isPlaying = isPlaying,
-                onClick = onTogglePlayPause,
-            )
+                        if (currentSong != null || currentEntry != null) {
+                            Spacer(Modifier.width(8.dp))
+                            PlayPauseButton(
+                                isPlaying = isPlaying,
+                                onClick = onTogglePlayPause,
+                            )
+                        }
         }
     }
 }
@@ -718,16 +741,3 @@ private fun EmptyUpNext(hasQueue: Boolean) {
         }
     }
 }
-
-@Composable
-private fun sourceLabel(source: QueueSource): String = stringResource(
-    when (source) {
-        QueueSource.LIBRARY -> R.string.queue_source_library
-        QueueSource.PLAYLIST -> R.string.queue_source_playlist
-        QueueSource.ALBUM -> R.string.queue_source_album
-        QueueSource.ARTIST -> R.string.queue_source_artist
-        QueueSource.GENRE -> R.string.queue_source_genre
-        QueueSource.FAVOURITES -> R.string.queue_source_favourites
-        QueueSource.SEARCH -> R.string.queue_source_search
-    },
-)

@@ -119,6 +119,8 @@ fun PlaylistScreen(
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
 
     val selectedPlaylist = state.playlists.firstOrNull { it.id == state.selectedId }
+    val editingId = state.editingId
+    val editingPlaylist = state.playlists.firstOrNull { it.id == editingId }
 
     val artworkLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -134,90 +136,110 @@ fun PlaylistScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            RythmTopBar(
-                title = selectedPlaylist?.name ?: stringResource(R.string.playlists_title),
-                scrollBehavior = scrollBehavior,
-                actions = {
-                    if (state.selectedId == null) {
-                        IconButton(onClick = { showCreateDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = stringResource(R.string.create_playlist),
-                            )
+            if (state.editingId == null) {
+                RythmTopBar(
+                    title = selectedPlaylist?.name ?: stringResource(R.string.playlists_title),
+                    scrollBehavior = scrollBehavior,
+                    actions = {
+                        if (state.selectedId == null) {
+                            IconButton(onClick = { showCreateDialog = true }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = stringResource(R.string.create_playlist),
+                                )
+                            }
+                            TextButton(
+                                onClick = { onEvent(PlaylistEvent.ToggleView) },
+                            ) {
+                                Text(if (state.gridView) stringResource(R.string.list) else stringResource(R.string.grid))
+                            }
+                        } else {
+                            IconButton(
+                                onClick = {
+                                    selectedPlaylist?.let { onEvent(PlaylistEvent.EnterEdit(it.id)) }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = stringResource(R.string.edit_playlist),
+                                )
+                            }
+                            TextButton(onClick = {
+                                onEvent(PlaylistEvent.SortSongs(state.selectedId))
+                            }) {
+                                Text(stringResource(R.string.sort_songs))
+                            }
+                            TextButton(onClick = {
+                                onEvent(PlaylistEvent.RemoveDuplicates(state.selectedId))
+                            }) {
+                                Text(stringResource(R.string.remove_duplicates))
+                            }
+                            TextButton(onClick = {
+                                artworkLauncher.launch(PickVisualMediaRequest())
+                            }) {
+                                Text(stringResource(R.string.set_artwork))
+                            }
                         }
-                        TextButton(
-                            onClick = { onEvent(PlaylistEvent.ToggleView) },
-                        ) {
-                            Text(if (state.gridView) stringResource(R.string.list) else stringResource(R.string.grid))
-                        }
-                    } else {
-                        IconButton(onClick = { renameTarget = selectedPlaylist }) {
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                contentDescription = stringResource(R.string.rename),
-                            )
-                        }
-                        TextButton(onClick = {
-                            onEvent(PlaylistEvent.SortSongs(state.selectedId))
-                        }) {
-                            Text(stringResource(R.string.sort_songs))
-                        }
-                        TextButton(onClick = {
-                            onEvent(PlaylistEvent.RemoveDuplicates(state.selectedId))
-                        }) {
-                            Text(stringResource(R.string.remove_duplicates))
-                        }
-                        TextButton(onClick = {
-                            artworkLauncher.launch(PickVisualMediaRequest())
-                        }) {
-                            Text(stringResource(R.string.set_artwork))
-                        }
-                    }
-                },
-            )
+                    },
+                )
+            }
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-        ) {
-            if (state.selectedId == null) {
-                CountActionHeader(
-                    countText = countLabel(
-                        state.playlists.size,
-                        R.string.playlist_count_one,
-                        R.string.playlist_count_other,
-                    ),
-                ) {
-                    SortMenu(
-                        options = playlistSortOptions(),
-                        selectedKey = state.playlistSort.key,
-                        ascending = state.playlistSort.ascending,
-                        onSelectKey = { onEvent(PlaylistEvent.SortKeySelected(it)) },
-                        onSelectDirection = { onEvent(PlaylistEvent.SortDirectionSelected(it)) },
+        if (editingId != null && editingPlaylist != null) {
+            EditPlaylistScreen(
+                playlist = editingPlaylist,
+                songs = state.songs,
+                songById = songById,
+                onSave = { newName, newDescription, newArtwork, items ->
+                    onEvent(PlaylistEvent.SavePlaylist(editingId, newName, newDescription, newArtwork, items))
+                },
+                onBack = { onEvent(PlaylistEvent.ExitEdit) },
+                onDelete = { onEvent(PlaylistEvent.Delete(editingId)) },
+                modifier = Modifier.padding(padding),
+            )
+        } else {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+            ) {
+                if (state.selectedId == null) {
+                    CountActionHeader(
+                        countText = countLabel(
+                            state.playlists.size,
+                            R.string.playlist_count_one,
+                            R.string.playlist_count_other,
+                        ),
+                    ) {
+                        SortMenu(
+                            options = playlistSortOptions(),
+                            selectedKey = state.playlistSort.key,
+                            ascending = state.playlistSort.ascending,
+                            onSelectKey = { onEvent(PlaylistEvent.SortKeySelected(it)) },
+                            onSelectDirection = { onEvent(PlaylistEvent.SortDirectionSelected(it)) },
+                        )
+                    }
+                    PlaylistList(state.playlists, onEvent) { renameTarget = it }
+                } else {
+                    PlaylistDetail(
+                        state = state,
+                        onEvent = onEvent,
+                        songById = songById,
+                        onSongClick = onSongClick,
+                        onGoToAlbum = onGoToAlbum,
+                        onGoToArtist = onGoToArtist,
+                        onAddToPlaylist = onAddToPlaylist,
+                        onPlayNext = onPlayNext,
+                        onShare = onShare,
+                        onDetails = { detailsSong = it },
+                        onDeleteRequest = { deleteCandidate = it },
+                        currentSongId = currentSongId,
+                        isPlaying = isPlaying,
+                        favouriteIds = favouriteIds,
+                        onToggleFavourite = onToggleFavourite,
                     )
                 }
-                PlaylistList(state.playlists, onEvent) { renameTarget = it }
-            } else {
-                PlaylistDetail(
-                    state = state,
-                    onEvent = onEvent,
-                    songById = songById,
-                    onSongClick = onSongClick,
-                    onGoToAlbum = onGoToAlbum,
-                    onGoToArtist = onGoToArtist,
-                    onAddToPlaylist = onAddToPlaylist,
-                    onPlayNext = onPlayNext,
-                    onShare = onShare,
-                    onDetails = { detailsSong = it },
-                    onDeleteRequest = { deleteCandidate = it },
-                    currentSongId = currentSongId,
-                    isPlaying = isPlaying,
-                    favouriteIds = favouriteIds,
-                    onToggleFavourite = onToggleFavourite,
-                )
             }
         }
     }
