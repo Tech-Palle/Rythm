@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -83,11 +84,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -105,6 +111,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -258,63 +265,101 @@ fun NowPlayingContent(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Blurred artwork card surface. Drawn inside the player card (clipped by the sheet). Always
- * opaque at every morph progress. Uses a tiny 48px Coil request upscaled as blur (no RenderEffect).
+ * Artwork-derived gradient backdrop. Drawn inside the player card (clipped by the sheet).
+ * Uses extracted Palette colors (not a blurred/stretched copy of the artwork) and animates
+ * smoothly when the song changes.
  */
 @Composable
-internal fun CinemaPageBackground(artworkUri: String?) {
-    val context = LocalContext.current
-    Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian)) {
-        if (artworkUri != null) {
-            val request = remember(artworkUri) {
-                ImageRequest.Builder(context)
-                    .data(artworkUri)
-                    .size(48)
-                    .precision(Precision.INEXACT)
-                    .build()
-            }
-            Crossfade(targetState = request, animationSpec = tween(500), label = "backdrop") { req ->
-                Box(Modifier.fillMaxSize()) {
-                    AsyncImage(
-                        model = req,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = 1.1f
-                                scaleY = 1.1f
-                                alpha = 0.8f
-                            },
-                    )
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to CinemaTokens.Obsidian.copy(alpha = 0.35f),
-                                    0.5f to CinemaTokens.Obsidian.copy(alpha = 0.55f),
-                                    1f to CinemaTokens.Obsidian.copy(alpha = 0.95f),
-                                ),
-                            ),
-                    )
-                }
-            }
-        } else {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                CinemaTokens.Coral.copy(alpha = 0.12f),
-                                CinemaTokens.Obsidian,
-                            ),
-                        ),
-                    ),
-            )
-        }
+internal fun CinemaPageBackground(songId: Long, artworkUri: String?) {
+    val fallback = defaultPlayerColors(
+        primary = CinemaTokens.Coral,
+        surface = CinemaTokens.Obsidian,
+        onSurface = CinemaTokens.Ivory,
+        onSurfaceVariant = CinemaTokens.Muted,
+    )
+    val extracted = if (artworkUri.isNullOrBlank()) {
+        fallback
+    } else {
+        rememberPlayerArtworkColors(
+            songId = songId,
+            artworkUri = artworkUri,
+            isDark = true,
+            colorScheme = MaterialTheme.colorScheme,
+        )
     }
+    // Keep the gradient dark/subtle so Cinema text stays readable.
+    val topTarget = lerp(CinemaTokens.Obsidian, extracted.container, 0.55f)
+    val midTarget = lerp(CinemaTokens.Obsidian, extracted.accent, 0.22f)
+    val bottomTarget = CinemaTokens.Obsidian
+    val top by animateColorAsState(topTarget, animationSpec = tween(500), label = "bgTop")
+    val mid by animateColorAsState(midTarget, animationSpec = tween(500), label = "bgMid")
+    val bottom by animateColorAsState(bottomTarget, animationSpec = tween(500), label = "bgBottom")
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to top,
+                    0.55f to mid,
+                    1f to bottom,
+                ),
+            ),
+    )
+}
+
+private val ThinChevron: ImageVector by lazy {
+    ImageVector.Builder(
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        )
+            .apply {
+                path(
+                    name = "",
+                    fill = SolidColor(Color.Transparent),
+                    fillAlpha = 0f,
+                    stroke = SolidColor(Color.White),
+                    strokeAlpha = 1f,
+                    strokeLineWidth = 2f,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                ) {
+                moveTo(15.5f, 4.5f)
+                lineTo(8f, 12f)
+                lineTo(15.5f, 21.5f)
+                close()
+            }
+        }
+        .build()
+}
+
+private val ThinMoon: ImageVector by lazy {
+    ImageVector.Builder(
+            defaultWidth = 20.dp,
+            defaultHeight = 20.dp,
+            viewportWidth = 20f,
+            viewportHeight = 20f,
+        )
+            .apply {
+                path(
+                    name = "",
+                    fill = SolidColor(Color.Transparent),
+                    fillAlpha = 0f,
+                    stroke = SolidColor(Color.White),
+                    strokeAlpha = 1f,
+                    strokeLineWidth = 1.8f,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                ) {
+                moveTo(10f, 2f)
+                quadTo(18f, 8f, 10f, 18f)
+                quadTo(14f, 10f, 10f, 2f)
+                close()
+            }
+        }
+        .build()
 }
 
 @Composable
@@ -352,8 +397,11 @@ private fun CinemaNowPlaying(
         )
         val gap = layout.gapDp.dp
         val side = layout.sideDp.dp
-        val coverTop = layout.coverTopDp.dp
-        val headerHeight = layout.headerHeightDp.dp
+                val coverTop = layout.coverTopDp.dp
+                val coverLeft = with(density) { ((maxWidth.value - layout.sideDp) / 2f).dp }
+                val coverLeftPx = with(density) { coverLeft.roundToPx() }
+                val coverTopPx = with(density) { coverTop.roundToPx() }
+                val headerHeight = layout.headerHeightDp.dp
         val contentHeight = layout.contentHeightDp.dp
         val dockHeight = layout.dockHeightDp.dp
 
@@ -412,12 +460,10 @@ private fun CinemaNowPlaying(
         Box(Modifier.fillMaxSize()) {
             // Swipe area covers the cover rect (not full-bleed 66%).
             ArtworkSwipeArea(
-                modifier = Modifier
-                    .padding(top = coverTop)
-                    .fillMaxWidth()
-                    .height(side)
-                    .padding(horizontal = ((this@BoxWithConstraints.maxWidth - side) / 2).coerceAtLeast(0.dp)),
-                window = window,
+                            modifier = Modifier
+                                .offset { IntOffset(coverLeftPx, coverTopPx) }
+                                .size(side),
+                            window = window,
                 onSwipeNext = { onEvent(PlayerEvent.Next) },
                 onSwipePrevious = { onEvent(PlayerEvent.Previous) },
             )
@@ -479,22 +525,23 @@ private fun CinemaHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         GlassIconButton(
-            icon = Icons.Filled.KeyboardArrowDown,
-            contentDescription = stringResource(R.string.minimize_player),
-            onClick = onCollapse,
-        )
+                            icon = ThinChevron,
+                            contentDescription = stringResource(R.string.minimize_player),
+                            onClick = onCollapse,
+                        )
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             AudioBadge(album = album)
         }
         GlassIconButton(
-            icon = Icons.Filled.Bedtime,
-            contentDescription = stringResource(R.string.sleep_timer),
-            onClick = onOpenSleepTimer,
-            stateDescription = stringResource(
-                if (timerActive) R.string.sleep_timer_on else R.string.sleep_timer_off,
-            ),
-            showDot = timerActive,
-        )
+                            icon = ThinMoon,
+                            contentDescription = stringResource(R.string.sleep_timer),
+                            onClick = onOpenSleepTimer,
+                            stateDescription = stringResource(
+                                if (timerActive) R.string.sleep_timer_on else R.string.sleep_timer_off,
+                            ),
+                            showDot = timerActive,
+                            iconSize = 20.dp,
+                        )
     }
 }
 
@@ -540,6 +587,7 @@ private fun GlassIconButton(
     onClick: () -> Unit,
     stateDescription: String? = null,
     showDot: Boolean = false,
+    iconSize: Dp = 24.dp,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -570,13 +618,12 @@ private fun GlassIconButton(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier
-                .size(CinemaTokens.GlassButtonSize)
-                .shadow(CinemaTokens.GlassElevation, shape, clip = false)
-                .clip(shape)
-                .background(fill)
-                .border(1.dp, CinemaTokens.GlassBorder, shape)
-                .drawWithContent {
+                    modifier = Modifier
+                        .size(CinemaTokens.GlassButtonSize)
+                        .clip(shape)
+                        .background(fill)
+                        .border(1.dp, CinemaTokens.GlassBorder, shape)
+                        .drawWithContent {
                     drawContent()
                     drawLine(
                         color = CinemaTokens.GlassHighlight,
@@ -588,11 +635,11 @@ private fun GlassIconButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = CinemaTokens.Ivory,
-                modifier = Modifier.size(24.dp),
-            )
+                            imageVector = icon,
+                            contentDescription = contentDescription,
+                            tint = CinemaTokens.Ivory,
+                            modifier = Modifier.size(iconSize),
+                        )
             if (showDot) {
                 Box(
                     Modifier
@@ -1916,4 +1963,7 @@ private fun SheetOptionButton(
         )
     }
 }
+
+
+
 
