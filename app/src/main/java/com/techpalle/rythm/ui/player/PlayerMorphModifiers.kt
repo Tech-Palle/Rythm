@@ -2,6 +2,12 @@ package com.techpalle.rythm.ui.player
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
@@ -52,6 +58,29 @@ internal fun Modifier.playerArt(
             }
         }
     }
+
+/**
+ * Vertical fade mask for the full-bleed Cinema artwork: fully opaque for the top third of the
+ * art rect, then a linear fade to [bottomAlpha] at the bottom. It must be applied inside the
+ * [playerArt] clip; the alpha is read in the draw phase so a drag does not recompose.
+ */
+internal fun Modifier.artFadeMask(bottomAlpha: () -> Float): Modifier =
+    this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.White,
+                    MASK_FADE_START to Color.White,
+                    1f to Color.White.copy(alpha = bottomAlpha().coerceIn(0f, 1f)),
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+
+/** The design masks from 22% of the screen to 66%: within the 66%-tall art rect that is 1/3. */
+private const val MASK_FADE_START = 0.33f
 
 /**
  * The expanded page: laid out at full root size ([PlayerFrame.page]) and translated by

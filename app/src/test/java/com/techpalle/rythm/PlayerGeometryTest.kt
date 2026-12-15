@@ -54,17 +54,18 @@ class PlayerGeometryTest {
         assertEquals(1080f, frame.sheet.right, 0.01f)
         assertEquals(2400f, frame.sheet.bottom, 0.01f)
 
-        // The resting artwork slot is where the page expects it, and the page is not offset.
-        // Spec caps portrait artwork at 340dp (680px at density 2) and centers it.
-        assertEquals(200f, frame.art.left, 0.01f)
-        assertEquals(188f, frame.art.top, 0.01f)
-        assertEquals(680f, frame.art.width, 0.01f)
+        // The resting artwork slot is full-bleed behind the page and the page is not offset.
+        // CINEMA_PLAYER.md: expanded rect (0, 0, rootWidth, 0.66 x rootHeight), corner 0.
+        assertEquals(0f, frame.art.left, 0.01f)
+        assertEquals(0f, frame.art.top, 0.01f)
+        assertEquals(1080f, frame.art.width, 0.01f)
+        assertEquals(1584f, frame.art.height, 0.01f)
         assertEquals(0f, frame.pageOffsetY, 0.001f)
 
         assertEquals(0f, frame.miniAlpha, 0.001f)
         assertEquals(1f, frame.expandedAlpha, 0.001f)
         assertEquals(0f, frame.sheetCorner.value, 0.001f)
-        assertEquals(16f, frame.artCorner.value, 0.01f)
+        assertEquals(0f, frame.artCorner.value, 0.01f)
         assertEquals(0f, frame.page.left, 0.01f)
         assertEquals(1080f, frame.page.width, 0.01f)
         assertEquals(2400f, frame.page.height, 0.01f)
@@ -139,26 +140,28 @@ class PlayerGeometryTest {
         assertTrue(frame.art.left >= 48f)
         assertTrue(frame.art.right <= 2400f - 48f)
         assertTrue(frame.art.height <= 1080f - 60f - 48f)
-        // Beside the controls, not above them.
+        // Beside the controls, not above them, and still square with the 12dp corner.
         assertTrue(frame.art.centerX < 2400f / 2f)
+        assertEquals(frame.art.width, frame.art.height, 0.01f)
+        assertEquals(12f, frame.artCorner.value, 0.01f)
     }
 
     @Test
-    fun `short screens shrink the artwork rather than the controls`() {
-        val short = PlayerGeometry(
-            rootWidth = 720f,
-            rootHeight = 1000f,
-            statusTop = 48f,
-            bottomInset = 24f,
+    fun `font scale does not change the full bleed portrait artwork`() {
+        val scaled = PlayerGeometry(
+            rootWidth = 1080f,
+            rootHeight = 2400f,
+            statusTop = 60f,
+            bottomInset = 48f,
             leftInset = 0f,
             rightInset = 0f,
-            bottomBarHeight = 160f,
+            bottomBarHeight = 220f,
             density = 2f,
-            fontScale = 1f,
+            fontScale = 2f,
         )
-        val expanded = short.frameAt(1f)
-        // The slot ends above the control block (fixed 244dp at 2x density plus two text lines).
-        val controlBlock = (244f + 32f + 24f) * 2f
-        assertTrue(expanded.art.bottom + controlBlock <= 1000f - 24f + 0.01f)
+        val expanded = scaled.frameAt(1f)
+        assertEquals(1080f, expanded.art.width, 0.01f)
+        assertEquals(1584f, expanded.art.height, 0.01f)
+        assertEquals(0f, expanded.pageOffsetY, 0.001f)
     }
 }
