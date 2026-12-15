@@ -3,6 +3,10 @@
 Source of truth: `docs/design/screens/now-playing-portrait-dark.html` and `now-playing-landscape-dark.html`.
 Numbers are taken from HTML/Tailwind classes/CSS, not by eyeballing PNG.
 
+> Portrait Now Playing is now the "Cinema" design: `docs/design/CINEMA_PLAYER.md` and
+> `screens/now-playing-cinema.html` supersede this SPEC for the portrait page. The landscape
+> notes below remain the reference for landscape.
+
 ## Frame / conversion
 - Portrait reference frame: mobile 360-430dp class (`max-w-md`, 780x1768 screenshot). Use **1 Tailwind spacing unit = 4dp/px** and **1:1 px-to-dp** (no scaling).
 - Landscape reference frame: desktop-class screenshot (2560x2048) but layout is mobile-landscape; use same px-to-dp 1:1 for component sizes and keep responsive flex structure.

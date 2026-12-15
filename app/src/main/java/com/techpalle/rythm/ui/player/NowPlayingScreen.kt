@@ -1,11 +1,20 @@
 package com.techpalle.rythm.ui.player
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,15 +22,21 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -32,8 +47,8 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -43,14 +58,14 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,25 +77,38 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.playback.PlayerUiState
@@ -90,18 +118,23 @@ import com.techpalle.rythm.playback.UpNextLogic
 import com.techpalle.rythm.ui.components.ActionButtonLayout
 import com.techpalle.rythm.ui.components.PlayerActionButton
 import com.techpalle.rythm.ui.components.formatDuration
+import com.techpalle.rythm.ui.theme.CinemaTokens
 import com.techpalle.rythm.ui.theme.NowPlayingTokens
+import com.techpalle.rythm.ui.theme.RythmMotion
 import com.techpalle.rythm.ui.theme.favouriteTint
+import com.techpalle.rythm.ui.theme.rememberAnimationsEnabled
 import kotlinx.coroutines.launch
 
 /**
  * Full-player page, hosted by `PlayerSheet` at the expanded end of the morph. The page is laid
  * out at full screen size and translated by the host to follow the shared artwork, so the
- * title, progress and controls rise with the card. The artwork slot below the top row is empty:
- * the single shared artwork is drawn by `PlayerSheet` at exactly that position.
+ * content rises with the card.
  *
- * All layout positions come from [geometry] so the resting page and the geometry's expanded
- * artwork slot always agree, on any screen size, orientation and font scale.
+ * Portrait follows the "Cinema" design in `docs/design/CINEMA_PLAYER.md`: a fixed dark page with
+ * a full-bleed shared artwork background, a glass top bar, a waveform scrubber, the cinematic
+ * transport row and a bottom queue dock. Landscape keeps the previous player layout. The shared
+ * sharp artwork is still owned by `PlayerSheet`; this page only draws the blurred background
+ * layer (portrait) and the content above the artwork.
  */
 @Composable
 fun NowPlayingContent(
@@ -140,11 +173,6 @@ fun NowPlayingContent(
             repeat = state.repeat,
         )
     }
-    val coverSize = with(density) { geometry.expandedArtSize.toDp() }
-    val statusTop = with(density) { geometry.statusTop.toDp() }
-    val bottomInset = with(density) { geometry.bottomInset.toDp() }
-    val leftInset = with(density) { geometry.leftInset.toDp() }
-    val rightInset = with(density) { geometry.rightInset.toDp() }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -167,27 +195,9 @@ fun NowPlayingContent(
         }
     }
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val artworkColors = rememberPlayerArtworkColors(
-        songId = song.id,
-        artworkUri = song.artworkUri,
-        isDark = isDark,
-        colorScheme = MaterialTheme.colorScheme,
-    )
-    val tint by animateColorAsState(
-        targetValue = artworkColors.container,
-        animationSpec = com.techpalle.rythm.ui.theme.RythmMotion.artworkTintCrossfade,
-        label = "playerTint",
-    )
-    val accent by animateColorAsState(
-        targetValue = artworkColors.accent,
-        animationSpec = com.techpalle.rythm.ui.theme.RythmMotion.artworkTintCrossfade,
-        label = "playerAccent",
-    )
-    val baseSurface = MaterialTheme.colorScheme.surface
-
-    val controls: @Composable (Alignment.Horizontal) -> Unit = { horizontalAlignment ->
-            PlayerControls(
+    Box(Modifier.fillMaxSize()) {
+        if (geometry.isLandscape) {
+            LandscapeNowPlaying(
                 state = state,
                 positionMs = positionMs,
                 onEvent = onEvent,
@@ -196,148 +206,36 @@ fun NowPlayingContent(
                 sleepTimerState = sleepTimerState,
                 onOpenUpNext = { showUpNext = true },
                 onOpenSleepTimer = { showSleepSheet = true },
-                horizontalAlignment = horizontalAlignment,
-                accent = accent,
-                isLandscape = geometry.isLandscape,
+                onCollapse = onCollapse,
+                geometry = geometry,
+                window = window,
+            )
+        } else {
+            CinemaNowPlaying(
+                song = song,
+                state = state,
+                positionMs = positionMs,
+                onEvent = onEvent,
+                isFavourite = isFavourite,
+                onToggleFavourite = { toggleFavouriteWithUndo() },
+                sleepTimerState = sleepTimerState,
+                onOpenUpNext = { showUpNext = true },
+                onOpenSleepTimer = { showSleepSheet = true },
+                onCollapse = onCollapse,
+                geometry = geometry,
+                window = window,
             )
         }
 
-    Box(
-            Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawRect(baseSurface)
-                    // Warm/cool radial bloom behind the artwork, with the Stitch falloff.
-                    val glowAlpha = if (isDark) 0.22f else 0.10f
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                tint.copy(alpha = glowAlpha),
-                                tint.copy(alpha = glowAlpha * 0.35f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(size.width * 0.5f, size.height * 0.42f),
-                            radius = size.minDimension * 0.95f,
-                        ),
-                    )
-                    if (geometry.isLandscape) {
-                        // Landscape uses a pair of cool blooms rather than one centered wash.
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    tint.copy(alpha = glowAlpha * 0.85f),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(size.width * 0.22f, size.height * 0.52f),
-                                radius = size.maxDimension * 0.75f,
-                            ),
-                        )
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    tint.copy(alpha = glowAlpha * 0.60f),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(size.width * 0.92f, size.height * 0.92f),
-                                radius = size.maxDimension * 0.65f,
-                            ),
-                        )
-                    }
-                },
-        ) {
-        if (geometry.isLandscape) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = leftInset,
-                        end = rightInset,
-                        top = statusTop,
-                        bottom = bottomInset,
-                    ),
-            ) {
-                Row(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .padding(top = LANDSCAPE_ART_TOP_MARGIN_DP.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Spacer(Modifier.width(LANDSCAPE_ART_START_DP.dp))
-                                    ArtworkFrame(
-                                        size = coverSize,
-                                        cornerRadius = NowPlayingTokens.ArtworkLandscapeCornerRadius,
-                                    ) {
-                                        ArtworkSwipeArea(
-                                            modifier = Modifier
-                                                .width(coverSize)
-                                                .fillMaxHeight(),
-                                            window = window,
-                                            onSwipeNext = { onEvent(PlayerEvent.Next) },
-                                            onSwipePrevious = { onEvent(PlayerEvent.Previous) },
-                                        )
-                                    }
-                                    Box(
-                                        Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .widthIn(max = 448.dp)
-                                            .padding(start = 40.dp, end = 24.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        controls(Alignment.Start)
-                                    }
-                                }
-                                CollapseKnob(
-                                    onClick = onCollapse,
-                                    isLandscape = true,
-                                    modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .padding(top = 8.dp),
-                                )
-                            }
-                        } else {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(
-                                        start = leftInset + EXPANDED_SIDE_PADDING_DP.dp,
-                                        end = rightInset + EXPANDED_SIDE_PADDING_DP.dp,
-                                        top = statusTop,
-                                        bottom = bottomInset,
-                                    )
-                                    .padding(bottom = 32.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                CollapseKnob(
-                                    onClick = onCollapse,
-                                    isLandscape = false,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Spacer(Modifier.height(16.dp))
-                                ArtworkFrame(size = coverSize) {
-                                    ArtworkSwipeArea(
-                                        modifier = Modifier.size(coverSize),
-                                        window = window,
-                                        onSwipeNext = { onEvent(PlayerEvent.Next) },
-                                        onSwipePrevious = { onEvent(PlayerEvent.Previous) },
-                                    )
-                                }
-                                // The lower block sits at the bottom of the screen; the flexible spacer
-                                // keeps the artwork anchored near the top and the controls near the bottom.
-                                Spacer(Modifier.weight(1f))
-                                                                controls(Alignment.CenterHorizontally)
-                                                            }
-                                                        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp),
+        )
+    }
 
-                                                    SnackbarHost(
-                                                                            hostState = snackbarHostState,
-                                                                            modifier = Modifier
-                                                                                .align(Alignment.BottomCenter)
-                                                                                .padding(16.dp),
-                                                                        )
-                                                                                                                                            }
-
-                                                                                                                                if (showUpNext) {
+    if (showUpNext) {
         UpNextSheet(
             state = state,
             onEvent = onEvent,
@@ -355,10 +253,998 @@ fun NowPlayingContent(
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Cinema portrait
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Blurred artwork + vertical scrim behind the shared sharp cover. The blurred layer is a tiny
+ * Coil request (48 px) upscaled, which is cheap on every API level; no RenderEffect is used on
+ * API 26-30. Draw order is handled by `PlayerSheet`: this layer, then the sharp shared artwork,
+ * then the page content.
+ */
+@Composable
+internal fun CinemaPageBackground(artworkUri: String?) {
+    val context = LocalContext.current
+    val request = remember(artworkUri) {
+        artworkUri?.let { uri ->
+            ImageRequest.Builder(context)
+                .data(uri)
+                .size(48)
+                .precision(Precision.INEXACT)
+                .crossfade(500)
+                .build()
+        }
+    }
+    Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian)) {
+        if (request != null) {
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 1.25f
+                        scaleY = 1.25f
+                        alpha = 0.9f
+                    },
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.55f to CinemaTokens.Obsidian.copy(alpha = 0.55f),
+                        1f to CinemaTokens.Obsidian.copy(alpha = 0.90f),
+                    ),
+                ),
+        )
+    }
+}
+
+@Composable
+private fun CinemaNowPlaying(
+    song: com.techpalle.rythm.domain.model.Song,
+    state: PlayerUiState,
+    positionMs: State<Long>,
+    onEvent: (PlayerEvent) -> Unit,
+    isFavourite: Boolean,
+    onToggleFavourite: () -> Unit,
+    sleepTimerState: SleepTimerState,
+    onOpenUpNext: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onCollapse: () -> Unit,
+    geometry: PlayerGeometry,
+    window: TrackWindow,
+) {
+    val density = LocalDensity.current
+    val fontScale = density.fontScale
+    val statusTop = with(density) { geometry.statusTop.toDp() }
+    val bottomInset = with(density) { geometry.bottomInset.toDp() }
+    val leftInset = with(density) { geometry.leftInset.toDp() }
+    val rightInset = with(density) { geometry.rightInset.toDp() }
+    val startPadding = leftInset + CinemaTokens.PageMargin
+    val endPadding = rightInset + CinemaTokens.PageMargin
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compact = maxWidth <= 360.dp
+        // Conservative height estimate: the spacer absorbs the slack and shrinks first; when it
+        // cannot shrink below its minimum the whole content becomes scrollable (font scale 2.0
+        // on short screens), so nothing is clipped.
+        val titleLine = 34.dp * fontScale
+        val subtitleLine = 20.dp * fontScale
+        val trackRowHeight = maxOf(48.dp, titleLine + CinemaTokens.TitleArtistGap + subtitleLine)
+        val timeRowHeight = 16.dp * fontScale
+        val contentHeight = trackRowHeight +
+            CinemaTokens.MinSectionGap +
+            CinemaTokens.WaveformHeight +
+            CinemaTokens.TimeGap +
+            timeRowHeight +
+            CinemaTokens.MinSectionGap +
+            (CinemaTokens.PlaySize + CinemaTokens.PlayRingWidth * 2)
+        val queueTextHeight = 16.dp * fontScale + 18.dp * fontScale + CinemaTokens.DockVerticalPadding * 2
+        val dockHeight = CinemaTokens.DockTopPadding +
+            maxOf(CinemaTokens.DockMinHeight, queueTextHeight) +
+            CinemaTokens.DockBottomPadding +
+            bottomInset
+        val badgeHeight = 32.dp * fontScale + CinemaTokens.BadgeVerticalPadding * 2
+        val headerHeight = statusTop + CinemaTokens.HeaderTopGap + maxOf(48.dp, badgeHeight)
+        val spare = maxHeight - headerHeight - contentHeight - dockHeight
+        val maxSpacer = spare - CinemaTokens.MinSectionGap * 3
+        val scrollable = maxSpacer < CinemaTokens.ArtworkSpacerMin
+        val spacer = if (scrollable) {
+            CinemaTokens.ArtworkSpacerMin
+        } else {
+            maxSpacer.coerceAtMost(CinemaTokens.ArtworkSpacerPreferred)
+        }
+        val artworkSwipeHeight = maxHeight * PORTRAIT_ART_HEIGHT_FRACTION
+
+        Box(Modifier.fillMaxSize()) {
+            // Track swipe over the full-bleed artwork. It is the bottom layer of this stack,
+            // so the header and controls above it keep their own taps; only the empty artwork
+            // region forwards horizontal drags. No neighbour artwork is drawn here: the
+            // shared sharp image stays owned by PlayerSheet (recorded in DIFF.md).
+            ArtworkSwipeArea(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(artworkSwipeHeight),
+                window = window,
+                onSwipeNext = { onEvent(PlayerEvent.Next) },
+                onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+            )
+
+            // Top scrim above the sharp artwork, under the header.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(CinemaTokens.TopScrimHeight)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                CinemaTokens.Obsidian.copy(alpha = 0.65f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
+
+            val header: @Composable () -> Unit = {
+                CinemaHeader(
+                    album = song.album,
+                    sleepTimerState = sleepTimerState,
+                    statusTop = statusTop,
+                    startPadding = startPadding,
+                    endPadding = endPadding,
+                    onCollapse = onCollapse,
+                    onOpenSleepTimer = onOpenSleepTimer,
+                )
+            }
+            val content: @Composable () -> Unit = {
+                CinemaContent(
+                    song = song,
+                    state = state,
+                    positionMs = positionMs,
+                    onEvent = onEvent,
+                    isFavourite = isFavourite,
+                    onToggleFavourite = onToggleFavourite,
+                    compact = compact,
+                    startPadding = startPadding,
+                    endPadding = endPadding,
+                )
+            }
+            val dock: @Composable () -> Unit = {
+                CinemaDock(
+                    nextTitle = window.next?.title,
+                    onOpenUpNext = onOpenUpNext,
+                    startPadding = startPadding,
+                    endPadding = endPadding,
+                    bottomInset = bottomInset,
+                )
+            }
+
+            if (scrollable) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    header()
+                    Spacer(Modifier.height(CinemaTokens.ArtworkSpacerMin))
+                    content()
+                    Spacer(Modifier.height(CinemaTokens.MinSectionGap))
+                    dock()
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    header()
+                    Spacer(Modifier.height(spacer))
+                    content()
+                    dock()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CinemaHeader(
+    album: String,
+    sleepTimerState: SleepTimerState,
+    statusTop: Dp,
+    startPadding: Dp,
+    endPadding: Dp,
+    onCollapse: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+) {
+    val timerActive = sleepTimerState != SleepTimerState.Off
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = startPadding,
+                end = endPadding,
+                top = statusTop + CinemaTokens.HeaderTopGap,
+            )
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        GlassIconButton(
+            icon = Icons.Filled.KeyboardArrowDown,
+            contentDescription = stringResource(R.string.minimize_player),
+            onClick = onCollapse,
+        )
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            AudioBadge(album = album)
+        }
+        GlassIconButton(
+            icon = Icons.Filled.Bedtime,
+            contentDescription = stringResource(R.string.sleep_timer),
+            onClick = onOpenSleepTimer,
+            stateDescription = stringResource(
+                if (timerActive) R.string.sleep_timer_on else R.string.sleep_timer_off,
+            ),
+            showDot = timerActive,
+        )
+    }
+}
+
+@Composable
+private fun AudioBadge(album: String) {
+    val albumLabel = if (album.isBlank()) stringResource(R.string.unknown_album) else album
+    val shape = RoundedCornerShape(CinemaTokens.RadiusPill)
+    Column(
+        modifier = Modifier
+            .shadow(CinemaTokens.GlassElevation, shape, clip = false)
+            .clip(shape)
+            .background(CinemaTokens.GlassFill)
+            .border(1.dp, CinemaTokens.GlassBorder, shape)
+            .padding(
+                horizontal = CinemaTokens.BadgeHorizontalPadding,
+                vertical = CinemaTokens.BadgeVerticalPadding,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.cinema_source_badge),
+            style = CinemaTokens.BadgeSource,
+            color = CinemaTokens.Ivory.copy(alpha = 0.85f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = albumLabel,
+            style = CinemaTokens.BadgeAlbum,
+            color = CinemaTokens.Ivory,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun GlassIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    stateDescription: String? = null,
+    showDot: Boolean = false,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val fill by animateColorAsState(
+        targetValue = if (pressed) {
+            CinemaTokens.Graphite.copy(alpha = 0.40f)
+        } else {
+            CinemaTokens.GlassFill
+        },
+        animationSpec = tween(durationMillis = 100),
+        label = "glassFill",
+    )
+    val shape = RoundedCornerShape(CinemaTokens.GlassCorner)
+    Box(
+        modifier = Modifier
+            .size(CinemaTokens.GlassTouchSize)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics {
+                if (stateDescription != null) {
+                    this.stateDescription = stateDescription
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(CinemaTokens.GlassButtonSize)
+                .shadow(CinemaTokens.GlassElevation, shape, clip = false)
+                .clip(shape)
+                .background(fill)
+                .border(1.dp, CinemaTokens.GlassBorder, shape)
+                .drawWithContent {
+                    drawContent()
+                    drawLine(
+                        color = CinemaTokens.GlassHighlight,
+                        start = Offset(0f, 0.5.dp.toPx()),
+                        end = Offset(size.width, 0.5.dp.toPx()),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = CinemaTokens.Ivory,
+                modifier = Modifier.size(24.dp),
+            )
+            if (showDot) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(
+                            top = CinemaTokens.SleepDotInset,
+                            end = CinemaTokens.SleepDotInset,
+                        )
+                        .size(CinemaTokens.SleepDotSize)
+                        .clip(CircleShape)
+                        .background(CinemaTokens.Coral),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CinemaContent(
+    song: com.techpalle.rythm.domain.model.Song,
+    state: PlayerUiState,
+    positionMs: State<Long>,
+    onEvent: (PlayerEvent) -> Unit,
+    isFavourite: Boolean,
+    onToggleFavourite: () -> Unit,
+    compact: Boolean,
+    startPadding: Dp,
+    endPadding: Dp,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = startPadding, end = endPadding),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Crossfade(
+                targetState = song,
+                animationSpec = tween(durationMillis = 180),
+                label = "trackCopy",
+                modifier = Modifier.weight(1f),
+            ) { trackSong ->
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(CinemaTokens.TitleArtistGap),
+                ) {
+                    Text(
+                        text = trackSong.title,
+                        style = if (compact) CinemaTokens.TitleCompact else CinemaTokens.Title,
+                        color = CinemaTokens.Ivory,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth().basicMarquee(),
+                    )
+                    Text(
+                        text = trackSong.artist,
+                        style = CinemaTokens.Subtitle,
+                        color = CinemaTokens.Muted,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth().basicMarquee(),
+                    )
+                }
+            }
+            Spacer(Modifier.width(CinemaTokens.TrackRowGap))
+            CinemaFavouriteButton(
+                isFavourite = isFavourite,
+                onToggle = onToggleFavourite,
+            )
+        }
+
+        Spacer(Modifier.height(CinemaTokens.MinSectionGap))
+        CinemaProgress(
+            songId = song.id,
+            durationMs = state.durationMs,
+            positionMs = positionMs,
+            isBuffering = state.isBuffering,
+            onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
+        )
+        Spacer(Modifier.height(CinemaTokens.MinSectionGap))
+        CinemaTransportRow(
+            state = state,
+            onEvent = onEvent,
+            compact = compact,
+        )
+    }
+}
+
+@Composable
+private fun CinemaFavouriteButton(
+    isFavourite: Boolean,
+    onToggle: () -> Unit,
+) {
+    val animations = rememberAnimationsEnabled()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && animations) 0.95f else 1f,
+        animationSpec = if (pressed) RythmMotion.buttonPressDown() else RythmMotion.buttonPressUp(),
+        label = "favouritePress",
+    )
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(isFavourite) {
+        if (isFavourite && animations) {
+            pop.animateTo(1.2f, tween(durationMillis = 80))
+            pop.animateTo(1f, tween(durationMillis = 120))
+        }
+    }
+    val description = stringResource(
+        if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
+    )
+    val stateLabel = stringResource(
+        if (isFavourite) R.string.favourite else R.string.not_favourite,
+    )
+    val shape = RoundedCornerShape(CinemaTokens.FavouriteCorner)
+    Box(
+        modifier = Modifier
+            .size(CinemaTokens.FavouriteSize)
+            .clip(shape)
+            .background(CinemaTokens.FavouriteFill)
+            .border(1.dp, CinemaTokens.DarkBorder, shape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onToggle,
+            )
+            .semantics { stateDescription = stateLabel },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            contentDescription = description,
+            tint = CinemaTokens.Coral,
+            modifier = Modifier
+                .size(24.dp)
+                .graphicsLayer {
+                    scaleX = pressScale * pop.value
+                    scaleY = pressScale * pop.value
+                },
+        )
+    }
+}
+
+@Composable
+private fun CinemaProgress(
+    songId: Long,
+    durationMs: Long,
+    positionMs: State<Long>,
+    isBuffering: Boolean,
+    onSeek: (Long) -> Unit,
+) {
+    var draggingValue by remember(songId) { mutableStateOf<Float?>(null) }
+    val duration = durationMs.coerceAtLeast(0L)
+    val durationFloat = duration.toFloat().coerceAtLeast(1f)
+    val livePosition = positionMs.value.toFloat().coerceIn(0f, durationFloat)
+    val shown = draggingValue ?: livePosition
+    val heights = remember(songId) { WaveformShape.forSong(songId) }
+
+    WaveformSeekBar(
+        value = if (duration > 0) shown / durationFloat else 0f,
+        heights = heights,
+        durationMs = duration,
+        onValueChange = { fraction ->
+            draggingValue = (fraction * durationFloat).coerceIn(0f, durationFloat)
+        },
+        onValueChangeFinished = {
+            draggingValue?.let { value ->
+                onSeek(value.toLong())
+                draggingValue = null
+            }
+        },
+        enabled = duration > 0,
+        label = stringResource(R.string.seek_track_position),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(CinemaTokens.TimeGap))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (duration > 0) formatClock(shown.toLong())
+                else stringResource(R.string.unknown_duration),
+                style = CinemaTokens.Clock,
+                color = CinemaTokens.ElapsedTime,
+            )
+            if (isBuffering) {
+                Spacer(Modifier.width(8.dp))
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    color = CinemaTokens.Coral,
+                    strokeWidth = 2.dp,
+                )
+            }
+        }
+        Text(
+            text = if (duration > 0) formatClock(duration)
+            else stringResource(R.string.unknown_duration),
+            style = CinemaTokens.Clock,
+            color = CinemaTokens.Muted,
+        )
+    }
+}
+
+@Composable
+private fun CinemaTransportRow(
+    state: PlayerUiState,
+    onEvent: (PlayerEvent) -> Unit,
+    compact: Boolean,
+) {
+    val repeatLabel = when (state.repeat) {
+        RepeatMode.OFF -> R.string.repeat_off
+        RepeatMode.ALL -> R.string.repeat_all
+        RepeatMode.ONE -> R.string.repeat_one
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (compact) {
+            Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+        } else {
+            Arrangement.SpaceBetween
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CinemaToggleButton(
+            icon = Icons.Filled.Shuffle,
+            active = state.shuffle,
+            contentDescription = stringResource(R.string.shuffle),
+            stateDescription = stringResource(
+                if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off,
+            ),
+            onClick = { onEvent(PlayerEvent.ToggleShuffle) },
+        )
+        CinemaSkipButton(
+            icon = Icons.Filled.SkipPrevious,
+            contentDescription = stringResource(R.string.previous),
+            size = if (compact) CinemaTokens.SkipSizeCompact else CinemaTokens.SkipSize,
+            onClick = { onEvent(PlayerEvent.Previous) },
+        )
+        CinemaPlayButton(
+            isPlaying = state.isPlaying,
+            compact = compact,
+            onClick = { onEvent(PlayerEvent.TogglePlayPause) },
+        )
+        CinemaSkipButton(
+            icon = Icons.Filled.SkipNext,
+            contentDescription = stringResource(R.string.next),
+            size = if (compact) CinemaTokens.SkipSizeCompact else CinemaTokens.SkipSize,
+            onClick = { onEvent(PlayerEvent.Next) },
+        )
+        CinemaToggleButton(
+            icon = if (state.repeat == RepeatMode.ONE) {
+                Icons.Filled.RepeatOne
+            } else {
+                Icons.Filled.Repeat
+            },
+            active = state.repeat != RepeatMode.OFF,
+            contentDescription = stringResource(repeatLabel),
+            stateDescription = stringResource(repeatLabel),
+            onClick = { onEvent(PlayerEvent.CycleRepeat) },
+        )
+    }
+}
+
+@Composable
+private fun CinemaToggleButton(
+    icon: ImageVector,
+    active: Boolean,
+    contentDescription: String,
+    stateDescription: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(CinemaTokens.MinorTouchSize)
+            .clip(RoundedCornerShape(CinemaTokens.MinorCorner))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.stateDescription = stateDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(CinemaTokens.MinorControlSize)
+                .clip(RoundedCornerShape(CinemaTokens.MinorCorner))
+                .background(if (active) CinemaTokens.Slate else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (active) CinemaTokens.Coral else CinemaTokens.Muted,
+                modifier = Modifier.size(CinemaTokens.TransportToggleIconSize),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CinemaSkipButton(
+    icon: ImageVector,
+    contentDescription: String,
+    size: Dp,
+    onClick: () -> Unit,
+) {
+    val animations = rememberAnimationsEnabled()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && animations) 0.95f else 1f,
+        animationSpec = if (pressed) RythmMotion.buttonPressDown() else RythmMotion.buttonPressUp(),
+        label = "skipPress",
+    )
+    Box(
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(CinemaTokens.SkipFill)
+            .border(1.dp, CinemaTokens.SkipBorder, CircleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = CinemaTokens.Ivory,
+            modifier = Modifier.size(CinemaTokens.TransportSkipIconSize),
+        )
+    }
+}
+
+@Composable
+private fun CinemaPlayButton(
+    isPlaying: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit,
+) {
+    val animations = rememberAnimationsEnabled()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && animations) 0.95f else 1f,
+        animationSpec = if (pressed) RythmMotion.buttonPressDown() else RythmMotion.buttonPressUp(),
+        label = "playPress",
+    )
+    val ringScale = remember { Animatable(1f) }
+    var previousPlaying by remember { mutableStateOf(isPlaying) }
+    LaunchedEffect(isPlaying) {
+        if (isPlaying != previousPlaying) {
+            previousPlaying = isPlaying
+            if (animations) {
+                ringScale.animateTo(1.08f, RythmMotion.playPausePulse())
+                ringScale.animateTo(1f, RythmMotion.playPausePulse())
+            }
+        }
+    }
+
+    val playSize = if (compact) CinemaTokens.PlaySizeCompact else CinemaTokens.PlaySize
+    val totalSize = playSize + CinemaTokens.PlayRingWidth * 2
+    Box(Modifier.size(totalSize), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = ringScale.value
+                    scaleY = ringScale.value
+                }
+                .background(CinemaTokens.PlayHalo, CircleShape),
+        )
+        Box(
+            modifier = Modifier
+                .size(playSize)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .shadow(8.dp, CircleShape)
+                .clip(CircleShape)
+                .background(CinemaTokens.Terracotta)
+                .border(1.dp, CinemaTokens.PlayBorder, CircleShape)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Crossfade(
+                targetState = isPlaying,
+                animationSpec = tween(durationMillis = if (animations) 180 else 0),
+                label = "playPauseIcon",
+            ) { playing ->
+                Icon(
+                    imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(
+                        if (playing) R.string.pause else R.string.play,
+                    ),
+                    tint = Color.White,
+                    modifier = Modifier.size(CinemaTokens.TransportPlayIconSize),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CinemaDock(
+    nextTitle: String?,
+    onOpenUpNext: () -> Unit,
+    startPadding: Dp,
+    endPadding: Dp,
+    bottomInset: Dp,
+) {
+    val endOfQueue = stringResource(R.string.end_of_queue)
+    val openQueueLabel = stringResource(R.string.open_up_next_queue)
+    val animations = rememberAnimationsEnabled()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = startPadding,
+                end = endPadding,
+                top = CinemaTokens.DockTopPadding,
+                bottom = CinemaTokens.DockBottomPadding + bottomInset,
+            )
+            .heightIn(min = CinemaTokens.DockMinHeight)
+            .clip(RoundedCornerShape(CinemaTokens.DockCorner))
+            .background(CinemaTokens.QueueFill)
+            .border(1.dp, CinemaTokens.DarkBorder, RoundedCornerShape(CinemaTokens.DockCorner))
+            .clickable(role = Role.Button, onClick = onOpenUpNext)
+            .semantics { contentDescription = openQueueLabel }
+            .padding(
+                horizontal = CinemaTokens.DockHorizontalPadding,
+                vertical = CinemaTokens.DockVerticalPadding,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+            contentDescription = null,
+            tint = CinemaTokens.Coral,
+            modifier = Modifier.size(CinemaTokens.QueueIconSize),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.up_next),
+                style = CinemaTokens.DockLabel,
+                color = CinemaTokens.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Crossfade(
+                targetState = nextTitle ?: endOfQueue,
+                animationSpec = tween(durationMillis = if (animations) 180 else 0),
+                label = "dockTrack",
+            ) { title ->
+                Text(
+                    text = title,
+                    style = CinemaTokens.DockTrack,
+                    color = CinemaTokens.Ivory,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(16.dp))
+        Icon(
+            imageVector = Icons.Filled.ExpandLess,
+            contentDescription = null,
+            tint = CinemaTokens.Muted,
+            modifier = Modifier.size(CinemaTokens.ChevronIconSize),
+        )
+    }
+}
+
+/** mm:ss with a two-digit minute field, as in the design (02:14). */
+private fun formatClock(durationMs: Long): String {
+    val totalSeconds = (durationMs / 1000).coerceAtLeast(0)
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    val mm = minutes.toString().padStart(2, '0')
+    val ss = seconds.toString().padStart(2, '0')
+    return if (hours > 0) "$hours:$mm:$ss" else "$mm:$ss"
+}
+
+// ---------------------------------------------------------------------------------------------
+// Landscape (kept from the warm Stitch player; landscape is out of scope for the Cinema pass)
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun LandscapeNowPlaying(
+    state: PlayerUiState,
+    positionMs: State<Long>,
+    onEvent: (PlayerEvent) -> Unit,
+    isFavourite: Boolean,
+    onToggleFavourite: () -> Unit,
+    sleepTimerState: SleepTimerState,
+    onOpenUpNext: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onCollapse: () -> Unit,
+    geometry: PlayerGeometry,
+    window: TrackWindow,
+) {
+    val density = LocalDensity.current
+    val coverSize = with(density) { geometry.expandedArtSize.toDp() }
+    val statusTop = with(density) { geometry.statusTop.toDp() }
+    val bottomInset = with(density) { geometry.bottomInset.toDp() }
+    val leftInset = with(density) { geometry.leftInset.toDp() }
+    val rightInset = with(density) { geometry.rightInset.toDp() }
+
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val artworkColors = rememberPlayerArtworkColors(
+        songId = state.currentSong?.id ?: 0L,
+        artworkUri = state.currentSong?.artworkUri,
+        isDark = isDark,
+        colorScheme = MaterialTheme.colorScheme,
+    )
+    val tint by animateColorAsState(
+        targetValue = artworkColors.container,
+        animationSpec = RythmMotion.artworkTintCrossfade,
+        label = "playerTint",
+    )
+    val accent by animateColorAsState(
+        targetValue = artworkColors.accent,
+        animationSpec = RythmMotion.artworkTintCrossfade,
+        label = "playerAccent",
+    )
+    val baseSurface = MaterialTheme.colorScheme.surface
+
+    val controls: @Composable (Alignment.Horizontal) -> Unit = { horizontalAlignment ->
+        PlayerControls(
+            state = state,
+            positionMs = positionMs,
+            onEvent = onEvent,
+            isFavourite = isFavourite,
+            onToggleFavourite = onToggleFavourite,
+            sleepTimerState = sleepTimerState,
+            onOpenUpNext = onOpenUpNext,
+            onOpenSleepTimer = onOpenSleepTimer,
+            horizontalAlignment = horizontalAlignment,
+            accent = accent,
+            isLandscape = true,
+        )
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .drawBehind {
+                drawRect(baseSurface)
+                val glowAlpha = if (isDark) 0.22f else 0.10f
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            tint.copy(alpha = glowAlpha),
+                            tint.copy(alpha = glowAlpha * 0.35f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(size.width * 0.5f, size.height * 0.42f),
+                        radius = size.minDimension * 0.95f,
+                    ),
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            tint.copy(alpha = glowAlpha * 0.85f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(size.width * 0.22f, size.height * 0.52f),
+                        radius = size.maxDimension * 0.75f,
+                    ),
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            tint.copy(alpha = glowAlpha * 0.60f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(size.width * 0.92f, size.height * 0.92f),
+                        radius = size.maxDimension * 0.65f,
+                    ),
+                )
+            },
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(
+                    start = leftInset,
+                    end = rightInset,
+                    top = statusTop,
+                    bottom = bottomInset,
+                ),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(top = LANDSCAPE_ART_TOP_MARGIN_DP.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.width(LANDSCAPE_ART_START_DP.dp))
+                ArtworkFrame(
+                    size = coverSize,
+                    cornerRadius = NowPlayingTokens.ArtworkLandscapeCornerRadius,
+                ) {
+                    ArtworkSwipeArea(
+                        modifier = Modifier
+                            .width(coverSize)
+                            .fillMaxHeight(),
+                        window = window,
+                        onSwipeNext = { onEvent(PlayerEvent.Next) },
+                        onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+                    )
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .widthIn(max = 448.dp)
+                        .padding(start = 40.dp, end = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    controls(Alignment.Start)
+                }
+            }
+            CollapseKnob(
+                onClick = onCollapse,
+                isLandscape = true,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp),
+            )
+        }
+    }
+}
+
 /**
  * Artwork surface with the Stitch soft depth: a deep, blurred drop shadow plus the rounded
  * clip. The actual bitmap is still the single shared image drawn by [PlayerSheet]; this frame
- * only provides the shadow/glow layer behind it and does not affect the morph geometry.
+ * only provides the shadow layer behind it and does not affect the morph geometry.
  */
 @Composable
 private fun ArtworkFrame(
@@ -371,10 +1257,10 @@ private fun ArtworkFrame(
         modifier
             .size(size)
             .shadow(
-                            elevation = NowPlayingTokens.ArtworkShadowElevation,
-                            shape = RoundedCornerShape(cornerRadius),
-                            clip = false,
-                        ),
+                elevation = NowPlayingTokens.ArtworkShadowElevation,
+                shape = RoundedCornerShape(cornerRadius),
+                clip = false,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -392,61 +1278,60 @@ private fun PlayerControls(
     onOpenUpNext: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     horizontalAlignment: Alignment.Horizontal,
-        accent: Color,
-        isLandscape: Boolean,
+    accent: Color,
+    isLandscape: Boolean,
+) {
+    val song = state.currentSong ?: return
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = horizontalAlignment,
     ) {
-        val song = state.currentSong ?: return
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = horizontalAlignment,
-        ) {
-            Spacer(Modifier.height(if (isLandscape) 0.dp else 16.dp))
-            Text(
-                text = song.title,
-                style = MaterialTheme.typography.headlineMedium,
-                textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth().basicMarquee(),
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = song.artist,
-                style = NowPlayingTokens.NowPlayingArtist,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth().basicMarquee(),
-            )
-            Spacer(Modifier.height(24.dp))
+        Text(
+            text = song.title,
+            style = MaterialTheme.typography.headlineMedium,
+            textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.fillMaxWidth().basicMarquee(),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = song.artist,
+            style = NowPlayingTokens.NowPlayingArtist,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.fillMaxWidth().basicMarquee(),
+        )
+        Spacer(Modifier.height(24.dp))
 
-            ProgressSection(
-                songId = song.id,
-                durationMs = state.durationMs,
-                positionMs = positionMs,
-                isBuffering = state.isBuffering,
-                onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
-                accent = accent,
-                isLandscape = isLandscape,
-            )
+        ProgressSection(
+            songId = song.id,
+            durationMs = state.durationMs,
+            positionMs = positionMs,
+            isBuffering = state.isBuffering,
+            onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
+            accent = accent,
+            isLandscape = isLandscape,
+        )
 
-            Spacer(Modifier.height(24.dp))
-            TransportRow(
-                state = state,
-                onEvent = onEvent,
-                accent = accent,
-                isLandscape = isLandscape,
-            )
-            Spacer(Modifier.height(24.dp))
-            ActionRow(
-                isFavourite = isFavourite,
-                onToggleFavourite = onToggleFavourite,
-                sleepTimerState = sleepTimerState,
-                onOpenSleepTimer = onOpenSleepTimer,
-                onOpenUpNext = onOpenUpNext,
-                isLandscape = isLandscape,
-            )
-        }
+        Spacer(Modifier.height(24.dp))
+        TransportRow(
+            state = state,
+            onEvent = onEvent,
+            accent = accent,
+            isLandscape = isLandscape,
+        )
+        Spacer(Modifier.height(24.dp))
+        ActionRow(
+            isFavourite = isFavourite,
+            onToggleFavourite = onToggleFavourite,
+            sleepTimerState = sleepTimerState,
+            onOpenSleepTimer = onOpenSleepTimer,
+            onOpenUpNext = onOpenUpNext,
+            isLandscape = isLandscape,
+        )
     }
+}
 
 @Composable
 private fun TransportRow(
@@ -602,61 +1487,6 @@ private fun ActionRow(
                 labelStyle = labelStyle,
             )
         }
-    } else {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ActionItem(
-                icon = Icons.Filled.Bedtime,
-                active = sleepTimerState != SleepTimerState.Off,
-                contentDescription = stringResource(R.string.sleep_timer),
-                stateDescription = stringResource(
-                    if (sleepTimerState == SleepTimerState.Off) {
-                        R.string.sleep_timer_off
-                    } else {
-                        R.string.sleep_timer_on
-                    },
-                ),
-                label = sleepLabel,
-                onClick = onOpenSleepTimer,
-                isLandscape = false,
-                showLabels = showActionLabels,
-                labelStyle = labelStyle,
-                modifier = Modifier.weight(1f),
-            )
-            ActionItem(
-                icon = Icons.AutoMirrored.Filled.QueueMusic,
-                active = false,
-                contentDescription = stringResource(R.string.up_next),
-                label = stringResource(R.string.up_next),
-                onClick = onOpenUpNext,
-                isLandscape = false,
-                showLabels = showActionLabels,
-                labelStyle = labelStyle,
-                modifier = Modifier.weight(1f),
-            )
-            ActionItem(
-                icon = Icons.Filled.FavoriteBorder,
-                activeIcon = Icons.Filled.Favorite,
-                active = isFavourite,
-                activeTint = favouriteTint(),
-                popOnToggle = true,
-                contentDescription = stringResource(
-                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
-                ),
-                stateDescription = stringResource(
-                    if (isFavourite) R.string.remove_from_favourites else R.string.add_to_favourites,
-                ),
-                label = stringResource(R.string.favourite),
-                onClick = onToggleFavourite,
-                isLandscape = false,
-                showLabels = showActionLabels,
-                labelStyle = labelStyle,
-                modifier = Modifier.weight(1f),
-            )
-        }
     }
 }
 
@@ -699,9 +1529,9 @@ private fun ActionItem(
         },
         showStateIndicator = false,
         modifier = modifier.padding(
-                    horizontal = if (isLandscape) 12.dp else 8.dp,
-                    vertical = 8.dp,
-                ),
+            horizontal = if (isLandscape) 12.dp else 8.dp,
+            vertical = 8.dp,
+        ),
     )
 }
 
@@ -788,97 +1618,6 @@ private fun ArtworkSwipeArea(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SleepTimerSheet(
-    timerState: SleepTimerState,
-    onDismiss: () -> Unit,
-    onStartMinutes: (Long) -> Unit,
-    onStartEndOfTrack: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    var customText by rememberSaveable { mutableStateOf("") }
-    val customMinutes = customText.toLongOrNull()
-    val customValid = customMinutes != null && customMinutes in 1..720
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp),
-        ) {
-            Text(
-                stringResource(R.string.sleep_timer),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Spacer(Modifier.height(16.dp))
-            listOf(5, 10, 15, 30, 45, 60).chunked(3).forEach { row ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    row.forEach { minutes ->
-                        AssistChip(
-                            onClick = {
-                                onStartMinutes(minutes * 60_000L)
-                                onDismiss()
-                            },
-                            label = { Text(stringResource(R.string.sleep_timer_preset, minutes)) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-            TextButton(
-                onClick = {
-                    onStartEndOfTrack()
-                    onDismiss()
-                },
-            ) {
-                Text(stringResource(R.string.sleep_timer_end_of_track))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = customText,
-                    onValueChange = { customText = it.filter { c -> c.isDigit() } },
-                    label = { Text(stringResource(R.string.sleep_timer_minutes)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        if (customValid) {
-                            onStartMinutes(customMinutes * 60_000L)
-                            onDismiss()
-                        }
-                    },
-                    enabled = customValid,
-                ) {
-                    Text(stringResource(R.string.sleep_timer_set))
-                }
-            }
-            if (timerState != SleepTimerState.Off) {
-                Spacer(Modifier.height(16.dp))
-                TextButton(
-                    onClick = {
-                        onCancel()
-                        onDismiss()
-                    },
-                ) {
-                    Text(
-                        stringResource(R.string.sleep_timer_cancel),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun ProgressSection(
     songId: Long,
@@ -907,21 +1646,13 @@ private fun ProgressSection(
             }
         },
         enabled = duration > 0,
-                isLandscape = isLandscape,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        fillColor = if (isLandscape) {
-            MaterialTheme.colorScheme.tertiary
-        } else {
-            accent
-        },
-        thumbColor = if (isLandscape) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    accent
-                },
-                label = stringResource(R.string.seek_audio),
-                modifier = Modifier.fillMaxWidth(),
-            )
+        isLandscape = isLandscape,
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        fillColor = MaterialTheme.colorScheme.tertiary,
+        thumbColor = MaterialTheme.colorScheme.onSurface,
+        label = stringResource(R.string.seek_track_position),
+        modifier = Modifier.fillMaxWidth(),
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -944,6 +1675,243 @@ private fun ProgressSection(
             else stringResource(R.string.unknown_duration),
             style = NowPlayingTokens.NowPlayingLabel,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Light sheets (both orientations)
+// ---------------------------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SleepTimerSheet(
+    timerState: SleepTimerState,
+    onDismiss: () -> Unit,
+    onStartMinutes: (Long) -> Unit,
+    onStartEndOfTrack: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    var customText by rememberSaveable { mutableStateOf("") }
+    val customMinutes = customText.toLongOrNull()
+    val customValid = customMinutes != null && customMinutes in 1..720
+    val sheetShape = RoundedCornerShape(
+        topStart = CinemaTokens.RadiusSheet,
+        topEnd = CinemaTokens.RadiusSheet,
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = sheetShape,
+        containerColor = CinemaTokens.SheetWhite,
+        contentColor = CinemaTokens.SheetText,
+        dragHandle = null,
+        sheetMaxWidth = 448.dp,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .sheetOutline()
+                .padding(24.dp),
+        ) {
+            SheetHeader(
+                title = stringResource(R.string.sleep_timer),
+                onClose = onDismiss,
+            )
+            Spacer(Modifier.height(16.dp))
+            if (timerState != SleepTimerState.Off) {
+                Text(
+                    text = when (timerState) {
+                        is SleepTimerState.Running -> stringResource(
+                            R.string.sleep_timer_remaining,
+                            formatClock(timerState.remainingMs),
+                        )
+                        SleepTimerState.EndOfTrack -> stringResource(
+                            R.string.sleep_timer_ends_with_track,
+                        )
+                        SleepTimerState.Off -> ""
+                    },
+                    style = CinemaTokens.Subtitle,
+                    color = CinemaTokens.SheetMuted,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+            listOf(5, 10, 15, 30, 45, 60).chunked(2).forEach { row ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    row.forEach { minutes ->
+                        SheetOptionButton(
+                            text = stringResource(R.string.sleep_timer_preset, minutes),
+                            onClick = {
+                                onStartMinutes(minutes * 60_000L)
+                                onDismiss()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            SheetOptionButton(
+                text = stringResource(R.string.sleep_timer_end_of_track),
+                onClick = {
+                    onStartEndOfTrack()
+                    onDismiss()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = customText,
+                    onValueChange = { customText = it.filter { c -> c.isDigit() } },
+                    label = { Text(stringResource(R.string.sleep_timer_minutes)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = CinemaTokens.SheetText,
+                        unfocusedTextColor = CinemaTokens.SheetText,
+                        focusedBorderColor = CinemaTokens.SheetText,
+                        unfocusedBorderColor = CinemaTokens.SheetBorder,
+                        focusedLabelColor = CinemaTokens.SheetMuted,
+                        unfocusedLabelColor = CinemaTokens.SheetMuted,
+                        cursorColor = CinemaTokens.SheetText,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = {
+                        if (customValid) {
+                            onStartMinutes(customMinutes * 60_000L)
+                            onDismiss()
+                        }
+                    },
+                    enabled = customValid,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CinemaTokens.SheetText,
+                        contentColor = CinemaTokens.SheetWhite,
+                        disabledContainerColor = CinemaTokens.SheetBorder,
+                        disabledContentColor = CinemaTokens.SheetMuted,
+                    ),
+                ) {
+                    Text(
+                        stringResource(R.string.sleep_timer_set),
+                        style = CinemaTokens.SheetOption,
+                    )
+                }
+            }
+            if (timerState != SleepTimerState.Off) {
+                Spacer(Modifier.height(16.dp))
+                TextButton(
+                    onClick = {
+                        onCancel()
+                        onDismiss()
+                    },
+                ) {
+                    Text(
+                        stringResource(R.string.sleep_timer_cancel),
+                        color = CinemaTokens.SheetMuted,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The Cinema sheet outline: 1dp sheet border on the top, left and right edges only, following
+ * the 24dp top corners. `ModalBottomSheet` already supplies the sheet elevation and scrim, so
+ * no second shadow is drawn.
+ */
+internal fun Modifier.sheetOutline(): Modifier = drawWithContent {
+    drawContent()
+    val stroke = 1.dp.toPx()
+    val inset = stroke / 2f
+    val radius = CinemaTokens.RadiusSheet.toPx()
+    val width = size.width
+    val height = size.height
+    val path = Path().apply {
+        moveTo(inset, height)
+        lineTo(inset, radius)
+        arcTo(
+            rect = Rect(inset, inset, inset + radius * 2f, inset + radius * 2f),
+            startAngleDegrees = 180f,
+            sweepAngleDegrees = 90f,
+            forceMoveTo = false,
+        )
+        lineTo(width - inset - radius, inset)
+        arcTo(
+            rect = Rect(
+                width - inset - radius * 2f,
+                inset,
+                width - inset,
+                inset + radius * 2f,
+            ),
+            startAngleDegrees = 270f,
+            sweepAngleDegrees = 90f,
+            forceMoveTo = false,
+        )
+        lineTo(width - inset, height)
+    }
+    drawPath(path, CinemaTokens.SheetBorder, style = Stroke(width = stroke))
+}
+
+@Composable
+internal fun SheetHeader(
+    title: String,
+    onClose: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = CinemaTokens.SheetTitle,
+            color = CinemaTokens.SheetText,
+        )
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = stringResource(R.string.close_sheet_action),
+                tint = CinemaTokens.SheetMuted,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SheetOptionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(CinemaTokens.RadiusSmall))
+            .background(CinemaTokens.SheetBackground)
+            .border(1.dp, CinemaTokens.SheetBorder, RoundedCornerShape(CinemaTokens.RadiusSmall))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = CinemaTokens.SheetOption,
+            color = CinemaTokens.SheetText,
+            textAlign = TextAlign.Center,
         )
     }
 }

@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -45,6 +46,7 @@ import com.techpalle.rythm.R
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.SleepTimerState
 import com.techpalle.rythm.playback.UpNextLogic
+import com.techpalle.rythm.ui.theme.CinemaTokens
 
 /** Fraction of the expansion past which the mini tap no longer expands the player. */
 private const val TAP_EXPAND_LIMIT = 0.25f
@@ -212,32 +214,73 @@ fun PlayerSheet(
                         },
                 )
 
-                // The full Now Playing page, following the artwork up from the collapsed card.
-                if (composeExpanded) {
+                // Cinema background layer (portrait): blurred artwork + dark gradient, drawn
+                // behind the one shared sharp artwork.
+                if (composeExpanded && !geometry.isLandscape) {
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .playerPage(frame, alpha = { frame().expandedAlpha }),
+                            .graphicsLayer { alpha = frame().progress },
                     ) {
-                        NowPlayingContent(
-                            state = state,
-                            positionMs = positionMs,
-                            onEvent = onEvent,
-                            isFavourite = isFavourite,
-                            onToggleFavourite = onToggleFavourite,
-                            sleepTimerState = sleepTimerState,
-                            onCollapse = morph::collapse,
-                            geometry = geometry,
-                        )
+                        CinemaPageBackground(artworkUri = song.artworkUri)
                     }
                 }
 
-                // The one shared artwork, drawn between the two layouts.
-                SharedArtwork(
-                    artworkUri = song.artworkUri,
-                    requestSizePx = artworkRequestSizePx(geometry.expandedArtSize),
-                    frame = frame,
-                )
+                // The one shared artwork and the full page content, in the order that keeps the
+                // landscape layout identical: landscape draws its opaque page background under
+                // the square cover, portrait draws the cover under the transparent page.
+                val artworkLayer: @Composable () -> Unit = {
+                    SharedArtwork(
+                        artworkUri = song.artworkUri,
+                        requestSizePx = artworkRequestSizePx(geometry.expandedArtSize),
+                        frame = frame,
+                        fadeBottomAlpha = if (geometry.isLandscape) {
+                            null
+                        } else {
+                            { 1f - frame().progress }
+                        },
+                        fallbackColor = if (geometry.isLandscape) {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        } else {
+                            CinemaTokens.Slate
+                        },
+                        fallbackTint = if (geometry.isLandscape) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            CinemaTokens.Muted
+                        },
+                    )
+                }
+                val pageLayer: @Composable () -> Unit = {
+                    if (composeExpanded) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .playerPage(frame, alpha = { frame().expandedAlpha }),
+                        ) {
+                            NowPlayingContent(
+                                state = state,
+                                positionMs = positionMs,
+                                onEvent = onEvent,
+                                isFavourite = isFavourite,
+                                onToggleFavourite = onToggleFavourite,
+                                sleepTimerState = sleepTimerState,
+                                onCollapse = morph::collapse,
+                                geometry = geometry,
+                            )
+                        }
+                    }
+                }
+
+                if (geometry.isLandscape) {
+                    // Landscape keeps its previous draw order: the page's own opaque background
+                    // is under the shared square cover.
+                    pageLayer()
+                    artworkLayer()
+                } else {
+                    artworkLayer()
+                    pageLayer()
+                }
 
                 // Mini bar content. The horizontal track swipe inside the title area wins
                 // horizontal drags, so the dominant axis decides the gesture.
@@ -269,6 +312,9 @@ private fun SharedArtwork(
     artworkUri: String?,
     requestSizePx: Int,
     frame: () -> PlayerFrame,
+    fadeBottomAlpha: (() -> Float)?,
+    fallbackColor: Color,
+    fallbackTint: Color,
 ) {
     val context = LocalContext.current
     val request = remember(artworkUri, requestSizePx) {
@@ -284,26 +330,25 @@ private fun SharedArtwork(
     val description = stringResource(R.string.album_art)
     // The caller already clips to the card, so this only positions the single artwork.
     Box(Modifier.fillMaxSize()) {
+        val artModifier = Modifier
+            .playerArt(frame)
+            .then(if (fadeBottomAlpha != null) Modifier.artFadeMask(fadeBottomAlpha) else Modifier)
         if (request != null) {
             AsyncImage(
                 model = request,
                 contentDescription = description,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .playerArt(frame)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                modifier = artModifier.background(fallbackColor),
             )
         } else {
             Box(
-                Modifier
-                    .playerArt(frame)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                artModifier.background(fallbackColor),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Filled.MusicNote,
                     contentDescription = description,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = fallbackTint,
                 )
             }
         }
