@@ -69,6 +69,7 @@ import com.techpalle.rythm.playback.UpNextLogic
 import com.techpalle.rythm.ui.components.EqualizerIndicator
 import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.theme.CinemaTokens
+import com.techpalle.rythm.ui.theme.rememberAnimationsEnabled
 import kotlin.math.roundToInt
 
 private val UpNextHorizontal = 20.dp
@@ -427,12 +428,13 @@ private fun PlayPauseButton(
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
-        animationSpec = tween(durationMillis = 100),
-        label = "upNextPlayScale",
-    )
+        val pressed by interactionSource.collectIsPressedAsState()
+        val animations = rememberAnimationsEnabled()
+        val scale by animateFloatAsState(
+            targetValue = if (pressed && animations) 0.95f else 1f,
+            animationSpec = tween(durationMillis = 100),
+            label = "upNextPlayScale",
+        )
 
     Box(
         Modifier

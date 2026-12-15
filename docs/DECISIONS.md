@@ -281,3 +281,16 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - `CustomSeekBar` gained `isLandscape` for the 6dp/14dp landscape geometry. The landscape thumb stays fully opaque for touch accessibility; the spec's opacity-0-until-hover is intentionally not implemented.
 - Assumptions: no emulator/ADB or AVD is reachable in this environment, so visual verification remains code/SPEC based; no screenshot/overlay comparison was produced. The build/test/lint and signed release APK are the verified artifacts.
 - No hex colors were added; all colors remain theme roles plus the existing artwork-derived tint. No playback/state logic was changed.
+
+
+
+## Up Next restyle (feat/ui-up-next, 16 Dec 2026)
+- Owner answers locked: 1a keep modal bottom sheet; 2b dark sheet palette; 3b replicate back + “Rythm · Offline Queue” badge + shuffle; 4b show format/bitrate when metadata has it; 5a 44dp art / ~72dp row / 36dp handle / duration in subtitle.
+- Sheet body is `#141414` with `#222222` rows, rather than the HTML's `#222222` sheet body: the header glass then sits on the same dark as the page, and rows match the HTML row fill. Recorded as a deviation.
+- The current track is a Now Playing card, not a list row; the equalizer sits beside the “Now playing” label and also fills the card artwork slot when there is no artwork. The old current row is removed because it duplicated the card and was not interactive.
+- 4b limitation: `QueueEntry` has no MIME/bitrate, and the hard rules forbid changing `playback/`/`data/`/`domain/`/ViewModel logic. Quality is derived only from `state.currentSong` (bitrate + MIME) on the Now Playing card; per-row quality is not shown. If metadata is absent, no quality text is shown.
+- “Playing from …” is retained as a muted line under the header even though the HTML does not show it; it is existing app information.
+- Header buttons are 40dp visual / 48dp hit, the play button 44dp / 48dp, and the handle 36dp / 48dp, to satisfy the 48dp touch-target rule. The HTML's 40/40 and 36/36 are not used.
+- Soft shadows, backdrop blur, the HTML's 48dp page spacer and full-bleed artwork backdrop are not reproduced inside the modal sheet. The sheet body has no top-only border path.
+- Press scale 0.95 on the Now Playing play/pause button is skipped when animations are disabled (`rememberAnimationsEnabled`). The equalizer keeps its existing animation behavior.
+- No unit tests were added: no pure playback/domain logic was touched, and the quality helper is a private UI formatting function. Build evidence covers compile/tests/lint.
