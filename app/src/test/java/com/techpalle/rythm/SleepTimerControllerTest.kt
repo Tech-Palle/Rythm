@@ -1,6 +1,7 @@
 package com.techpalle.rythm
 
 import com.techpalle.rythm.playback.SleepTimerController
+import com.techpalle.rythm.playback.SleepTimerOptions
 import com.techpalle.rythm.playback.SleepTimerPlayer
 import com.techpalle.rythm.playback.SleepTimerState
 import kotlinx.coroutines.CoroutineScope
@@ -136,5 +137,42 @@ class SleepTimerControllerTest {
         timer.cancel()
         assertFalse(player.paused)
         assertEquals(SleepTimerState.Off, timer.state.value)
+    }
+
+    @Test
+    fun `finish current song waits for the track to end instead of pausing`() = runBlocking {
+        var now = 0L
+        val player = FakeTimerPlayer()
+        val timer = controller(player) { now }
+
+        timer.start(
+            1_000,
+            SleepTimerOptions(finishCurrentSong = true, fadeOut = false),
+        )
+        now = 1_001
+        awaitTrue { timer.state.value == SleepTimerState.EndOfTrack }
+        assertFalse(player.paused)
+
+        timer.onEndOfTrackFired()
+        assertTrue(player.paused)
+        assertEquals(SleepTimerState.Off, timer.state.value)
+    }
+
+    @Test
+    fun `fade out switch off keeps the volume constant`() = runBlocking {
+        var now = 0L
+        val player = FakeTimerPlayer().apply { volume = 0.8f }
+        val timer = controller(player) { now }
+
+        timer.start(
+            60_000,
+            SleepTimerOptions(finishCurrentSong = false, fadeOut = false),
+        )
+        now = 54_000 // inside the fade window, but fading is switched off
+        awaitTrue { (timer.state.value as? SleepTimerState.Running)?.remainingMs != 60_000L }
+
+        assertEquals(0.8f, player.volume, 0.001f)
+        now = 54_001 + 6_000
+        awaitTrue { player.paused }
     }
 }

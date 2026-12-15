@@ -19,6 +19,15 @@ sealed interface SleepTimerState {
     data object EndOfTrack : SleepTimerState
 }
 
+/**
+ * The two options offered by the Sleep Timer sheet. Defaults preserve the
+ * pre-sheet behaviour (fade in the last 12 seconds, pause at the deadline).
+ */
+data class SleepTimerOptions(
+    val finishCurrentSong: Boolean = false,
+    val fadeOut: Boolean = true,
+)
+
 /** Thin player surface the timer needs; faked in unit tests. */
 interface SleepTimerPlayer {
     var volume: Float
@@ -47,8 +56,9 @@ class SleepTimerController(
     private var deadlineMs: Long = 0L
     private var originalVolume: Float = 1f
     private var targetMediaId: String? = null
+    private var options = SleepTimerOptions()
 
-    fun start(durationMs: Long) {
+    fun start(durationMs: Long, options: SleepTimerOptions = SleepTimerOptions()) {
         // Cancel first (restores the previous timer's volume), but capture
         // the volume to restore to before cancel stomps it.
         val volumeBefore = player.volume
@@ -57,6 +67,7 @@ class SleepTimerController(
         cancel()
         originalVolume = volumeToRestore
         player.volume = originalVolume
+        this.options = options
         deadlineMs = clock() + durationMs
         _state.value = SleepTimerState.Running(durationMs)
         job = scope.launch { tickLoop() }
@@ -64,6 +75,7 @@ class SleepTimerController(
 
     fun startEndOfTrack() {
         cancel()
+        options = options.copy(finishCurrentSong = true)
         targetMediaId = player.currentMediaId
         _state.value = SleepTimerState.EndOfTrack
     }
@@ -72,6 +84,7 @@ class SleepTimerController(
         job?.cancel()
         job = null
         targetMediaId = null
+        options = SleepTimerOptions()
         player.volume = originalVolume
         _state.value = SleepTimerState.Off
     }
@@ -86,6 +99,7 @@ class SleepTimerController(
         if (_state.value == SleepTimerState.EndOfTrack) {
             player.pause()
             targetMediaId = null
+            options = SleepTimerOptions()
             _state.value = SleepTimerState.Off
         }
     }
@@ -94,6 +108,7 @@ class SleepTimerController(
     fun onTrackSkipped() {
         if (_state.value == SleepTimerState.EndOfTrack) {
             targetMediaId = null
+            options = SleepTimerOptions()
             _state.value = SleepTimerState.Off
         }
     }
@@ -106,7 +121,7 @@ class SleepTimerController(
                 return
             }
             _state.value = SleepTimerState.Running(remaining)
-            if (remaining <= FADE_WINDOW_MS) {
+            if (options.fadeOut && remaining <= FADE_WINDOW_MS) {
                 player.volume = originalVolume * fadeFraction(remaining, FADE_WINDOW_MS)
             }
             delay(tickIntervalMs)
@@ -114,10 +129,17 @@ class SleepTimerController(
     }
 
     private fun finish() {
-        player.pause()
         player.volume = originalVolume
         job = null
-        _state.value = SleepTimerState.Off
+        if (options.finishCurrentSong) {
+            // The sheet's "Finish the current song" option: wait for the
+            // current track to end, then pause via onEndOfTrackFired().
+            targetMediaId = player.currentMediaId
+            _state.value = SleepTimerState.EndOfTrack
+        } else {
+            player.pause()
+            _state.value = SleepTimerState.Off
+        }
     }
 
     companion object {
