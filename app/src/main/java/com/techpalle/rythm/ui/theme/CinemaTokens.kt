@@ -169,6 +169,13 @@ object CinemaTokens {
         fontSize = 16.sp,
         lineHeight = 22.sp,
     )
+    /** Sleep Timer sheet: headline and dial value (Playfair 20/26 w600 in the HTML). */
+    val SleepTimerHeadline = TextStyle(
+        fontFamily = PlayfairDisplayFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+    )
     val SheetOption = TextStyle(
         fontFamily = OutfitFamily,
         fontWeight = FontWeight.SemiBold,
