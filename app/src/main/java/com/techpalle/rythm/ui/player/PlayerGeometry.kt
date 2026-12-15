@@ -49,11 +49,13 @@ data class PlayerFrame(
  *
  * The mini card floats above the bottom navigation bar, while the expanded player covers the
  * whole screen (including the navigation bar). The shared artwork moves between the mini
- * artwork slot and the expanded artwork slot; the expanded page follows it downward so its
- * title, progress and controls rise with the card instead of appearing abruptly.
+ * artwork slot and the expanded artwork slot; in portrait the expanded artwork is full-bleed
+ * (screen width x 66% of the screen height), while landscape keeps the square cover beside the
+ * controls. The expanded page follows the artwork so its content rises with the card instead of
+ * appearing abruptly.
  *
- * All constructor values are pixels except [density] (px per dp) and [fontScale], which are used
- * to keep the expanded artwork clear of text and controls at any font size.
+ * All constructor values are pixels except [density] (px per dp) and [fontScale], which are kept
+ * for responsive layouts that need text heights.
  */
 class PlayerGeometry(
     val rootWidth: Float,
@@ -72,8 +74,6 @@ class PlayerGeometry(
 ) {
     private fun dp(value: Float): Float = value * density
 
-    private fun sp(value: Float): Float = value * fontScale * density
-
     /** Wide layouts put the artwork beside the controls instead of above them. */
     val isLandscape: Boolean = rootWidth > rootHeight * LANDSCAPE_ASPECT_THRESHOLD
 
@@ -86,10 +86,15 @@ class PlayerGeometry(
     /** The mini artwork in screen pixels. */
     val miniArt: PlayerRect
 
-    /** The expanded player's artwork size, top and left in screen pixels. */
-    val expandedArtSize: Float
+    /** The expanded artwork rect in screen pixels (full-bleed in portrait, square in landscape). */
+    val expandedArtWidth: Float
+    val expandedArtHeight: Float
     val expandedArtTop: Float
     val expandedArtLeft: Float
+    val expandedArtCorner: Dp
+
+    /** Canonical size for the square landscape cover and for stable Coil requests. */
+    val expandedArtSize: Float
 
     /** Upward drag distance (px) for a full expansion. */
     val travelPx: Float
@@ -109,8 +114,8 @@ class PlayerGeometry(
             bottom = miniSheet.top + dp(MINI_ART_INSET_DP) + miniArtSize,
         )
 
-        val safeWidth = (rootWidth - leftInset - rightInset).coerceAtLeast(0f)
         if (isLandscape) {
+            val safeWidth = (rootWidth - leftInset - rightInset).coerceAtLeast(0f)
             expandedArtTop = statusTop + dp(LANDSCAPE_ART_TOP_MARGIN_DP)
             expandedArtSize = minOf(
                             safeWidth * LANDSCAPE_ART_MAX_WIDTH_FRACTION,
@@ -118,19 +123,18 @@ class PlayerGeometry(
                             rootHeight * LANDSCAPE_ART_MAX_HEIGHT_FRACTION,
                         ).coerceAtLeast(dp(MIN_EXPANDED_ART_DP))
             expandedArtLeft = leftInset + dp(LANDSCAPE_ART_START_DP)
+            expandedArtWidth = expandedArtSize
+            expandedArtHeight = expandedArtSize
+            expandedArtCorner = LANDSCAPE_ART_CORNER_DP.dp
         } else {
-            expandedArtTop = statusTop + dp(EXPANDED_TOP_BAR_DP) + dp(EXPANDED_TOP_GAP_DP)
-            // Keep enough room below the artwork for title, artist, progress, transport and the
-            // action row at the current font scale; the cover shrinks first on short screens.
-            val controlsHeight = dp(EXPANDED_CONTROLS_FIXED_DP) +
-                sp(TITLE_LINE_SP) + sp(ARTIST_LINE_SP)
-            expandedArtSize = minOf(
-                safeWidth - dp(EXPANDED_SIDE_PADDING_DP) * 2f,
-                (rootHeight - expandedArtTop) * EXPANDED_ART_MAX_HEIGHT_FRACTION,
-                rootHeight - bottomInset - expandedArtTop - controlsHeight,
-                dp(EXPANDED_ART_MAX_SIZE_DP),
-            ).coerceAtLeast(dp(MIN_EXPANDED_ART_DP))
-            expandedArtLeft = leftInset + (safeWidth - expandedArtSize) / 2f
+            // Cinema design: the sharp artwork is a full-bleed background layer ending at 66%
+            // of the screen height, so it draws behind the status bar and the top bar.
+            expandedArtLeft = 0f
+            expandedArtTop = 0f
+            expandedArtWidth = rootWidth
+            expandedArtHeight = rootHeight * PORTRAIT_ART_HEIGHT_FRACTION
+            expandedArtSize = maxOf(expandedArtWidth, expandedArtHeight)
+            expandedArtCorner = 0.dp
         }
 
         travelPx = miniSheet.top.coerceAtLeast(1f)
@@ -146,29 +150,50 @@ class PlayerGeometry(
             bottom = lerp(miniSheet.bottom, rootHeight, p),
         )
 
-        val artSize = lerp(miniArtSize, expandedArtSize, smoothStep(p))
-        // Move towards the centre sooner than the size grows, so the artwork never drifts past
-        // the expanding card's edges.
-        val artCenterX = lerp(miniArt.centerX, expandedArtLeft + expandedArtSize / 2f, easeOutCubic(p))
-        val artCenterY = lerp(miniArt.centerY, expandedArtTop + expandedArtSize / 2f, p)
-        val art = PlayerRect(
-            left = artCenterX - artSize / 2f - sheet.left,
-            top = artCenterY - artSize / 2f - sheet.top,
-            right = artCenterX + artSize / 2f - sheet.left,
-            bottom = artCenterY + artSize / 2f - sheet.top,
-        )
-
-        // The expanded layout reserves its artwork slot at expandedArtTop. Translating the whole
-        // page by the difference between the moving artwork centre and the resting one makes the
-        // title and controls travel with the artwork; it is zero when fully expanded.
-        val pageOffsetY = (artCenterY - (expandedArtTop + expandedArtSize / 2f)) - sheet.top
+        // Portrait follows the Cinema spec: interpolate the artwork edges directly from the mini
+        // thumbnail to the full-bleed rect. Landscape keeps the previous square-size interpolation
+        // so its morph is byte-for-byte the layout it had before this pass.
+        val art: PlayerRect
+        val pageOffsetY: Float
+        if (isLandscape) {
+            val artSize = lerp(miniArtSize, expandedArtSize, smoothStep(p))
+            val artCenterX = lerp(
+                miniArt.centerX,
+                expandedArtLeft + expandedArtSize / 2f,
+                easeOutCubic(p),
+            )
+            val artCenterY = lerp(miniArt.centerY, expandedArtTop + expandedArtSize / 2f, p)
+            art = PlayerRect(
+                left = artCenterX - artSize / 2f - sheet.left,
+                top = artCenterY - artSize / 2f - sheet.top,
+                right = artCenterX + artSize / 2f - sheet.left,
+                bottom = artCenterY + artSize / 2f - sheet.top,
+            )
+            pageOffsetY =
+                artCenterY - (expandedArtTop + expandedArtSize / 2f) - sheet.top
+        } else {
+            val artLeft = lerp(miniArt.left, expandedArtLeft, p)
+            val artTop = lerp(miniArt.top, expandedArtTop, p)
+            val artRight = lerp(miniArt.right, expandedArtLeft + expandedArtWidth, p)
+            val artBottom = lerp(miniArt.bottom, expandedArtTop + expandedArtHeight, p)
+            art = PlayerRect(
+                left = artLeft - sheet.left,
+                top = artTop - sheet.top,
+                right = artRight - sheet.left,
+                bottom = artBottom - sheet.top,
+            )
+            // The page's artwork slot rests at the expanded artwork centre. Offsetting the page
+            // by the delta keeps the content following the moving artwork; zero at full size.
+            // [art] is sheet-local while [expandedArtTop] is a screen coordinate.
+            pageOffsetY = art.centerY - (expandedArtTop + expandedArtHeight / 2f)
+        }
 
         return PlayerFrame(
             progress = p,
             sheet = sheet,
             sheetCorner = sheetCornerAt(p),
             art = art,
-            artCorner = lerp(MINI_ART_CORNER_DP.dp, EXPANDED_ART_CORNER_DP.dp, p),
+            artCorner = lerp(MINI_ART_CORNER_DP.dp, expandedArtCorner, p),
             // The page is root-sized, laid out from the sheet's start and translated by
             // [pageOffsetY], so its resting artwork slot tracks the shared artwork.
             page = PlayerRect(
@@ -221,25 +246,13 @@ internal const val MINI_END_PADDING_DP = 4f
 // Shapes.
 internal const val SHEET_CORNER_DP = 16f
 internal const val MINI_ART_CORNER_DP = 4f
-internal const val EXPANDED_ART_CORNER_DP = 16f
+internal const val LANDSCAPE_ART_CORNER_DP = 12f
 
-// Expanded player layout.
-internal const val EXPANDED_SIDE_PADDING_DP = 24f
-internal const val EXPANDED_TOP_BAR_DP = 48f
-internal const val EXPANDED_TOP_GAP_DP = 16f
-internal const val TITLE_LINE_SP = 32f
-internal const val ARTIST_LINE_SP = 24f
-internal const val EXPANDED_ART_MAX_HEIGHT_FRACTION = 0.5f
+// Cinema portrait: the expanded artwork is a full-bleed background ending below the controls.
+internal const val PORTRAIT_ART_HEIGHT_FRACTION = 0.66f
+
+/** Used by landscape only, so the square cover never gets smaller than this. */
 internal const val MIN_EXPANDED_ART_DP = 72f
-/** Spec: artwork max 340dp square on portrait. */
-internal const val EXPANDED_ART_MAX_SIZE_DP = 340f
-
-/**
- * Everything under the artwork that must fit at a 1x font scale: the gap to the progress
- * section, the seek bar and time line, the gap to the transport, the transport row, the gap to
- * the action row, the action row and the bottom padding.
- */
-internal const val EXPANDED_CONTROLS_FIXED_DP = 16f + 64f + 12f + 64f + 8f + 64f + 16f
 
 // Wide layout.
 internal const val LANDSCAPE_ASPECT_THRESHOLD = 1.2f

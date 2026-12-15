@@ -54,6 +54,14 @@
     <string name="close_player">Close player</string>
     <string name="unknown_track">Nothing playing</string>
     <string name="open_player">Open Now Playing</string>
+    <string name="minimize_player">Minimize player</string>
+    <string name="cinema_source_badge">Rythm · Offline Library</string>
+    <string name="end_of_queue">End of queue</string>
+    <string name="open_up_next_queue">Open up next queue</string>
+    <string name="seek_track_position">Seek track position</string>
+    <string name="seek_back_10">Seek back 10 seconds</string>
+    <string name="seek_forward_10">Seek forward 10 seconds</string>
+    <string name="close_sheet_action">Close</string>
 
     <string name="add_to_favourites">Add to favourites</string>
     <string name="remove_from_favourites">Remove from favourites</string>
@@ -63,6 +71,7 @@
     <string name="shuffle_on">Shuffle on</string>
     <string name="shuffle_off">Shuffle off</string>
     <string name="favourite">Favourite</string>
+    <string name="not_favourite">Not favourite</string>
     <string name="sleep_timer">Sleep timer</string>
     <string name="sleep_timer_on">Sleep timer on</string>
     <string name="sleep_timer_off">Sleep timer off</string>
@@ -72,6 +81,8 @@
     <string name="sleep_timer_minutes">Minutes</string>
     <string name="sleep_timer_set">Set</string>
     <string name="sleep_timer_cancel">Cancel timer</string>
+    <string name="sleep_timer_remaining">Sleep timer: %1$s remaining</string>
+    <string name="sleep_timer_ends_with_track">Sleep timer ends with the current track</string>
 
     <string name="already_in_playlist">Already in playlist</string>
     <string name="create_playlist">New playlist</string>

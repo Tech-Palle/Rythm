@@ -4,6 +4,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
@@ -21,6 +22,45 @@ val InterFamily = FontFamily(
     Font(R.font.inter_opsz_wght, FontWeight.Medium),
     Font(R.font.inter_opsz_wght, FontWeight.SemiBold),
     Font(R.font.inter_opsz_wght, FontWeight.Bold),
+)
+
+/**
+ * Cinema Now Playing families. Playfair Display and Outfit are variable fonts, so each weight
+ * is pinned with a variation setting (1 px font = 1 sp, per the design brief).
+ */
+val PlayfairDisplayFamily = FontFamily(
+    Font(
+        R.font.playfair_display_wght,
+        FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(600)),
+    ),
+    Font(
+        R.font.playfair_display_wght,
+        FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(700)),
+    ),
+)
+
+val OutfitFamily = FontFamily(
+    Font(
+        R.font.outfit_wght,
+        FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400)),
+    ),
+    Font(
+        R.font.outfit_wght,
+        FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500)),
+    ),
+    Font(
+        R.font.outfit_wght,
+        FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(600)),
+    ),
+)
+
+val SpaceMonoFamily = FontFamily(
+    Font(R.font.space_mono_regular, FontWeight.Normal),
 )
 
 val Typography = Typography(

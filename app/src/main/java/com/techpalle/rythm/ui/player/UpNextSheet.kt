@@ -1,10 +1,13 @@
 package com.techpalle.rythm.ui.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,7 +26,6 @@ import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -40,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,14 +57,18 @@ import com.techpalle.rythm.playback.QueueSource
 import com.techpalle.rythm.playback.UpNextLogic
 import com.techpalle.rythm.ui.components.EqualizerIndicator
 import com.techpalle.rythm.ui.components.formatDuration
+import com.techpalle.rythm.ui.theme.CinemaTokens
 import kotlin.math.roundToInt
 
 private val ROW_HEIGHT = 64.dp
+private val ROW_CORNER = 16.dp
 
 /**
  * Up Next sheet: "Playing from …" header, the current track, then upcoming
  * rows in real playback order. Tap jumps, swipe removes, drag reorders
  * (shuffle off only — handled by hiding the handles and gating the moves).
+ *
+ * Restyled to the Cinema light sheet palette; behaviour is unchanged.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,46 +86,72 @@ fun UpNextSheet(
         repeat = state.repeat,
     ).mapNotNull { queueIndex -> queue.getOrNull(queueIndex)?.let { queueIndex to it } }
     val canDrag = !state.shuffle
+    val sheetShape = RoundedCornerShape(
+        topStart = CinemaTokens.RadiusSheet,
+        topEnd = CinemaTokens.RadiusSheet,
+    )
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-        ) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = sheetShape,
+        containerColor = CinemaTokens.SheetWhite,
+        contentColor = CinemaTokens.SheetText,
+        dragHandle = null,
+        sheetMaxWidth = 448.dp,
+    ) {
+        Column(Modifier.fillMaxWidth().sheetOutline()) {
+            Box(
+                Modifier.padding(
+                    start = 24.dp,
+                    end = 24.dp,
+                    top = 24.dp,
+                ),
+            ) {
+                SheetHeader(
+                    title = stringResource(R.string.up_next),
+                    onClose = onDismiss,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             Text(
-                stringResource(R.string.playing_from, sourceLabel(state.queueSource)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = stringResource(R.string.playing_from, sourceLabel(state.queueSource)),
+                style = CinemaTokens.QueueSubtitle,
+                color = CinemaTokens.SheetMuted,
+                modifier = Modifier.padding(horizontal = 24.dp),
             )
+            Spacer(Modifier.height(12.dp))
             LazyColumn(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(max = 560.dp),
+                contentPadding = PaddingValues(
+                    start = 24.dp,
+                    end = 24.dp,
+                    bottom = 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (currentEntry != null) {
                     item(key = "now-${currentEntry.uid}") {
-                        SectionTitle(stringResource(R.string.now_playing))
-                        QueueRow(
-                            entry = currentEntry,
-                            isCurrent = true,
-                            isPlaying = state.isPlaying,
-                            showHandle = false,
-                            onClick = {},
-                        )
+                        Column {
+                            SectionLabel(stringResource(R.string.now_playing))
+                            QueueRow(
+                                entry = currentEntry,
+                                isCurrent = true,
+                                isPlaying = state.isPlaying,
+                                showHandle = false,
+                                onClick = {},
+                            )
+                        }
                     }
-                }
-                item(key = "up-next-header") {
-                    SectionTitle(stringResource(R.string.up_next))
                 }
                 if (upcoming.isEmpty()) {
                     item(key = "empty") {
                         Text(
                             stringResource(R.string.nothing_up_next),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp),
+                            style = CinemaTokens.QueueSubtitle,
+                            color = CinemaTokens.SheetMuted,
+                            modifier = Modifier.padding(8.dp),
                         )
                     }
                 } else {
@@ -151,11 +184,12 @@ fun UpNextSheet(
 }
 
 @Composable
-private fun SectionTitle(title: String) {
+private fun SectionLabel(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 4.dp),
+        style = CinemaTokens.DockLabel,
+        color = CinemaTokens.SheetMuted,
+        modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 6.dp),
     )
 }
 
@@ -170,7 +204,10 @@ private fun DismissibleQueueRow(
 ) {
     var dragOffsetY by remember(entry.uid) { mutableFloatStateOf(0f) }
     var dragging by remember(entry.uid) { mutableStateOf(false) }
-    val rowHeightPx = with(LocalDensity.current) { ROW_HEIGHT.toPx() }
+    val density = LocalDensity.current
+    var rowHeightPx by remember(entry.uid) {
+        mutableFloatStateOf(with(density) { ROW_HEIGHT.toPx() })
+    }
 
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
@@ -207,26 +244,33 @@ private fun DismissibleQueueRow(
         Modifier
     }
 
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = false,
-        backgroundContent = {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.errorContainer),
-            )
-        },
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .onSizeChanged { rowHeightPx = it.height.toFloat() }
+            .clip(RoundedCornerShape(ROW_CORNER)),
     ) {
-        QueueRow(
-            entry = entry,
-            isCurrent = false,
-            showHandle = canDrag,
-            dragOffsetY = dragOffsetY,
-            isDragging = dragging,
-            onClick = onClick,
-            dragModifier = dragModifier,
-        )
+        SwipeToDismissBox(
+            state = dismissState,
+            enableDismissFromStartToEnd = false,
+            backgroundContent = {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(CinemaTokens.Coral.copy(alpha = 0.18f)),
+                )
+            },
+        ) {
+            QueueRow(
+                entry = entry,
+                isCurrent = false,
+                showHandle = canDrag,
+                dragOffsetY = dragOffsetY,
+                isDragging = dragging,
+                onClick = onClick,
+                dragModifier = dragModifier,
+            )
+        }
     }
 }
 
@@ -244,9 +288,12 @@ private fun QueueRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(ROW_HEIGHT)
+            .heightIn(min = ROW_HEIGHT)
             .offset { IntOffset(0, dragOffsetY.roundToInt()) }
             .then(if (isDragging) Modifier.zIndex(1f) else Modifier)
+            .clip(RoundedCornerShape(ROW_CORNER))
+            .background(CinemaTokens.SheetBackground)
+            .border(1.dp, CinemaTokens.SheetBorder, RoundedCornerShape(ROW_CORNER))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -256,7 +303,7 @@ private fun QueueRow(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(CinemaTokens.SheetSurface),
                 contentAlignment = Alignment.Center,
             ) {
                 EqualizerIndicator(isPlaying = isPlaying)
@@ -275,13 +322,13 @@ private fun QueueRow(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(CinemaTokens.SheetSurface),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Filled.MusicNote,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = CinemaTokens.SheetMuted,
                 )
             }
         }
@@ -289,21 +336,27 @@ private fun QueueRow(
         Column(Modifier.weight(1f)) {
             Text(
                 text = entry.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = CinemaTokens.QueueTitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface,
+                color = CinemaTokens.SheetText,
             )
             Text(
-                text = entry.artist + " · " + formatDuration(entry.durationMs),
-                style = MaterialTheme.typography.bodySmall,
+                text = entry.artist,
+                style = CinemaTokens.QueueSubtitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = CinemaTokens.SheetMuted,
             )
         }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = formatDuration(entry.durationMs),
+            style = CinemaTokens.QueueDuration,
+            color = CinemaTokens.SheetMuted,
+        )
         if (showHandle) {
+            Spacer(Modifier.width(4.dp))
             Box(
                 modifier = dragModifier.size(48.dp),
                 contentAlignment = Alignment.Center,
@@ -311,7 +364,8 @@ private fun QueueRow(
                 Icon(
                     imageVector = Icons.Filled.DragHandle,
                     contentDescription = stringResource(R.string.reorder),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = CinemaTokens.SheetMuted,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
