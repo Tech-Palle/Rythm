@@ -1,6 +1,8 @@
-package com.techpalle.rythm.ui.player
+﻿package com.techpalle.rythm.ui.player
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -30,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -214,17 +217,11 @@ fun PlayerSheet(
                         },
                 )
 
-                // Cinema background layer (portrait): blurred artwork + dark gradient, drawn
-                // behind the one shared sharp artwork.
-                if (composeExpanded && !geometry.isLandscape) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = frame().progress },
-                    ) {
-                        CinemaPageBackground(artworkUri = song.artworkUri)
-                    }
-                }
+                // Card-surface backdrop: always opaque (including collapsed/drag).
+                SongBackdrop(
+                    artworkUri = song.artworkUri,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
                 // The one shared artwork and the full page content, in the order that keeps the
                 // landscape layout identical: landscape draws its opaque page background under
@@ -234,15 +231,12 @@ fun PlayerSheet(
                         artworkUri = song.artworkUri,
                         requestSizePx = artworkRequestSizePx(geometry.expandedArtSize),
                         frame = frame,
-                        fadeBottomAlpha = if (geometry.isLandscape) {
-                            null
-                        } else {
-                            { 1f - frame().progress }
-                        },
+                        // Portrait page renders the swipeable cover; keep shared art for morph/mini only.
+                        alpha = if (geometry.isLandscape) 1f else (1f - frame().expandedAlpha).coerceIn(0f, 1f),
                         fallbackColor = if (geometry.isLandscape) {
                             MaterialTheme.colorScheme.surfaceVariant
                         } else {
-                            CinemaTokens.Slate
+                            CinemaTokens.Graphite
                         },
                         fallbackTint = if (geometry.isLandscape) {
                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -306,13 +300,13 @@ fun PlayerSheet(
     }
 }
 
-/** The single artwork: one request, one composable, positioned by the current morph frame. */
+/** The single morphing artwork. Portrait fades out as expanded page takes over (page renders swipe). */
 @Composable
 private fun SharedArtwork(
     artworkUri: String?,
     requestSizePx: Int,
     frame: () -> PlayerFrame,
-    fadeBottomAlpha: (() -> Float)?,
+    alpha: Float,
     fallbackColor: Color,
     fallbackTint: Color,
 ) {
@@ -328,11 +322,8 @@ private fun SharedArtwork(
         }
     }
     val description = stringResource(R.string.album_art)
-    // The caller already clips to the card, so this only positions the single artwork.
     Box(Modifier.fillMaxSize()) {
-        val artModifier = Modifier
-            .playerArt(frame)
-            .then(if (fadeBottomAlpha != null) Modifier.artFadeMask(fadeBottomAlpha) else Modifier)
+        val artModifier = Modifier.playerArt(frame, alpha = { alpha })
         if (request != null) {
             AsyncImage(
                 model = request,
@@ -354,3 +345,63 @@ private fun SharedArtwork(
         }
     }
 }
+
+@Composable
+private fun SongBackdrop(
+    artworkUri: String?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    Box(modifier.background(CinemaTokens.Obsidian)) {
+        if (artworkUri != null) {
+            val request = remember(artworkUri) {
+                ImageRequest.Builder(context)
+                    .data(artworkUri)
+                    .size(48)
+                    .precision(Precision.INEXACT)
+                    .build()
+            }
+            Crossfade(targetState = request, animationSpec = tween(500), label = "backdrop") { req ->
+                Box(Modifier.fillMaxSize()) {
+                    AsyncImage(
+                        model = req,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = 1.1f
+                                scaleY = 1.1f
+                                alpha = 0.8f
+                            },
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to CinemaTokens.Obsidian.copy(alpha = 0.35f),
+                                    0.5f to CinemaTokens.Obsidian.copy(alpha = 0.55f),
+                                    1f to CinemaTokens.Obsidian.copy(alpha = 0.95f),
+                                ),
+                            ),
+                    )
+                }
+            }
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                CinemaTokens.Primary.copy(alpha = 0.12f),
+                                CinemaTokens.Obsidian,
+                            ),
+                        ),
+                    ),
+            )
+        }
+    }
+}
+

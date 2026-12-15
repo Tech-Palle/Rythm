@@ -26,6 +26,9 @@ object CinemaTokens {
     val Coral = Color(0xFFFF795B)
     val Peach = Color(0xFFFFAE91)
     val Terracotta = Color(0xFFC4482D)
+    val Primary = Color(0xFFFF795B)
+    val PrimaryContainer = Color(0xFFE86A4D)
+    val OnPrimaryContainer = Color(0xFF141414)
 
     // Light bottom-sheet surfaces.
     val SheetWhite = Color(0xFFFFFFFF)
@@ -42,14 +45,13 @@ object CinemaTokens {
 
     // Buttons.
     val FavouriteFill = SlateHigh.copy(alpha = 0.80f)
-    val SkipFill = SlateHighest.copy(alpha = 0.60f)
-    val SkipBorder = DarkBorder.copy(alpha = 0.60f)
+    val SkipFill = SlateHigh.copy(alpha = 0.80f)
+    val SkipBorder = DarkBorder
     val PlayBorder = Obsidian.copy(alpha = 0.20f)
     val PlayHalo = Terracotta.copy(alpha = 0.25f)
     val QueueFill = SlateHigh.copy(alpha = 0.80f)
     val RemainingWave = Muted.copy(alpha = 0.50f)
-    /** Deviation from the HTML (terracotta): coral keeps 12sp time text above 4.5:1 on obsidian. */
-    val ElapsedTime = Coral
+    val ElapsedTime = Primary
 
     // Radii.
     val RadiusSmall = 12.dp
@@ -88,13 +90,13 @@ object CinemaTokens {
     val PlaySize = 80.dp
     val PlaySizeCompact = 72.dp
     val PlayRingWidth = 4.dp
-    val TransportToggleIconSize = 24.dp
-    val TransportSkipIconSize = 32.dp
-    val TransportPlayIconSize = 40.dp
+    val TransportToggleIconSize = 20.dp
+    val TransportSkipIconSize = 30.dp
+    val TransportPlayIconSize = 36.dp
     val TopScrimHeight = 112.dp
     val DockTopPadding = 16.dp
-    val DockBottomPadding = 24.dp
-    val DockMinHeight = 56.dp
+    val DockBottomPadding = 20.dp
+    val DockMinHeight = 48.dp
     val DockCorner = 16.dp
     val DockHorizontalPadding = 16.dp
     val DockVerticalPadding = 8.dp
@@ -104,6 +106,11 @@ object CinemaTokens {
     val SleepDotInset = 8.dp
     val WaveformPressLift = 0.12f
     val WaveformPressNeighbours = 3
+    val ArtBlockPaddingHorizontal = 20.dp
+    val ArtBlockPaddingVertical = 16.dp
+    val ArtCorner = 24.dp
+    val ArtMaxSide = 408.dp
+    val ArtMinSide = 180.dp
 
     // Type.
     val Title = TextStyle(

@@ -1,4 +1,4 @@
-# Rythm Now Playing "Cinema" - implementation brief
+﻿# Rythm Now Playing "Cinema" - implementation brief
 
 Save as `docs/design/CINEMA_PLAYER.md`. This REPLACES the earlier warm Stitch portrait design in `SPEC.md` for the portrait Now Playing page. Source: the Stitch "Now Playing (Cinema)" HTML. All numbers below were measured from its CSS (1px = 1dp, 1px font = 1sp). Do not re-measure by eye; if a number here conflicts with the HTML in `docs/design/screens/now-playing-cinema.html`, the HTML wins, and you note it in `DIFF.md`.
 
@@ -18,7 +18,7 @@ Save as `docs/design/CINEMA_PLAYER.md`. This REPLACES the earlier warm Stitch po
 4. Sleep Timer remaining time is no longer shown on the button. Show a coral 8dp dot (top 8, right 8 of the button) while a timer is running or "end of track" is set, and show the remaining time inside the Sleep Timer sheet.
 5. Title is ONE line with the existing marquee (not wrapping).
 6. Subtitle line under the title = artist (existing data).
-7. Badge text: line 1 string "Rythm · Offline Library"; line 2 = album name. Never hardcode "FLAC" or "96 kHz".
+7. Badge text: line 1 string "Rythm Â· Offline Library"; line 2 = album name. Never hardcode "FLAC" or "96 kHz".
 8. Waveform is decorative, not real audio analysis: deterministic from the song id. No new data layer.
 9. Landscape is NOT part of this pass. Keep the existing landscape layout working exactly as it is. Portrait only uses the new code path.
 
@@ -104,3 +104,12 @@ Both are the existing `ModalBottomSheet`s, forced to the light sheet palette in 
 
 ## 6. Done means
 Compile, unit tests, `assembleDebug`, `lintDebug` pass. `docs/design/DIFF.md` lists, honestly, every place the implementation differs from this brief and every deviation (contrast fix, 48dp hit areas, one-line title, shrinking spacer, blur approach). State clearly which things were not verified visually. Open the PR and reply with: commit hash, the files changed, build results, the DIFF.md summary. Do not merge.
+
+
+## v2 (full-bleed / rounded-square pass)
+- Source of truth for this pass: `docs/design/screens/now-playing-fullbleed.html` and the v2 prompt. HTML/prompt win over this doc on conflict.
+- Portrait art is a rounded square (24dp) on a blurred backdrop card surface (no full-bleed art, no fade mask, no top scrim).
+- Backdrop is always opaque (including collapsed/drag): scale 1.1, alpha 0.8, gradient 35/55/95 over obsidian.
+- Play button: PrimaryContainer fill, OnPrimaryContainer icon, no ring/border/shadow. Played waveform bars PrimaryContainer.
+- Badge line 2 shows queue position (n of m). Next line shows Title · Artist or End of queue.
+

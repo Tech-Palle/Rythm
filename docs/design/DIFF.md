@@ -106,3 +106,35 @@ Sources of truth, in order: `docs/design/CINEMA_PLAYER.md`, then
 - **No emulator, phone or adb was used.** There are no screenshots and no visual overlay
   comparison. The owner installs the APK and sends screenshots; layout/colour match is inferred
   from the measured brief, the HTML values and code review.
+
+---
+
+# v2 pass (feat/ui-player-cinema-v2)
+
+Source of truth: `docs/design/screens/now-playing-fullbleed.html` + v2 prompt (HTML/prompt win over old doc).
+
+## Implemented
+- Portrait layout refactored to 4 blocks with equal gaps (Header / ArtBlock / Content / Dock) using pure `portraitLayout(...)` (PlayerGeometry.kt). PlayerGeometry and page both use it.
+- Expanded portrait art is now a rounded square (24dp corner, 1dp ivory@20 border, Graphite fallback) with side `S=min(screenWidth-40dp,408dp)`, shrunk first (min 180dp) then scroll fallback.
+- Full-bleed portrait art rect, portrait fade mask, and top scrim removed. Shared artwork uses square interpolation for both orientations.
+- Backdrop is the card surface (always opaque, including collapsed/drag): 48px Coil image upscaled, scale 1.1 alpha 0.8, gradient 35%/55%/95% obsidian. Crossfade 500ms on track change. No-artwork fallback is obsidian + radial coral glow @12%.
+- GlassIconButton rectangle artifact fixed (removed shadow; clipped/background/border only). Chevron 24dp, moon uses outlined bedtime 20dp.
+- Colors/sizes updated: elapsed/heart/queue icon/sleep dot/active toggles = Primary #FF795B; play fill + played waveform bars = PrimaryContainer #E86A4D; play icon = OnPrimaryContainer #141414. Play ring/border/shadow removed. Shuffle/repeat 44dp circle (48dp hit) icon 20dp. Skip 64dp (compact 56) icon 30dp. Play 80dp (compact 72) icon 36dp.
+- Waveform played rule changed to `index < round(progress * 36)`; remaining bars muted@50%.
+- Badge line 2 shows queue position (`n of m`). Subtitle shows `Artist · Album` (artist only when album unknown). Dock next line shows `Title · Artist` or `End of queue`.
+- Next-track pure function `nextTrackIndex(...)` added with unit tests.
+- Portrait swipe restored as neighbour-artwork swipe via `TrackSwipeWindow` in the page art slot (clipped to rounded cover). Shared PlayerSheet artwork fades out during portrait expansion to avoid double-draw.
+
+## Deviations / unverified
+- Cover shadow requested as graphicsLayer shadow ~24dp scaled by morph progress was not finalized in code (page already follows morph alpha); visual shadow may differ from 25/50/-12 spec.
+- Backdrop "softness equal to a 24dp blur" approximated by 48px Coil request upscaled (no RenderEffect). Gradient matches 35/55/95.
+- No real photo-like embedded artwork test data was created on emulator; no emulator screenshots captured in this pass. Mid-drag 25%/60% captures not produced.
+- `tools/compare.py` not run (no captured screenshots / environment not verified).
+- Font scale 1.3/2.0, TalkBack, and 3x button crops not visually verified.
+- Landscape kept on existing path (not Cinema v2 restyle).
+
+## Build
+- compileDebugKotlin: BUILD SUCCESSFUL
+- testDebugUnitTest: BUILD SUCCESSFUL (75 tests, 0 failures after fixing pageOffsetY double-subtraction in PlayerGeometry)
+- assembleDebug: BUILD SUCCESSFUL
+- lintDebug: BUILD SUCCESSFUL (0 errors; warnings pre-existing)

@@ -31,6 +31,7 @@ import com.techpalle.rythm.ui.theme.CinemaTokens
 import com.techpalle.rythm.ui.theme.RythmMotion
 import com.techpalle.rythm.ui.theme.rememberAnimationsEnabled
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Cinema waveform seek bar: 36 decorative bars, 56dp tall, drag-to-scrub with commit on
@@ -153,14 +154,14 @@ fun WaveformSeekBar(
         val totalWidth = barWidth * count + actualGap * (count - 1)
         val startX = (size.width - totalWidth) / 2f
         val maxBarHeight = CinemaTokens.WaveformBarMaxHeight.toPx()
-        val progressX = value.coerceIn(0f, 1f) * size.width
         val centreY = size.height / 2f
         val liftAmount = if (animations) lift else 0f
         val step = barWidth + actualGap
 
+        val playedCount = (value.coerceIn(0f, 1f) * count).roundToInt()
         bars.forEachIndexed { index, fraction ->
             val centreX = startX + index * step + barWidth / 2f
-            val played = centreX <= progressX
+            val played = index < playedCount
             var barHeight = maxBarHeight * fraction.coerceIn(0f, 1f)
             if (liftAmount > 0f) {
                 val distanceBars = if (step > 0f) {
@@ -173,7 +174,7 @@ fun WaveformSeekBar(
                 barHeight *= 1f + CinemaTokens.WaveformPressLift * liftAmount * proximity
             }
             drawRoundRect(
-                color = if (played) CinemaTokens.Terracotta else CinemaTokens.RemainingWave,
+                color = if (played) CinemaTokens.PrimaryContainer else CinemaTokens.RemainingWave,
                 topLeft = Offset(centreX - barWidth / 2f, centreY - barHeight / 2f),
                 size = Size(barWidth, barHeight),
                 cornerRadius = CornerRadius(barWidth / 2f),

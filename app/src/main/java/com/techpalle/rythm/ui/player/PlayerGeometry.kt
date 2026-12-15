@@ -18,6 +18,82 @@ data class PlayerRect(
     val centerY: Float get() = top + height / 2f
 }
 
+/** Result of the pure portrait layout calculation (all px). */
+data class PortraitLayout(
+    val artSide: Float,
+    val artRect: PlayerRect,
+    val headerHeight: Float,
+    val contentHeight: Float,
+    val dockHeight: Float,
+    val gap: Float,
+    val scrollable: Boolean,
+)
+
+/**
+ * Pure portrait layout for the Cinema v2 page. The four blocks (Header, ArtBlock, Content, Dock)
+ * are distributed with equal gaps (justify-between). Art side S = min(rootW - 40dp, 408dp), shrunk
+ * to >= 180dp if needed; if still too tall the layout becomes scrollable with a minimum gap.
+ */
+fun portraitLayout(
+    rootW: Float,
+    rootH: Float,
+    statusTop: Float,
+    bottomInset: Float,
+    density: Float,
+    fontScale: Float,
+    compact: Boolean,
+): PortraitLayout {
+    fun dp(v: Float): Float = v * density
+    fun sp(v: Float): Float = v * density * fontScale
+
+    val pageMargin = dp(20f)
+    val artVPad = dp(16f)
+    val headerTopGap = dp(8f)
+    val minGap = dp(12f)
+    val titleLine = sp(34f)
+    val subtitleLine = sp(20f)
+    val badgeLine = sp(16f)
+    val badgeHeight = badgeLine * 2f + dp(8f)
+    val headerHeight = statusTop + headerTopGap + maxOf(dp(48f), badgeHeight)
+    val trackRowHeight = maxOf(dp(48f), titleLine + dp(4f) + subtitleLine)
+    val timeRowHeight = sp(16f)
+    val transportHeight = if (compact) dp(72f) else dp(80f)
+    val contentHeight = trackRowHeight + dp(24f) + dp(56f) + dp(8f) + timeRowHeight + dp(24f) + transportHeight
+    val dockTextHeight = sp(16f) + sp(18f) + dp(16f)
+    val dockHeight = dp(16f) + maxOf(dp(48f), dockTextHeight) + dp(20f) + bottomInset
+
+    val maxSide = minOf(rootW - pageMargin * 2f, dp(408f)).coerceAtLeast(0f)
+    val minSide = minOf(dp(180f), maxSide)
+
+    fun layoutFor(side: Float): PortraitLayout {
+        val artBlockHeight = side + artVPad * 2f
+        val remaining = rootH - headerHeight - artBlockHeight - contentHeight - dockHeight
+        val gap = remaining / 3f
+        val scrollable = gap < minGap
+        val usedGap = if (scrollable) minGap else gap
+        val artTop = headerHeight + usedGap + artVPad
+        val artLeft = ((rootW - side) / 2f).coerceAtLeast(0f)
+        return PortraitLayout(
+            artSide = side,
+            artRect = PlayerRect(artLeft, artTop, artLeft + side, artTop + side),
+            headerHeight = headerHeight,
+            contentHeight = contentHeight,
+            dockHeight = dockHeight,
+            gap = usedGap,
+            scrollable = scrollable,
+        )
+    }
+
+    val natural = layoutFor(maxSide)
+    if (!natural.scrollable) return natural
+    // Shrink S first (min 180dp), then fall back to scroll.
+    val availableForArtBlock = rootH - headerHeight - contentHeight - dockHeight - minGap * 3f
+    val shrunkSide = (availableForArtBlock - artVPad * 2f).coerceIn(minSide, maxSide)
+    val shrunk = layoutFor(shrunkSide)
+    if (!shrunk.scrollable) return shrunk
+    return layoutFor(minSide).copy(scrollable = true)
+}
+
 /**
  * The player at one point of the mini-card → full-player morph. Everything is in pixels;
  * [art] and [pageOffsetY] are relative to the sheet's own top-left corner.
@@ -86,18 +162,21 @@ class PlayerGeometry(
     /** The mini artwork in screen pixels. */
     val miniArt: PlayerRect
 
-    /** The expanded artwork rect in screen pixels (full-bleed in portrait, square in landscape). */
+    /** The expanded artwork rect in screen pixels (portrait rounded square, landscape square). */
     val expandedArtWidth: Float
     val expandedArtHeight: Float
     val expandedArtTop: Float
     val expandedArtLeft: Float
     val expandedArtCorner: Dp
 
-    /** Canonical size for the square landscape cover and for stable Coil requests. */
+    /** Canonical size for the square cover and for stable Coil requests. */
     val expandedArtSize: Float
 
     /** Upward drag distance (px) for a full expansion. */
     val travelPx: Float
+
+    /** Portrait layout (single source of truth for page + geometry). Null in landscape. */
+    val portrait: PortraitLayout?
 
     init {
         val miniBottom = rootHeight - bottomBarHeight - dp(MINI_BOTTOM_MARGIN_DP)
@@ -126,15 +205,25 @@ class PlayerGeometry(
             expandedArtWidth = expandedArtSize
             expandedArtHeight = expandedArtSize
             expandedArtCorner = LANDSCAPE_ART_CORNER_DP.dp
+            portrait = null
         } else {
-            // Cinema design: the sharp artwork is a full-bleed background layer ending at 66%
-            // of the screen height, so it draws behind the status bar and the top bar.
-            expandedArtLeft = 0f
-            expandedArtTop = 0f
-            expandedArtWidth = rootWidth
-            expandedArtHeight = rootHeight * PORTRAIT_ART_HEIGHT_FRACTION
-            expandedArtSize = maxOf(expandedArtWidth, expandedArtHeight)
-            expandedArtCorner = 0.dp
+            val compact = rootWidth <= dp(360f)
+            val layout = portraitLayout(
+                rootW = rootWidth,
+                rootH = rootHeight,
+                statusTop = statusTop,
+                bottomInset = bottomInset,
+                density = density,
+                fontScale = fontScale,
+                compact = compact,
+            )
+            portrait = layout
+            expandedArtLeft = layout.artRect.left
+            expandedArtTop = layout.artRect.top
+            expandedArtWidth = layout.artSide
+            expandedArtHeight = layout.artSide
+            expandedArtSize = layout.artSide
+            expandedArtCorner = 24.dp
         }
 
         travelPx = miniSheet.top.coerceAtLeast(1f)
@@ -150,43 +239,23 @@ class PlayerGeometry(
             bottom = lerp(miniSheet.bottom, rootHeight, p),
         )
 
-        // Portrait follows the Cinema spec: interpolate the artwork edges directly from the mini
-        // thumbnail to the full-bleed rect. Landscape keeps the previous square-size interpolation
-        // so its morph is byte-for-byte the layout it had before this pass.
-        val art: PlayerRect
-        val pageOffsetY: Float
-        if (isLandscape) {
-            val artSize = lerp(miniArtSize, expandedArtSize, smoothStep(p))
-            val artCenterX = lerp(
-                miniArt.centerX,
-                expandedArtLeft + expandedArtSize / 2f,
-                easeOutCubic(p),
-            )
-            val artCenterY = lerp(miniArt.centerY, expandedArtTop + expandedArtSize / 2f, p)
-            art = PlayerRect(
-                left = artCenterX - artSize / 2f - sheet.left,
-                top = artCenterY - artSize / 2f - sheet.top,
-                right = artCenterX + artSize / 2f - sheet.left,
-                bottom = artCenterY + artSize / 2f - sheet.top,
-            )
-            pageOffsetY =
-                artCenterY - (expandedArtTop + expandedArtSize / 2f) - sheet.top
-        } else {
-            val artLeft = lerp(miniArt.left, expandedArtLeft, p)
-            val artTop = lerp(miniArt.top, expandedArtTop, p)
-            val artRight = lerp(miniArt.right, expandedArtLeft + expandedArtWidth, p)
-            val artBottom = lerp(miniArt.bottom, expandedArtTop + expandedArtHeight, p)
-            art = PlayerRect(
-                left = artLeft - sheet.left,
-                top = artTop - sheet.top,
-                right = artRight - sheet.left,
-                bottom = artBottom - sheet.top,
-            )
-            // The page's artwork slot rests at the expanded artwork centre. Offsetting the page
-            // by the delta keeps the content following the moving artwork; zero at full size.
-            // [art] is sheet-local while [expandedArtTop] is a screen coordinate.
-            pageOffsetY = art.centerY - (expandedArtTop + expandedArtHeight / 2f)
-        }
+        // Both orientations use the square-size interpolation path so the cover morph stays
+        // continuous. Portrait lands on the rounded-square art slot from portraitLayout().
+        val artSize = lerp(miniArtSize, expandedArtSize, smoothStep(p))
+        val artCenterX = lerp(
+            miniArt.centerX,
+            expandedArtLeft + expandedArtSize / 2f,
+            easeOutCubic(p),
+        )
+        val artCenterY = lerp(miniArt.centerY, expandedArtTop + expandedArtSize / 2f, p)
+        val art = PlayerRect(
+            left = artCenterX - artSize / 2f - sheet.left,
+            top = artCenterY - artSize / 2f - sheet.top,
+            right = artCenterX + artSize / 2f - sheet.left,
+            bottom = artCenterY + artSize / 2f - sheet.top,
+        )
+        // [art] is sheet-local while [expandedArtTop] is a screen coordinate.
+        val pageOffsetY = artCenterY - (expandedArtTop + expandedArtSize / 2f) - sheet.top
 
         return PlayerFrame(
             progress = p,
