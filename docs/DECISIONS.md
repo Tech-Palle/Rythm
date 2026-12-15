@@ -293,4 +293,5 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - Header buttons are 40dp visual / 48dp hit, the play button 44dp / 48dp, and the handle 36dp / 48dp, to satisfy the 48dp touch-target rule. The HTML's 40/40 and 36/36 are not used.
 - Soft shadows, backdrop blur, the HTML's 48dp page spacer and full-bleed artwork backdrop are not reproduced inside the modal sheet. The sheet body has no top-only border path.
 - Press scale 0.95 on the Now Playing play/pause button is skipped when animations are disabled (`rememberAnimationsEnabled`). The equalizer keeps its existing animation behavior.
+- Accessibility: 48dp hit targets are enforced with `minimumInteractiveComponentSize` (header 40dp visual, play 44dp, handle 36dp). At fontScale >= 1.3 the header switches to a two-row layout so the badge cannot overflow; below 1.3 it is the design's single row. Titles/subtitles use up to two lines with ellipsis and rows can grow.
 - No unit tests were added: no pure playback/domain logic was touched, and the quality helper is a private UI formatting function. Build evidence covers compile/tests/lint.

@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.stateDescription
@@ -233,29 +234,59 @@ private fun UpNextHeader(
     shuffle: Boolean,
     onToggleShuffle: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        UpNextIconButton(
-            icon = Icons.Filled.KeyboardArrowDown,
-            label = stringResource(R.string.up_next_back),
-            onClick = onDismiss,
-        )
-        Spacer(Modifier.weight(1f))
-        UpNextBadge(Modifier.weight(1f, fill = false))
-        Spacer(Modifier.weight(1f))
-        UpNextIconButton(
-            icon = Icons.Filled.Shuffle,
-            label = stringResource(R.string.up_next_shuffle),
-            onClick = onToggleShuffle,
-            active = shuffle,
-            stateDescription = if (shuffle) {
-                stringResource(R.string.shuffle_on)
-            } else {
-                stringResource(R.string.shuffle_off)
-            },
-        )
+    val fontScale = LocalConfiguration.current.fontScale
+    if (fontScale < 1.3f) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            UpNextIconButton(
+                icon = Icons.Filled.KeyboardArrowDown,
+                label = stringResource(R.string.up_next_back),
+                onClick = onDismiss,
+            )
+            Spacer(Modifier.weight(1f))
+            UpNextBadge(Modifier.weight(1f, fill = false))
+            Spacer(Modifier.weight(1f))
+            UpNextIconButton(
+                icon = Icons.Filled.Shuffle,
+                label = stringResource(R.string.up_next_shuffle),
+                onClick = onToggleShuffle,
+                active = shuffle,
+                stateDescription = if (shuffle) {
+                    stringResource(R.string.shuffle_on)
+                } else {
+                    stringResource(R.string.shuffle_off)
+                },
+            )
+        }
+    } else {
+        Column(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                UpNextIconButton(
+                    icon = Icons.Filled.KeyboardArrowDown,
+                    label = stringResource(R.string.up_next_back),
+                    onClick = onDismiss,
+                )
+                Spacer(Modifier.weight(1f))
+                UpNextIconButton(
+                    icon = Icons.Filled.Shuffle,
+                    label = stringResource(R.string.up_next_shuffle),
+                    onClick = onToggleShuffle,
+                    active = shuffle,
+                    stateDescription = if (shuffle) {
+                        stringResource(R.string.shuffle_on)
+                    } else {
+                        stringResource(R.string.shuffle_off)
+                    },
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            UpNextBadge(Modifier.fillMaxWidth())
+        }
     }
 }
 
