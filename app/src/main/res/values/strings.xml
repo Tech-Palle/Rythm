@@ -164,8 +164,7 @@
         <string name="up_next_pause_track">Pause track</string>
         <string name="nothing_up_next">Nothing up next</string>
         <string name="reorder">Reorder</string>
-        <string name="reorder_row">Reorder %1$s</string>
-        <string name="unknown_artist">Unknown artist</string>
+            <string name="reorder_row">Reorder %1$s</string>
     <string name="collapse_player">Collapse player</string>
 
     <!-- SongRow overflow menu -->

@@ -1,12 +1,13 @@
 package com.techpalle.rythm.ui.player
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.ripple.ripple
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,17 +18,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -62,7 +67,6 @@ import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
-import com.techpalle.rythm.playback.PlayerEvent
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.QueueEntry
 import com.techpalle.rythm.playback.QueueSource
@@ -80,9 +84,9 @@ private val UpNextGap = 8.dp
 private val UpNextRowHeight = 72.dp
 private val UpNextRowCorner = 16.dp
 private val UpNextArt = 44.dp
-private val UpNextHandle = 36.dp
-private val UpNextHeaderButton = 40.dp
-private val UpNextPlayButton = 44.dp
+private val UpNextHandle = 48.dp
+private val UpNextHeaderButton = 48.dp
+private val UpNextPlayButton = 48.dp
 private val UpNextCardPadding = 8.dp
 private val UpNextCardCorner = 12.dp
 private val UpNextArtCorner = 6.dp
@@ -261,33 +265,33 @@ private fun UpNextHeader(
             )
         }
     } else {
-        Column(verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                UpNextIconButton(
-                    icon = Icons.Filled.KeyboardArrowDown,
-                    label = stringResource(R.string.up_next_back),
-                    onClick = onDismiss,
-                )
-                Spacer(Modifier.weight(1f))
-                UpNextIconButton(
-                    icon = Icons.Filled.Shuffle,
-                    label = stringResource(R.string.up_next_shuffle),
-                    onClick = onToggleShuffle,
-                    active = shuffle,
-                    stateDescription = if (shuffle) {
-                        stringResource(R.string.shuffle_on)
-                    } else {
-                        stringResource(R.string.shuffle_off)
-                    },
-                )
+            Column {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    UpNextIconButton(
+                        icon = Icons.Filled.KeyboardArrowDown,
+                        label = stringResource(R.string.up_next_back),
+                        onClick = onDismiss,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    UpNextIconButton(
+                        icon = Icons.Filled.Shuffle,
+                        label = stringResource(R.string.up_next_shuffle),
+                        onClick = onToggleShuffle,
+                        active = shuffle,
+                        stateDescription = if (shuffle) {
+                            stringResource(R.string.shuffle_on)
+                        } else {
+                            stringResource(R.string.shuffle_off)
+                        },
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                UpNextBadge(Modifier.fillMaxWidth())
             }
-            Spacer(Modifier.height(4.dp))
-            UpNextBadge(Modifier.fillMaxWidth())
         }
-    }
 }
 
 @Composable
@@ -329,8 +333,7 @@ private fun UpNextIconButton(
     Box(
         modifier = Modifier
             .size(UpNextHeaderButton)
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
+                        .clip(CircleShape)
             .background(background)
             .border(1.dp, CinemaTokens.UpNextHeaderBorder, CircleShape)
             .semantics {
@@ -470,16 +473,14 @@ private fun PlayPauseButton(
     Box(
         Modifier
             .size(UpNextPlayButton)
-            .minimumInteractiveComponentSize()
-            .scale(scale)
+                        .scale(scale)
             .clip(CircleShape)
             .background(CinemaTokens.UpNextPlayFill)
             .border(2.dp, CinemaTokens.UpNextPlayRing, CircleShape)
             .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(),
-                onClick = onClick,
-            ),
+                            interactionSource = interactionSource,
+                            onClick = onClick,
+                        ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -662,8 +663,7 @@ private fun QueueRow(
             Box(
                 Modifier
                     .size(UpNextHandle)
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(8.dp))
                     .then(dragModifier),
                 contentAlignment = Alignment.Center,
             ) {

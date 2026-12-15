@@ -104,8 +104,7 @@ recognised format, no quality text is shown. This is the conservative option und
 hard rules.
 
 ## Accessibility
-- Every touch target >= 48dp: header buttons 40dp visual + `minimumInteractiveComponentSize`
-  (48dp), play/pause 44dp + 48dp, handle 36dp + 48dp, rows are tap targets.
+- Every touch target >= 48dp: header, play/pause and handle are 48dp explicit targets. The HTML's 40dp header, 44dp play and 36dp handle visuals are not used because the 48dp touch-target rule is enforced directly.
 - At font scale >= 1.3 the header switches to a two-row layout (nav row + full-width
   badge) so the “Rythm · Offline Queue” pill cannot overflow; below 1.3 it uses the
   design's single centred-row header. The badge ellipsizes if it still cannot fit.
