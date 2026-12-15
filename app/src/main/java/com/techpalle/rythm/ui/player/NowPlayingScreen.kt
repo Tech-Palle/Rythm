@@ -525,23 +525,22 @@ private fun CinemaHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         GlassIconButton(
-                            icon = ThinChevron,
-                            contentDescription = stringResource(R.string.minimize_player),
-                            onClick = onCollapse,
-                        )
+            icon = Icons.Filled.KeyboardArrowDown,
+            contentDescription = stringResource(R.string.minimize_player),
+            onClick = onCollapse,
+        )
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             AudioBadge(album = album)
         }
         GlassIconButton(
-                            icon = ThinMoon,
-                            contentDescription = stringResource(R.string.sleep_timer),
-                            onClick = onOpenSleepTimer,
-                            stateDescription = stringResource(
-                                if (timerActive) R.string.sleep_timer_on else R.string.sleep_timer_off,
-                            ),
-                            showDot = timerActive,
-                            iconSize = 20.dp,
-                        )
+            icon = Icons.Filled.Bedtime,
+            contentDescription = stringResource(R.string.sleep_timer),
+            onClick = onOpenSleepTimer,
+            stateDescription = stringResource(
+                if (timerActive) R.string.sleep_timer_on else R.string.sleep_timer_off,
+            ),
+            showDot = timerActive,
+        )
     }
 }
 
@@ -1963,6 +1962,7 @@ private fun SheetOptionButton(
         )
     }
 }
+
 
 
 

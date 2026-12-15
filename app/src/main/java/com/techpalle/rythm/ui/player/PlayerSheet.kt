@@ -321,7 +321,7 @@ private fun SharedArtwork(
                 .data(uri)
                 .size(requestSizePx)
                 .precision(Precision.INEXACT)
-                .crossfade(true)
+                .crossfade(false)
                 .build()
         }
     }
