@@ -343,67 +343,22 @@ private fun CinemaNowPlaying(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxWidth <= 360.dp
-        // Conservative height estimate: the spacer absorbs the slack and shrinks first; when it
-        // cannot shrink below its minimum the whole content becomes scrollable (font scale 2.0
-        // on short screens), so nothing is clipped.
-        val titleLine = 34.dp * fontScale
-        val subtitleLine = 20.dp * fontScale
-        val trackRowHeight = maxOf(48.dp, titleLine + CinemaTokens.TitleArtistGap + subtitleLine)
-        val timeRowHeight = 16.dp * fontScale
-        val contentHeight = trackRowHeight +
-            CinemaTokens.MinSectionGap +
-            CinemaTokens.WaveformHeight +
-            CinemaTokens.TimeGap +
-            timeRowHeight +
-            CinemaTokens.MinSectionGap +
-            (CinemaTokens.PlaySize + CinemaTokens.PlayRingWidth * 2)
-        val queueTextHeight = 16.dp * fontScale + 18.dp * fontScale + CinemaTokens.DockVerticalPadding * 2
-        val dockHeight = CinemaTokens.DockTopPadding +
-            maxOf(CinemaTokens.DockMinHeight, queueTextHeight) +
-            CinemaTokens.DockBottomPadding +
-            bottomInset
-        val badgeHeight = 32.dp * fontScale + CinemaTokens.BadgeVerticalPadding * 2
-        val headerHeight = statusTop + CinemaTokens.HeaderTopGap + maxOf(48.dp, badgeHeight)
-        val spare = maxHeight - headerHeight - contentHeight - dockHeight
-        val maxSpacer = spare - CinemaTokens.MinSectionGap * 3
-        val scrollable = maxSpacer < CinemaTokens.ArtworkSpacerMin
-        val spacer = if (scrollable) {
-            CinemaTokens.ArtworkSpacerMin
-        } else {
-            maxSpacer.coerceAtMost(CinemaTokens.ArtworkSpacerPreferred)
-        }
-        val artworkSwipeHeight = maxHeight * PORTRAIT_ART_HEIGHT_FRACTION
+        val layout = cinemaPortraitLayout(
+            rootWidthDp = maxWidth.value,
+            rootHeightDp = maxHeight.value,
+            statusTopDp = statusTop.value,
+            bottomInsetDp = bottomInset.value,
+            fontScale = fontScale,
+        )
+        val gap = layout.gapDp.dp
+        val side = layout.sideDp.dp
+        val coverTop = layout.coverTopDp.dp
+        val headerHeight = layout.headerHeightDp.dp
+        val contentHeight = layout.contentHeightDp.dp
+        val dockHeight = layout.dockHeightDp.dp
 
-        Box(Modifier.fillMaxSize()) {
-            // Track swipe over the full-bleed artwork. It is the bottom layer of this stack,
-            // so the header and controls above it keep their own taps; only the empty artwork
-            // region forwards horizontal drags. No neighbour artwork is drawn here: the
-            // shared sharp image stays owned by PlayerSheet (recorded in DIFF.md).
-            ArtworkSwipeArea(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(artworkSwipeHeight),
-                window = window,
-                onSwipeNext = { onEvent(PlayerEvent.Next) },
-                onSwipePrevious = { onEvent(PlayerEvent.Previous) },
-            )
-
-            // Top scrim above the sharp artwork, under the header.
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(CinemaTokens.TopScrimHeight)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                CinemaTokens.Obsidian.copy(alpha = 0.65f),
-                                Color.Transparent,
-                            ),
-                        ),
-                    ),
-            )
-
-            val header: @Composable () -> Unit = {
+        val header: @Composable () -> Unit = {
+            Box(Modifier.heightIn(min = headerHeight)) {
                 CinemaHeader(
                     album = song.album,
                     sleepTimerState = sleepTimerState,
@@ -414,7 +369,21 @@ private fun CinemaNowPlaying(
                     onOpenSleepTimer = onOpenSleepTimer,
                 )
             }
-            val content: @Composable () -> Unit = {
+        }
+        val artBlock: @Composable () -> Unit = {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(side + 32.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Empty slot: the shared artwork in PlayerSheet is the only sharp image.
+                Box(Modifier.size(side))
+            }
+        }
+        val content: @Composable () -> Unit = {
+            Box(Modifier.heightIn(min = contentHeight)) {
                 CinemaContent(
                     song = song,
                     state = state,
@@ -427,7 +396,9 @@ private fun CinemaNowPlaying(
                     endPadding = endPadding,
                 )
             }
-            val dock: @Composable () -> Unit = {
+        }
+        val dock: @Composable () -> Unit = {
+            Box(Modifier.heightIn(min = dockHeight)) {
                 CinemaDock(
                     nextTitle = window.next?.title,
                     onOpenUpNext = onOpenUpNext,
@@ -436,8 +407,22 @@ private fun CinemaNowPlaying(
                     bottomInset = bottomInset,
                 )
             }
+        }
 
-            if (scrollable) {
+        Box(Modifier.fillMaxSize()) {
+            // Swipe area covers the cover rect (not full-bleed 66%).
+            ArtworkSwipeArea(
+                modifier = Modifier
+                    .padding(top = coverTop)
+                    .fillMaxWidth()
+                    .height(side)
+                    .padding(horizontal = ((this@BoxWithConstraints.maxWidth - side) / 2).coerceAtLeast(0.dp)),
+                window = window,
+                onSwipeNext = { onEvent(PlayerEvent.Next) },
+                onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+            )
+
+            if (layout.scrollable) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -445,20 +430,24 @@ private fun CinemaNowPlaying(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     header()
-                    Spacer(Modifier.height(CinemaTokens.ArtworkSpacerMin))
+                    Spacer(Modifier.height(gap))
+                    artBlock()
+                    Spacer(Modifier.height(gap))
                     content()
-                    Spacer(Modifier.height(CinemaTokens.MinSectionGap))
+                    Spacer(Modifier.height(gap))
                     dock()
                 }
             } else {
                 Column(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     header()
-                    Spacer(Modifier.height(spacer))
+                    Spacer(Modifier.height(gap))
+                    artBlock()
+                    Spacer(Modifier.height(gap))
                     content()
+                    Spacer(Modifier.height(gap))
                     dock()
                 }
             }

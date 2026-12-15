@@ -28,9 +28,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -230,15 +236,11 @@ fun PlayerSheet(
                         artworkUri = song.artworkUri,
                         requestSizePx = artworkRequestSizePx(geometry.expandedArtSize),
                         frame = frame,
-                        fadeBottomAlpha = if (geometry.isLandscape) {
-                            null
-                        } else {
-                            { 1f - frame().progress }
-                        },
+                        isPortrait = !geometry.isLandscape,
                         fallbackColor = if (geometry.isLandscape) {
                             MaterialTheme.colorScheme.surfaceVariant
                         } else {
-                            CinemaTokens.Slate
+                            CinemaTokens.Graphite
                         },
                         fallbackTint = if (geometry.isLandscape) {
                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -308,7 +310,7 @@ private fun SharedArtwork(
     artworkUri: String?,
     requestSizePx: Int,
     frame: () -> PlayerFrame,
-    fadeBottomAlpha: (() -> Float)?,
+    isPortrait: Boolean,
     fallbackColor: Color,
     fallbackTint: Color,
 ) {
@@ -324,11 +326,36 @@ private fun SharedArtwork(
         }
     }
     val description = stringResource(R.string.album_art)
-    // The caller already clips to the card, so this only positions the single artwork.
     Box(Modifier.fillMaxSize()) {
         val artModifier = Modifier
             .playerArt(frame)
-            .then(if (fadeBottomAlpha != null) Modifier.artFadeMask(fadeBottomAlpha) else Modifier)
+            .then(
+                if (isPortrait) {
+                    Modifier
+                        .graphicsLayer {
+                            // Soft shadow scaled by morph progress; read in draw phase (no recomposition).
+                            shadowElevation = 24.dp.toPx() * frame().progress
+                            ambientShadowColor = Color.Black.copy(alpha = 0.25f)
+                            spotShadowColor = Color.Black.copy(alpha = 0.25f)
+                            shape = RoundedCornerShape(frame().artCorner)
+                            clip = false
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            val stroke = 1.dp.toPx()
+                            val inset = stroke / 2f
+                            drawRoundRect(
+                                color = CinemaTokens.Ivory.copy(alpha = 0.20f),
+                                topLeft = Offset(inset, inset),
+                                size = Size(size.width - stroke, size.height - stroke),
+                                cornerRadius = CornerRadius(frame().artCorner.toPx(), frame().artCorner.toPx()),
+                                style = Stroke(width = stroke),
+                            )
+                        }
+                } else {
+                    Modifier
+                },
+            )
         if (request != null) {
             AsyncImage(
                 model = request,
