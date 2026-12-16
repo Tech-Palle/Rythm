@@ -8,6 +8,7 @@
     <string name="tab_albums">Albums</string>
     <string name="tab_artists">Artists</string>
     <string name="tab_genres">Genres</string>
+    <string name="tab_files">Files</string>
     <string name="refresh">Refresh</string>
     <string name="search">Search</string>
     <string name="search_library">Search songs, albums, artists, genres</string>
@@ -211,6 +212,8 @@
     <string name="artist_count_other">%1$d artists</string>
     <string name="genre_count_one">%1$d genre</string>
     <string name="genre_count_other">%1$d genres</string>
+    <string name="folder_count_one">%1$d folder</string>
+    <string name="folder_count_other">%1$d folders</string>
     <string name="playlist_count_one">%1$d playlist</string>
     <string name="playlist_count_other">%1$d playlists</string>
 </resources>

@@ -35,6 +35,14 @@ class PlaylistEditLogicTest {
     }
 
     @Test
+    fun `dragTarget clamps to the playlist bounds`() {
+        assertEquals(2, PlaylistEditLogic.dragTarget(index = 1, steps = 1, size = 3))
+        assertEquals(0, PlaylistEditLogic.dragTarget(index = 0, steps = -5, size = 3))
+        assertEquals(2, PlaylistEditLogic.dragTarget(index = 2, steps = 5, size = 3))
+        assertEquals(0, PlaylistEditLogic.dragTarget(index = 0, steps = 0, size = 0))
+    }
+
+    @Test
     fun `canSave detects name description artwork and order changes`() {
         val items = listOf(item(1), item(2))
         val originalIds = listOf(1L, 2L)

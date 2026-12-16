@@ -133,13 +133,14 @@ class MediaStoreMusicRepository(
         }.sortedBy { it.title.lowercase() }
 
         _artists.value = byArtist.map { (id, songs) ->
-            Artist(
-                id = id,
-                name = songs.first().artist,
-                albumCount = songs.map { it.albumId }.distinct().size,
-                songCount = songs.size,
-            )
-        }.sortedBy { it.name.lowercase() }
+                    Artist(
+                        id = id,
+                        name = songs.first().artist,
+                        albumCount = songs.map { it.albumId }.distinct().size,
+                        songCount = songs.size,
+                        artworkUri = songs.first().artworkUri,
+                    )
+                }.sortedBy { it.name.lowercase() }
 
         _genres.value = byGenre.map { (name, songs) ->
             Genre(id = name.hashCode().toLong(), name = name, songCount = songs.size)

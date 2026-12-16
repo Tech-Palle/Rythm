@@ -19,6 +19,10 @@ object PlaylistEditLogic {
     fun remove(items: List<PlaylistSong>, itemId: Long): List<PlaylistSong> =
         items.filterNot { it.itemId == itemId }
 
+    /** Converts a handle drag offset (in row steps) into a clamped target index. */
+    fun dragTarget(index: Int, steps: Int, size: Int): Int =
+        if (size <= 0) index else (index + steps).coerceIn(0, size - 1)
+
     fun canSave(
         originalName: String,
         originalDescription: String,

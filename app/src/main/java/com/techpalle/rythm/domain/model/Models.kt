@@ -40,10 +40,18 @@ data class Artist(
     val name: String,
     val albumCount: Int,
     val songCount: Int,
+    val artworkUri: String? = null,
 )
 
 data class Genre(
     val id: Long,
+    val name: String,
+    val songCount: Int,
+)
+
+/** A MediaStore audio folder, with the number of indexed songs in it. */
+data class Folder(
+    val path: String,
     val name: String,
     val songCount: Int,
 )
