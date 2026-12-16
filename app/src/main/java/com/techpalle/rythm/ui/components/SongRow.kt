@@ -1,6 +1,7 @@
 ﻿package com.techpalle.rythm.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -37,7 +38,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.techpalle.rythm.R
 import kotlin.math.roundToInt
@@ -45,7 +48,9 @@ import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.PlaylistSong
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.ui.theme.OutfitFamily
 import com.techpalle.rythm.ui.theme.RythmTheme
+import com.techpalle.rythm.ui.theme.SpaceMonoFamily
 import com.techpalle.rythm.ui.theme.favouriteTint
 
 /**
@@ -79,13 +84,23 @@ fun SongRow(
     onMoveUp: (() -> Unit)? = null,
     onMoveDown: (() -> Unit)? = null,
     onDragReorder: ((Int) -> Unit)? = null,
+    /** Compact rows use a 44dp thumbnail and a 72dp height (Library design). */
+    dense: Boolean = false,
+    showArtworkWhenPlaying: Boolean = false,
+    highlightFill: Color? = null,
+    highlightBorder: Color? = null,
+    titleColorOverride: Color? = null,
     modifier: Modifier = Modifier,
 ) {
-    val titleColor: Color = when {
+    val titleColor: Color = titleColorOverride ?: when {
         isUnavailable -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
         isCurrentlyPlaying -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurface
     }
+    val rowShape = RoundedCornerShape(12.dp)
+    val artworkSize = if (dense) 44.dp else 52.dp
+    val artworkCorner = if (dense) 6.dp else 8.dp
+    val textGap = if (dense) 8.dp else 12.dp
     val secondaryColor: Color = if (isUnavailable) {
         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
     } else {
@@ -113,44 +128,59 @@ fun SongRow(
 
     Row(
         modifier = modifier
-            .height(64.dp)
+            .height(if (dense) 64.dp else 64.dp)
+            .then(
+                if (highlightFill != null) {
+                    Modifier
+                        .background(highlightFill, rowShape)
+                        .border(1.dp, highlightBorder ?: Color.Transparent, rowShape)
+                } else {
+                    Modifier
+                },
+            )
             .clickable { onClick() }
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = if (dense) 10.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (isCurrentlyPlaying) {
+        if (isCurrentlyPlaying && !(showArtworkWhenPlaying && song.artworkUri != null)) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .size(artworkSize)
+                    .clip(RoundedCornerShape(artworkCorner))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
                 EqualizerIndicator(isPlaying = isPlaying)
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(textGap))
         } else if (song.artworkUri != null) {
             AsyncImage(
                 model = song.artworkUri,
                 contentDescription = null,
                 modifier = Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(8.dp)),
+                    .size(artworkSize)
+                    .clip(RoundedCornerShape(artworkCorner)),
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(textGap))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = song.title,
-                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
+                fontFamily = OutfitFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+                lineHeight = 20.sp,
                 overflow = TextOverflow.Ellipsis,
                 color = titleColor,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = song.artist,
-                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = OutfitFamily,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -159,14 +189,20 @@ fun SongRow(
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = "·",
-                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = OutfitFamily,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 14.sp,
                     color = secondaryColor,
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = formatDuration(song.durationMs),
-                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = SpaceMonoFamily,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     color = secondaryColor,
+                    maxLines = 1,
                 )
                 if (showFavouriteIndicator && isFavourite) {
                     Spacer(Modifier.width(4.dp))

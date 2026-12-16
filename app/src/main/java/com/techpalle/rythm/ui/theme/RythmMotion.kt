@@ -58,6 +58,11 @@ object RythmMotion {
     const val QUEUE_REORDER_LIFT_SCALE = 1.02f
     val queueReorderElevation: Dp = 8.dp
 
+    // Library scroll collapse: header, tab strip, mini player and navigation
+    // pill shrink together and settle with the same interruptible spring.
+    fun libraryCollapse() = spring<Float>(stiffness = 520f, dampingRatio = 0.90f)
+    fun libraryTabSelection() = spring<Float>(stiffness = 700f, dampingRatio = 0.78f)
+
     // Shared easing (exposed for consistency)
     val emphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 }

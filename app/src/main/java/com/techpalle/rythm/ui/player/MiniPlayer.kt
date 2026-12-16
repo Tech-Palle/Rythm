@@ -3,6 +3,7 @@ package com.techpalle.rythm.ui.player
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -30,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,8 +54,12 @@ internal const val MINI_BOTTOM_MARGIN_DP = 8f
 internal const val MINI_TOP_MARGIN_DP = 8f
 
 /** Pure inset math: card height + vertical margins when visible, else 0. */
-internal fun miniPlayerInsetDp(visible: Boolean): Float =
-    if (visible) MINI_CARD_HEIGHT_DP + MINI_BOTTOM_MARGIN_DP + MINI_TOP_MARGIN_DP else 0f
+internal fun miniPlayerInsetDp(visible: Boolean, collapse: Float = 0f): Float {
+    if (!visible) return 0f
+    val fraction = collapse.coerceIn(0f, 1f)
+    val height = MINI_CARD_HEIGHT_DP + (MINI_COLLAPSED_HEIGHT_DP - MINI_CARD_HEIGHT_DP) * fraction
+    return height + MINI_BOTTOM_MARGIN_DP + MINI_TOP_MARGIN_DP
+}
 
 /**
  * Collapsed player content. The card surface and the artwork are drawn by [PlayerSheet] (the
@@ -64,18 +72,25 @@ internal fun MiniPlayerContent(
     window: TrackWindow,
     onEvent: (PlayerEvent) -> Unit,
     alpha: () -> Float,
+    cardHeightDp: Float = MINI_CARD_HEIGHT_DP,
+    artSizeDp: Float = MINI_ART_SIZE_DP,
+    artInsetDp: Float = MINI_ART_INSET_DP,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconColor: Color = MaterialTheme.colorScheme.onSurface,
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(MINI_CARD_HEIGHT_DP.dp)
+            .height(cardHeightDp.dp)
             .graphicsLayer { this.alpha = alpha() }
-            .padding(start = MINI_ART_INSET_DP.dp, end = MINI_END_PADDING_DP.dp),
+            .padding(start = artInsetDp.dp, end = MINI_END_PADDING_DP.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The shared artwork is drawn over this slot by PlayerSheet.
-        Spacer(Modifier.width((MINI_ART_SIZE_DP + MINI_ART_TO_TEXT_DP).dp))
+        Spacer(Modifier.width((artSizeDp + MINI_ART_TO_TEXT_DP).dp))
         TrackSwipeWindow(
             window = window,
             onSwipeNext = { onEvent(PlayerEvent.Next) },
@@ -88,27 +103,38 @@ internal fun MiniPlayerContent(
                     maxLines = 1,
                     modifier = Modifier.basicMarquee(),
                     style = MaterialTheme.typography.titleSmall,
+                    color = titleColor,
                 )
                 Text(
                     text = entry.artist,
                     maxLines = 1,
                     modifier = Modifier.basicMarquee(),
                     style = MaterialTheme.typography.bodySmall,
+                    color = subtitleColor,
                 )
             }
         }
-        IconButton(onClick = { onEvent(PlayerEvent.TogglePlayPause) }) {
+        IconButton(
+            onClick = { onEvent(PlayerEvent.TogglePlayPause) },
+            modifier = Modifier
+                .size(36.dp)
+                .background(accentColor, CircleShape),
+        ) {
             Icon(
                 imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 contentDescription = stringResource(
                     if (state.isPlaying) R.string.pause else R.string.play,
                 ),
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
             )
         }
+        Spacer(Modifier.width(4.dp))
         IconButton(onClick = { onEvent(PlayerEvent.Next) }) {
             Icon(
                 imageVector = Icons.Filled.SkipNext,
                 contentDescription = stringResource(R.string.next),
+                tint = iconColor,
             )
         }
     }
@@ -125,10 +151,10 @@ internal fun MiniProgressBar(
     durationMs: Long,
     songId: Long,
     alpha: () -> Float,
+    trackColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surfaceVariant,
+    accentColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier,
 ) {
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    val accent = MaterialTheme.colorScheme.primary
     val progress = remember(songId) { Animatable(0f) }
 
     LaunchedEffect(songId, durationMs) {
@@ -150,7 +176,7 @@ internal fun MiniProgressBar(
                 drawRect(trackColor, size = size)
                 val width = size.width * progress.value
                 if (width > 0f) {
-                    drawRect(accent, size = Size(width, size.height))
+                    drawRect(accentColor, size = Size(width, size.height))
                 }
             },
     )
