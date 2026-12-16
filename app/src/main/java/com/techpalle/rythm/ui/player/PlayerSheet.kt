@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -268,11 +266,6 @@ fun PlayerSheet(
                         } else {
                             CinemaTokens.Graphite
                         },
-                        fallbackTint = if (geometry.isLandscape) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            CinemaTokens.Muted
-                        },
                     )
                 }
                 val pageLayer: @Composable () -> Unit = {
@@ -351,18 +344,19 @@ private fun SharedArtwork(
     frame: () -> PlayerFrame,
     isPortrait: Boolean,
     fallbackColor: Color,
-    fallbackTint: Color,
 ) {
     val context = LocalContext.current
     val request = remember(artworkUri, requestSizePx) {
-        artworkUri?.let { uri ->
-            ImageRequest.Builder(context)
-                .data(uri)
-                .size(requestSizePx)
-                .precision(Precision.INEXACT)
-                .crossfade(false)
-                .build()
-        }
+        ImageRequest.Builder(context)
+            .data(artworkUri ?: R.drawable.default_artwork)
+            .size(requestSizePx)
+            .precision(Precision.INEXACT)
+            .crossfade(false)
+            // A missing or stale artwork URI never leaves the cover blank/grey.
+            .placeholder(R.drawable.default_artwork)
+            .error(R.drawable.default_artwork)
+            .fallback(R.drawable.default_artwork)
+            .build()
     }
     val description = stringResource(R.string.album_art)
     Box(Modifier.fillMaxSize()) {
@@ -395,24 +389,11 @@ private fun SharedArtwork(
                     Modifier
                 },
             )
-        if (request != null) {
-            AsyncImage(
-                model = request,
-                contentDescription = description,
-                contentScale = ContentScale.Crop,
-                modifier = artModifier.background(fallbackColor),
-            )
-        } else {
-            Box(
-                artModifier.background(fallbackColor),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.MusicNote,
-                    contentDescription = description,
-                    tint = fallbackTint,
-                )
-            }
-        }
+        AsyncImage(
+            model = request,
+            contentDescription = description,
+            contentScale = ContentScale.Crop,
+            modifier = artModifier.background(fallbackColor),
+        )
     }
 }

@@ -41,7 +41,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.techpalle.rythm.R
 import kotlin.math.roundToInt
 import com.techpalle.rythm.domain.model.Album
@@ -153,9 +152,9 @@ fun SongRow(
                 EqualizerIndicator(isPlaying = isPlaying)
             }
             Spacer(Modifier.width(textGap))
-        } else if (song.artworkUri != null) {
-            AsyncImage(
-                model = song.artworkUri,
+        } else {
+            SongArtwork(
+                artworkUri = song.artworkUri,
                 contentDescription = null,
                 modifier = Modifier
                     .size(artworkSize)
