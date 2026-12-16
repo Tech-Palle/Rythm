@@ -314,6 +314,8 @@ deviations.
   run, no device gesture/font-scale check. `docs/design/COVERAGE.md` marks these
   BLOCKED rather than claiming visual verification.
 - PR: #22 — https://github.com/Tech-Palle/Rythm/pull/22
+- Follow-up PR: #23 — https://github.com/Tech-Palle/Rythm/pull/23
+  (Files/Folders + playlist drag reorder, commit `9b427e9`)
 
 ## Files/Folders and playlist drag reorder (16 Dec 2026, same branch)
 
