@@ -84,6 +84,7 @@ fun PlayerSheet(
     onToggleFavourite: (Long) -> Unit,
     sleepTimerState: SleepTimerState = SleepTimerState.Off,
     bottomBarHeightPx: Float = 0f,
+    miniCollapse: Float = 0f,
     onExpandedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -123,6 +124,7 @@ fun PlayerSheet(
             bottomBarHeight,
             density.density,
             fontScale,
+            miniCollapse,
         ) {
             PlayerGeometry(
                 rootWidth = rootWidth,
@@ -134,6 +136,7 @@ fun PlayerSheet(
                 bottomBarHeight = bottomBarHeight,
                 density = density.density,
                 fontScale = fontScale,
+                miniCollapse = miniCollapse,
             )
         }
         morph.travelPx = geometry.travelPx
@@ -179,8 +182,11 @@ fun PlayerSheet(
         }
 
         // Read once in the composition; the draw phase only interpolates between the two.
-        val miniSurface = MaterialTheme.colorScheme.surfaceContainerHigh
+        val palette = com.techpalle.rythm.ui.theme.libraryPalette()
+        val miniSurface = palette.miniFill
         val expandedSurface = MaterialTheme.colorScheme.surfaceContainerLow
+        val miniBorder = palette.glassBorder
+        val miniHighlight = palette.glassHighlight
         val interaction = remember { MutableInteractionSource() }
 
         // Scrim over the app content: transparent when collapsed, so the mini card still floats.
@@ -216,7 +222,27 @@ fun PlayerSheet(
                     Modifier
                         .fillMaxSize()
                         .drawBehind {
-                            drawRect(lerp(miniSurface, expandedSurface, frame().progress))
+                            val p = frame().progress
+                            val radius = frame().sheetCorner.toPx()
+                            val color = lerp(miniSurface, expandedSurface, p)
+                            drawRoundRect(
+                                color = color,
+                                cornerRadius = CornerRadius(radius, radius),
+                                size = size,
+                            )
+                            // Border fades out as the card expands to full screen.
+                            val borderAlpha = (1f - p).coerceIn(0f, 1f)
+                            if (borderAlpha > 0.01f) {
+                                val stroke = 1.dp.toPx()
+                                val inset = stroke / 2f
+                                drawRoundRect(
+                                    color = miniBorder.copy(alpha = miniBorder.alpha * borderAlpha),
+                                    topLeft = Offset(inset, inset),
+                                    size = Size(size.width - stroke, size.height - stroke),
+                                    cornerRadius = CornerRadius((radius - inset).coerceAtLeast(0f), (radius - inset).coerceAtLeast(0f)),
+                                    style = Stroke(width = stroke),
+                                )
+                            }
                         },
                 )
 
@@ -283,17 +309,30 @@ fun PlayerSheet(
                 // Mini bar content. The horizontal track swipe inside the title area wins
                 // horizontal drags, so the dominant axis decides the gesture.
                 if (showMini) {
+                    val collapsed = miniCollapse.coerceIn(0f, 1f)
+                    val miniCardHeightDp = MINI_CARD_HEIGHT_DP + (MINI_COLLAPSED_HEIGHT_DP - MINI_CARD_HEIGHT_DP) * collapsed
+                    val miniArtSizeDp = MINI_ART_SIZE_DP + (MINI_COLLAPSED_ART_DP - MINI_ART_SIZE_DP) * collapsed
+                    val miniArtInsetDp = MINI_ART_INSET_DP + (MINI_COLLAPSED_ART_INSET_DP - MINI_ART_INSET_DP) * collapsed
                     MiniPlayerContent(
                         state = state,
                         window = window,
                         onEvent = onEvent,
                         alpha = { frame().miniAlpha },
+                        cardHeightDp = miniCardHeightDp,
+                        artSizeDp = miniArtSizeDp,
+                        artInsetDp = miniArtInsetDp,
+                        accentColor = palette.accent,
+                        titleColor = palette.primaryText,
+                        subtitleColor = palette.secondaryText,
+                        iconColor = palette.primaryText,
                     )
                     MiniProgressBar(
                         positionMs = positionMs,
                         durationMs = state.durationMs,
                         songId = song.id,
                         alpha = { frame().miniAlpha },
+                        trackColor = palette.progressTrack,
+                        accentColor = palette.accent,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth(),

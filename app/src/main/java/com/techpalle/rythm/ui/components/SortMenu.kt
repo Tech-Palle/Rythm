@@ -36,15 +36,18 @@ fun SortMenu(
     ascending: Boolean,
     onSelectKey: (String) -> Unit,
     onSelectDirection: (Boolean) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { expanded = true }) {
+    trigger: @Composable (onClick: () -> Unit) -> Unit = { onClick ->
+        IconButton(onClick = onClick) {
             Icon(
                 imageVector = Icons.Filled.Sort,
                 contentDescription = stringResource(R.string.sort),
             )
         }
+    },
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        trigger { expanded = true }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },

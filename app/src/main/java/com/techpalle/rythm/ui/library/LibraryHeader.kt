@@ -1,0 +1,251 @@
+package com.techpalle.rythm.ui.library
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.techpalle.rythm.R
+import com.techpalle.rythm.ui.components.glassSurface
+import com.techpalle.rythm.ui.theme.OutfitFamily
+import com.techpalle.rythm.ui.theme.PlayfairDisplayFamily
+import com.techpalle.rythm.ui.theme.RythmMotion
+import com.techpalle.rythm.ui.theme.libraryPalette
+
+private val HeaderSide = 20.dp
+
+/** Gradient Library header: waveform mark, serif title and a glass search button. */
+@Composable
+fun LibraryHeader(
+    title: String,
+    onSearchClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = libraryPalette()
+
+    Box(
+        modifier
+            .fillMaxWidth()
+            .background(palette.background),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = HeaderSide),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .glassSurface(
+                        shape = RoundedCornerShape(10.dp),
+                        fill = palette.glassFill,
+                        borderColor = palette.glassBorder,
+                        highlightColor = palette.glassHighlight,
+                        elevation = 0.dp,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                WaveformMark(color = palette.accent)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = title,
+                fontFamily = PlayfairDisplayFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 28.sp,
+                color = palette.primaryText,
+                maxLines = 1,
+            )
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .glassSurface(
+                        shape = CircleShape,
+                        fill = palette.glassFill,
+                        borderColor = palette.glassBorder,
+                        highlightColor = palette.glassHighlight,
+                        elevation = 0.dp,
+                    )
+                    .clickable(onClick = onSearchClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.search),
+                    tint = palette.secondaryText,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Five-bar audio mark drawn inside the header button (no icon dependency). */
+@Composable
+private fun WaveformMark(color: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val barWidth = 2.dp.toPx()
+        val gap = 3.dp.toPx()
+        val heights = listOf(0.40f, 0.85f, 0.55f, 1.00f, 0.50f)
+        val totalWidth = heights.size * barWidth + (heights.size - 1) * gap
+        val startX = (size.width - totalWidth) / 2f
+        heights.forEachIndexed { index, fraction ->
+            val barHeight = size.height * fraction
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(
+                    x = startX + index * (barWidth + gap),
+                    y = (size.height - barHeight) / 2f,
+                ),
+                size = Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(barWidth / 2f),
+            )
+        }
+    }
+}
+
+/** Pill tab strip with a liquid-glass sliding selected indicator. */
+@Composable
+fun LibraryTabStrip(
+    labels: List<Int>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = libraryPalette()
+    val pillHeight = 34.dp
+    val fontSize = 13.sp
+    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    val tabBounds = remember { mutableStateMapOf<Int, Pair<Int, Int>>() } // x, width in px
+
+    val target = tabBounds[selectedIndex]
+    val indicatorOffset by animateIntOffsetAsState(
+        targetValue = IntOffset(target?.first ?: 0, 0),
+        animationSpec = spring(stiffness = 520f, dampingRatio = 0.82f),
+        label = "tabIndicatorOffset",
+    )
+    val indicatorWidth by animateDpAsState(
+        targetValue = with(density) { (target?.second ?: 0).toDp() },
+        animationSpec = spring(stiffness = 520f, dampingRatio = 0.82f),
+        label = "tabIndicatorWidth",
+    )
+
+    Box(modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(scrollState)
+                .padding(start = HeaderSide, end = HeaderSide, top = 6.dp, bottom = 10.dp),
+        ) {
+            if (target != null) {
+                Box(
+                    Modifier
+                        .offset { indicatorOffset }
+                        .width(indicatorWidth)
+                        .height(pillHeight)
+                        .glassSurface(
+                            shape = RoundedCornerShape(999.dp),
+                            fill = palette.accent,
+                            borderColor = palette.accent.copy(alpha = 0.9f),
+                            highlightColor = palette.glassHighlight,
+                            elevation = 0.dp,
+                        ),
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                labels.forEachIndexed { index, labelRes ->
+                    val selected = index == selectedIndex
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val textColor by animateColorAsState(
+                        targetValue = if (selected) palette.onAccent else palette.tabUnselectedText,
+                        animationSpec = androidx.compose.animation.core.tween(180),
+                        label = "libraryTabTextColor",
+                    )
+                    Box(
+                        Modifier
+                            .height(pillHeight)
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInParent()
+                                tabBounds[index] = pos.x.roundToInt() to coords.size.width
+                            }
+                            .glassSurface(
+                                shape = RoundedCornerShape(999.dp),
+                                fill = if (selected) Color.Transparent else palette.tabUnselectedFill,
+                                borderColor = if (selected) Color.Transparent else palette.glassBorder,
+                                highlightColor = if (selected) Color.Transparent else palette.glassHighlight,
+                                elevation = 0.dp,
+                            )
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                            ) { onSelect(index) }
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(labelRes),
+                            fontFamily = OutfitFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = fontSize,
+                            color = textColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    HorizontalDivider(color = palette.divider, thickness = 1.dp)
+}

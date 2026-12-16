@@ -8,9 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +37,8 @@ import com.techpalle.rythm.playback.SleepTimerState
 import com.techpalle.rythm.ui.favourites.FavouriteEvent
 import com.techpalle.rythm.ui.favourites.FavouritesScreen
 import com.techpalle.rythm.ui.favourites.FavouritesUiState
+import com.techpalle.rythm.ui.library.LibraryScrollCollapse
+import com.techpalle.rythm.ui.library.LocalLibraryScrollCollapse
 import com.techpalle.rythm.ui.library.LibraryEvent
 import com.techpalle.rythm.ui.library.LibraryScreen
 import com.techpalle.rythm.ui.library.LibraryUiState
@@ -115,40 +114,35 @@ fun RythmNavHost(
 
     var playerExpanded by remember { mutableStateOf(false) }
     var navBarHeightPx by remember { mutableIntStateOf(0) }
+    val libraryCollapse = remember { LibraryScrollCollapse() }
+    val selectedRoute = TOP_LEVEL.firstOrNull { item ->
+        currentDestination?.hierarchy?.any { it.route == item.route } == true
+    }?.route
     val miniVisible = playerState.currentSong != null &&
         playerState.queue.isNotEmpty() &&
         !playerExpanded
     val miniInset = miniPlayerInsetDp(miniVisible).dp
 
+    CompositionLocalProvider(LocalLibraryScrollCollapse provides libraryCollapse) {
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             bottomBar = {
-                NavigationBar(
+                GlassBottomNav(
+                    items = TOP_LEVEL.map {
+                        BottomNavItem(it.route, it.labelRes, it.icon)
+                    },
+                    selectedRoute = selectedRoute,
+                    onSelect = { route ->
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                     modifier = Modifier.onSizeChanged { navBarHeightPx = it.height },
-                ) {
-                    TOP_LEVEL.forEach { item ->
-                        val selected = currentDestination?.hierarchy?.any { it.route == item.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(item.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = stringResource(item.labelRes),
-                                )
-                            },
-                            label = { Text(stringResource(item.labelRes)) },
-                        )
-                    }
-                }
+                )
             },
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
@@ -285,6 +279,7 @@ fun RythmNavHost(
             bottomBarHeightPx = navBarHeightPx.toFloat(),
             onExpandedChange = { playerExpanded = it },
         )
+    }
     }
 }
 

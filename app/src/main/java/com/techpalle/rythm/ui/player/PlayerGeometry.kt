@@ -115,14 +115,18 @@ class PlayerGeometry(
     val bottomBarHeight: Float,
     val density: Float,
     val fontScale: Float,
+    /** 0 = full-size mini card, 1 = compact card while the Library list scrolls. */
+    val miniCollapse: Float = 0f,
 ) {
     private fun dp(value: Float): Float = value * density
 
     /** Wide layouts put the artwork beside the controls instead of above them. */
     val isLandscape: Boolean = rootWidth > rootHeight * LANDSCAPE_ASPECT_THRESHOLD
 
-    val miniCardHeight: Float = dp(MINI_CARD_HEIGHT_DP)
-    val miniArtSize: Float = dp(MINI_ART_SIZE_DP)
+    val miniCardHeight: Float = dp(lerp(MINI_CARD_HEIGHT_DP, MINI_COLLAPSED_HEIGHT_DP, miniCollapse))
+    val miniArtSize: Float = dp(lerp(MINI_ART_SIZE_DP, MINI_COLLAPSED_ART_DP, miniCollapse))
+    private val miniSideMargin: Float = lerp(MINI_SIDE_MARGIN_DP, MINI_COLLAPSED_SIDE_MARGIN_DP, miniCollapse)
+    private val miniArtInset: Float = lerp(MINI_ART_INSET_DP, MINI_COLLAPSED_ART_INSET_DP, miniCollapse)
 
     /** The floating mini card in screen pixels. */
     val miniSheet: PlayerRect
@@ -146,16 +150,16 @@ class PlayerGeometry(
     init {
         val miniBottom = rootHeight - bottomBarHeight - dp(MINI_BOTTOM_MARGIN_DP)
         miniSheet = PlayerRect(
-            left = leftInset + dp(MINI_SIDE_MARGIN_DP),
+            left = leftInset + dp(miniSideMargin),
             top = miniBottom - miniCardHeight,
-            right = rootWidth - rightInset - dp(MINI_SIDE_MARGIN_DP),
+            right = rootWidth - rightInset - dp(miniSideMargin),
             bottom = miniBottom,
         )
         miniArt = PlayerRect(
-            left = miniSheet.left + dp(MINI_ART_INSET_DP),
-            top = miniSheet.top + dp(MINI_ART_INSET_DP),
-            right = miniSheet.left + dp(MINI_ART_INSET_DP) + miniArtSize,
-            bottom = miniSheet.top + dp(MINI_ART_INSET_DP) + miniArtSize,
+            left = miniSheet.left + dp(miniArtInset),
+            top = miniSheet.top + dp(miniArtInset),
+            right = miniSheet.left + dp(miniArtInset) + miniArtSize,
+            bottom = miniSheet.top + dp(miniArtInset) + miniArtSize,
         )
 
         if (isLandscape) {
@@ -268,6 +272,10 @@ private fun easeOutCubic(fraction: Float): Float {
 internal const val MINI_SIDE_MARGIN_DP = 16f
 internal const val MINI_ART_INSET_DP = 8f
 internal const val MINI_ART_SIZE_DP = 44f
+internal const val MINI_COLLAPSED_HEIGHT_DP = 48f
+internal const val MINI_COLLAPSED_SIDE_MARGIN_DP = 12f
+internal const val MINI_COLLAPSED_ART_INSET_DP = 6f
+internal const val MINI_COLLAPSED_ART_DP = 36f
 internal const val MINI_ART_TO_TEXT_DP = 12f
 internal const val MINI_END_PADDING_DP = 4f
 
