@@ -295,3 +295,18 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - Press scale 0.95 on the Now Playing play/pause button is skipped when animations are disabled (`rememberAnimationsEnabled`). The equalizer keeps its existing animation behavior.
 - Accessibility: header, play/pause and handle are 48dp explicit targets (the HTML's 40/44/36dp visuals were not used). At fontScale >= 1.3 the header switches to a two-row layout so the badge cannot overflow; below 1.3 it is the design's single row. Titles/subtitles use up to two lines with ellipsis and rows can grow.
 - No unit tests were added: no pure playback/domain logic was touched, and the quality helper is a private UI formatting function. Build evidence covers compile/tests/lint.
+
+## Up Next drag reorder fix (16 Dec 2026)
+- No new dependencies. Reorder math is a pure object (`UpNextReorderLogic`)
+  so target/displacement rules are unit-tested without Compose or Media3.
+- A single `UpNextReorderController` owns drag state per drag session, shared
+  by the list and row composables. Per-row local drag state was removed: it
+  could not displace neighbours or keep the drop target consistent.
+- `Modifier.animateItem()` is deliberately NOT used on these rows: the
+  deferred drop is animated by coordinated per-row offset changes, and a
+  placement animation would double-move rows on commit.
+- Pitch/stride is measured from `LazyListState.layoutInfo` inside gesture
+  coroutines only (never in composition), because `layoutInfo` changes on
+  every scroll. Stable `QueueEntry.uid` keys are retained.
+- Reorder still goes through `PlayerEvent.MoveQueueItem`; Media3
+  `moveMediaItem(from, to)` semantics were preserved.

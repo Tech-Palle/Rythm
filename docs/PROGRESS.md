@@ -336,3 +336,68 @@ deviations.
 - Device: still blocked (no KVM), so the folder UI, drag feel, and artist artwork
   are code-reviewed/unit-tested but not device-tested.
 
+
+## Up Next drag-and-drop reorder fix (16 Dec 2026, uncommitted on `main`)
+
+Root cause: the old `DismissibleQueueRow` kept `dragOffsetY`/`dragging` as
+per-row local state, offset only the dragged row, divided the offset by row
+height (ignoring the 8dp gap) to compute steps, cleared the offset before
+dispatching `MoveQueueItem` (snap-back), and had no `LazyListState` or edge
+auto-scroll. There was no neighbour displacement or placement animation, so a
+multi-row move drifted to the wrong slot.
+
+- [x] Added `UpNextReorderLogic` (pure target/step/residual/displacement math)
+      + `UpNextReorderLogicTest` (5 cases).
+- [x] Reworked `UpNextSheet.kt`: one `UpNextReorderController` shared by the
+      list and all rows; handle gesture uses `awaitEachGesture` with dominant
+      axis touch-slop (tap/horizontal dismiss untouched, vertical consumed);
+      measured row+gap stride; `LazyListState` content scroll compensation;
+      animated neighbour displacement; drop settle; `RootYHolder` keeps finger
+      coordinates accurate while rows move.
+- [x] Edge auto-scroll (`UpNextAutoScroll`, 56dp edge / 720dp/s, frame-driven)
+      keeps the row under the finger and updates the target while scrolling.
+- [x] Lift feedback: 1.02 scale, 8dp elevation, z-index, elevated fill/coral
+      border; all animations honour `rememberAnimationsEnabled()`.
+- [x] Existing `uid` keys, shuffle guard and
+      `PlayerEvent.MoveQueueItem(from, to)` mapping preserved; no new
+      dependencies, no changes to playback/data/domain.
+- [x] Added reorder motion tokens to `RythmMotion.kt`.
+- [x] Verification (macOS host, JBR 21 + SDK android-37.2):
+      `assembleDebug`, `testDebugUnitTest` (87 tests, 0 failures/errors), and
+      `lintDebug` (0 errors) — BUILD SUCCESSFUL. No device/emulator available,
+      so gesture feel is code-reviewed/unit-tested, not device-tested.
+- [ ] Owner device pass: drag up/down across >3 rows, auto-scroll to offscreen
+      positions, repeated reorders, tap-to-play and swipe-to-remove after a drop.
+
+## Up Next visual corrections (16 Dec 2026, uncommitted on `main`)
+
+Owner feedback against the supplied screenshot:
+
+- [x] Now Playing card: removed the ivory/white 1dp border; it is now only the
+      gray `UpNextSurfaceHigh` fill with the 12dp rounded shape.
+- [x] Up Next song rows: removed the ivory/white stroke border (and the coral
+      drag border) entirely; rows keep only their gray fill.
+- [x] Drag: moved the translation/z-index to the outer row Box so
+      `SwipeToDismissBox` and its coral dismiss background move together. The
+      orange dismiss surface is no longer exposed behind a lifted row.
+- [x] Sheet grabber ("knob"): replaced the 10x1 hairline with a 32x4 rounded
+      pill using `CinemaTokens.UpNextGrabber` (owner confirmed the target).
+- [x] Header badge: the middle area is now a single weighted Box centred
+      between the chevron and shuffle buttons instead of competing with two
+      weighted spacers; text can wrap to two lines with reduced padding.
+- [x] Verification: `assembleDebug`, `testDebugUnitTest` (87 tests, 0 failures)
+      and `lintDebug` (0 errors) — BUILD SUCCESSFUL. No device available;
+      colours/sizes are code-reviewed, not visually device-verified.
+
+## Up Next row/card polish pass (16 Dec 2026, uncommitted on `main`)
+
+- [x] Now Playing card: `padding` moved after `clip`/`background`, so content
+      is inset inside the gray rounded rectangle instead of touching its edges.
+- [x] Up Next rows: fixed 60dp height for every row (was `heightIn(min)`), title
+      up to two lines, `artist · duration` on one line with ellipsis — three
+      lines maximum and uniform row height.
+- [x] Removed the coral `SwipeToDismissBox.backgroundContent` entirely: it drew
+      orange slivers at the rounded row corners even at rest. Swipe-to-remove
+      still works with no coloured surface.
+- [x] Verification: `assembleDebug`, `testDebugUnitTest` (87 tests, 0 failures)
+      and `lintDebug` (0 errors) — BUILD SUCCESSFUL; no device available.

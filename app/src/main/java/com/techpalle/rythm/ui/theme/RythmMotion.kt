@@ -49,6 +49,15 @@ object RythmMotion {
     fun buttonPressUp() = spring<Float>(stiffness = 900f, dampingRatio = 0.75f)
     const val BUTTON_PRESSED_SCALE = 0.94f
 
+    // Up Next queue reordering: neighbours slide out of the way, the dropped
+    // row settles the last sub-row distance under the finger, and the lifted
+    // row scales/elevates slightly while it is held.
+    val queueReorderShift = tween<Float>(durationMillis = 180, easing = FastOutSlowInEasing)
+    val queueReorderSettle = tween<Float>(durationMillis = 160, easing = FastOutSlowInEasing)
+    val queueReorderLift = tween<Float>(durationMillis = 120, easing = FastOutSlowInEasing)
+    const val QUEUE_REORDER_LIFT_SCALE = 1.02f
+    val queueReorderElevation: Dp = 8.dp
+
     // Shared easing (exposed for consistency)
     val emphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 }

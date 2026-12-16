@@ -106,3 +106,11 @@ session will continue from there.
   asking. No INTERNET permission.
 - `applicationId` is confirmed as `com.techpalle.rythm` and is permanent after
   Play upload.
+
+Up Next drag reorder (2026-12-16): `ui/player/UpNextReorderLogic.kt` holds the
+pure target/step math; `UpNextSheet.kt` uses one `UpNextReorderController` plus
+`UpNextAutoScroll` (dominant-axis handle gesture, measured row+gap stride,
+animated neighbour displacement, drop-settle). Rows are keyed by `QueueEntry.uid`.
+Reorder motion tokens live in `RythmMotion.kt`. Build environment on the macOS
+host used JBR 21 (`~/Library/Java/JavaVirtualMachines/jbr-21.0.11`) and
+`ANDROID_HOME=~/Library/Android/sdk`; no device testing was possible.
