@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -53,11 +52,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
-import coil.compose.AsyncImage
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
@@ -68,6 +65,7 @@ import com.techpalle.rythm.playback.QueueSource
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 import com.techpalle.rythm.ui.components.SongActionDialogs
 import com.techpalle.rythm.ui.components.SongRow
+import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.theme.libraryPalette
@@ -490,14 +488,12 @@ private fun ArtistList(
                                     if (uri != null) {
                                         Artwork(uri)
                                     } else {
-                                        Icon(
-                                            imageVector = Icons.Filled.Person,
+                                        SongArtwork(
+                                            artworkUri = null,
                                             contentDescription = null,
                                             modifier = Modifier
                                                 .size(48.dp)
-                                                .clip(MaterialTheme.shapes.small)
-                                                .background(MaterialTheme.colorScheme.secondaryContainer)
-                                                .padding(8.dp),
+                                                .clip(MaterialTheme.shapes.small),
                                         )
                                     }
                                 },
@@ -594,10 +590,9 @@ private fun Artwork(uri: String?) {
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        AsyncImage(
-            model = uri,
+        SongArtwork(
+            artworkUri = uri,
             contentDescription = stringResource(R.string.album_art),
-            contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -623,21 +618,11 @@ private fun ArtistHeader(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
-            if (artworkUri != null) {
-                AsyncImage(
-                    model = artworkUri,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Filled.Person,
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            SongArtwork(
+                artworkUri = artworkUri,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
         Text(
             text = stringResource(R.string.songs_count, songCount) +

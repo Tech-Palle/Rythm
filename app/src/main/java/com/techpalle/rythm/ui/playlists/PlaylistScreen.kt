@@ -53,8 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.techpalle.rythm.R
+import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Playlist
@@ -524,10 +524,9 @@ private fun Artwork(uri: String) {
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
-            model = uri,
+        SongArtwork(
+            artworkUri = uri,
             contentDescription = stringResource(R.string.album_art),
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             modifier = Modifier.size(96.dp),
         )
     }

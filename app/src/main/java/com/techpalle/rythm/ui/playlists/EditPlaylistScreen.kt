@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,14 +52,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.techpalle.rythm.R
+import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.domain.model.Playlist
 import com.techpalle.rythm.domain.model.PlaylistSong
 import com.techpalle.rythm.domain.model.Song
@@ -303,10 +301,9 @@ private fun EditIdentity(
             .padding(vertical = 4.dp),
     ) {
         if (artworkUri != null) {
-            AsyncImage(
-                model = artworkUri,
+            SongArtwork(
+                artworkUri = artworkUri,
                 contentDescription = stringResource(R.string.playlist_cover),
-                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(8.dp))
@@ -350,43 +347,17 @@ private fun PlaylistCollage(
                     val song = songs.getOrNull(index)
                     Box(Modifier.weight(1f).aspectRatio(1f)) {
                         if (song == null) {
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.MusicNote,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
+                            SongArtwork(
+                                artworkUri = null,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         } else {
-                            val artwork = songById(song.songId)?.artworkUri
-                            if (artwork != null) {
-                                AsyncImage(
-                                    model = artwork,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.MusicNote,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
+                            SongArtwork(
+                                artworkUri = songById(song.songId)?.artworkUri,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
                     }
                 }
@@ -432,24 +403,11 @@ private fun EditPlaylistRow(
                 .clip(RoundedCornerShape(6.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
-            val artwork = song?.artworkUri
-            if (artwork != null) {
-                AsyncImage(
-                    model = artwork,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Filled.MusicNote,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .align(Alignment.Center),
-                )
-            }
+            SongArtwork(
+                artworkUri = song?.artworkUri,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {

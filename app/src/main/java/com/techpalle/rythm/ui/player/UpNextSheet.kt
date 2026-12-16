@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
@@ -64,7 +63,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
@@ -76,13 +74,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import coil.compose.AsyncImage
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.QueueEntry
 import com.techpalle.rythm.playback.UpNextLogic
 import com.techpalle.rythm.ui.components.EqualizerIndicator
+import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.theme.CinemaTokens
 import com.techpalle.rythm.ui.theme.RythmMotion
@@ -478,15 +476,12 @@ private fun NowPlayingCard(
                     .clip(RoundedCornerShape(UpNextArtCorner))
                     .background(CinemaTokens.UpNextSurface),
             ) {
-                val artwork = currentSong?.artworkUri
-                if (artwork != null) {
-                    AsyncImage(
-                        model = artwork,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
+                SongArtwork(
+                    artworkUri = currentSong?.artworkUri,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (currentSong?.artworkUri == null) {
                     EqualizerIndicator(
                         isPlaying = isPlaying,
                         modifier = Modifier.align(Alignment.Center),
@@ -722,23 +717,11 @@ private fun QueueRow(
                 .clip(RoundedCornerShape(UpNextArtCorner))
                 .background(CinemaTokens.UpNextSurface),
         ) {
-            if (entry.artworkUri != null) {
-                AsyncImage(
-                    model = entry.artworkUri,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Filled.MusicNote,
-                    contentDescription = null,
-                    tint = CinemaTokens.UpNextMuted,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .align(Alignment.Center),
-                )
-            }
+            SongArtwork(
+                artworkUri = entry.artworkUri,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
@@ -804,11 +787,10 @@ private fun EmptyUpNext(hasQueue: Boolean) {
                 .background(CinemaTokens.UpNextSurface),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Filled.MusicNote,
+            SongArtwork(
+                artworkUri = null,
                 contentDescription = null,
-                tint = CinemaTokens.UpNextMuted,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.fillMaxSize(),
             )
         }
         Spacer(Modifier.height(8.dp))

@@ -1,18 +1,27 @@
+@file:SuppressLint("UnsafeOptInUsageError")
+@file:OptIn(UnstableApi::class)
+
 package com.techpalle.rythm.playback
+
+import android.annotation.SuppressLint
 
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.techpalle.rythm.MainActivity
+import com.techpalle.rythm.R
 
 /**
  * Owns the ExoPlayer instance for the whole process. The UI only talks to it
  * through MediaController, so playback survives activity recreation and swipe-away.
  */
+@OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
 
     private var player: ExoPlayer? = null
@@ -20,6 +29,16 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+
+        // Use the app's waveform mark for the media notification (and the media button/
+        // Android Auto session icon) instead of media3's stock music note. If an OEM build
+        // rejects the custom provider, fall back to media3's default rather than killing the
+        // service (which would close the app).
+        runCatching {
+            val notificationProvider = DefaultMediaNotificationProvider(this)
+            notificationProvider.setSmallIcon(R.drawable.ic_notification)
+            setMediaNotificationProvider(notificationProvider)
+        }
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -41,6 +60,7 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, player!!)
             .setId("rythm_session")
             .setSessionActivity(openApp)
+            .setBitmapLoader(RythmBitmapLoader(this))
             .build()
     }
 
