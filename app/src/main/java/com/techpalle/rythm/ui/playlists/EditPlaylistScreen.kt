@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,20 +27,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,22 +46,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import com.techpalle.rythm.R
-import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.domain.model.Playlist
 import com.techpalle.rythm.domain.model.PlaylistSong
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
+import com.techpalle.rythm.ui.theme.StitchPalette
+import com.techpalle.rythm.ui.theme.StitchType
+import kotlin.math.roundToInt
 
 private val EditPlaylistRowHeight = 64.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditPlaylistScreen(
     playlist: Playlist,
@@ -78,8 +72,9 @@ fun EditPlaylistScreen(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val rowHeightPx = with(density) { EditPlaylistRowHeight.toPx() }
+    val rowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        EditPlaylistRowHeight.toPx()
+    }
     var name by remember(playlist.id) { mutableStateOf(playlist.name) }
     var description by remember(playlist.id) { mutableStateOf(playlist.description) }
     var artworkUri by remember(playlist.id) { mutableStateOf(playlist.artworkUri) }
@@ -116,41 +111,59 @@ fun EditPlaylistScreen(
         items = items,
     )
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.cancel_edit),
-                        )
-                    }
-                },
-                title = { Text(stringResource(R.string.edit_playlist)) },
-                actions = {
-                    TextButton(
-                        onClick = {
-                            onSave(
-                                name.trim(),
-                                description,
-                                artworkUri,
-                                items,
-                            )
-                        },
-                        enabled = canSave,
-                    ) {
-                        Text(stringResource(R.string.save))
-                    }
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(StitchPalette.background),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(StitchPalette.surface)
+                    .border(1.dp, StitchPalette.glassBorder, CircleShape)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.cancel_edit),
+                    tint = StitchPalette.primaryText,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.edit_playlist),
+                style = StitchType.screenTitle,
+                color = StitchPalette.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            StitchSavePill(
+                enabled = canSave,
+                onClick = {
+                    onSave(
+                        name.trim(),
+                        description,
+                        artworkUri,
+                        items,
+                    )
                 },
             )
-        },
-    ) { padding ->
+        }
+
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            Modifier
+                .weight(1f)
+                .fillMaxWidth(),
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
@@ -175,15 +188,37 @@ fun EditPlaylistScreen(
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text(stringResource(R.string.playlist_name)) },
+                        label = {
+                            Text(
+                                stringResource(R.string.playlist_name),
+                                style = StitchType.label,
+                                color = StitchPalette.secondaryText,
+                            )
+                        },
+                        textStyle = StitchType.body.copy(color = StitchPalette.primaryText),
+                        colors = stitchEditFieldColors(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text(stringResource(R.string.playlist_description)) },
-                        placeholder = { Text(stringResource(R.string.playlist_description_placeholder)) },
+                        label = {
+                            Text(
+                                stringResource(R.string.playlist_description),
+                                style = StitchType.label,
+                                color = StitchPalette.secondaryText,
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                stringResource(R.string.playlist_description_placeholder),
+                                style = StitchType.body,
+                                color = StitchPalette.mutedText,
+                            )
+                        },
+                        textStyle = StitchType.body.copy(color = StitchPalette.primaryText),
+                        colors = stitchEditFieldColors(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -197,13 +232,14 @@ fun EditPlaylistScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.playlist_tracks),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = StitchType.sectionTitle,
+                        color = StitchPalette.primaryText,
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
                         text = stringResource(R.string.edit_playlist_count, items.size),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = StitchType.meta,
+                        color = StitchPalette.secondaryText,
                     )
                 }
             }
@@ -212,8 +248,8 @@ fun EditPlaylistScreen(
                 item {
                     Text(
                         text = stringResource(R.string.loading),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = StitchType.body,
+                        color = StitchPalette.secondaryText,
                     )
                 }
             }
@@ -236,30 +272,39 @@ fun EditPlaylistScreen(
                         items = PlaylistEditLogic.remove(items, item.itemId)
                     },
                 )
+                Spacer(Modifier.height(4.dp))
             }
 
             if (initialized && items.isEmpty()) {
                 item {
                     Text(
                         text = stringResource(R.string.edit_playlist_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = StitchType.body,
+                        color = StitchPalette.secondaryText,
                         modifier = Modifier.padding(vertical = 16.dp),
                     )
                 }
             }
 
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(StitchPalette.danger.copy(alpha = 0.14f))
+                        .border(
+                            1.dp,
+                            StitchPalette.danger.copy(alpha = 0.5f),
+                            RoundedCornerShape(12.dp),
+                        )
+                        .clickable { showDeleteDialog = true },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         text = stringResource(R.string.delete_playlist),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { showDeleteDialog = true }
-                            .padding(vertical = 12.dp),
+                        style = StitchType.label,
+                        color = StitchPalette.danger,
                     )
                 }
             }
@@ -269,21 +314,63 @@ fun EditPlaylistScreen(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text(stringResource(R.string.delete_playlist_confirm_title)) },
-            text = { Text(stringResource(R.string.delete_playlist_confirm_body)) },
+            containerColor = StitchPalette.surface,
+            title = {
+                Text(
+                    stringResource(R.string.delete_playlist_confirm_title),
+                    style = StitchType.sectionTitle,
+                    color = StitchPalette.primaryText,
+                )
+            },
+            text = {
+                Text(
+                    stringResource(R.string.delete_playlist_confirm_body),
+                    style = StitchType.body,
+                    color = StitchPalette.secondaryText,
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteDialog = false
                     onDelete()
                 }) {
-                    Text(stringResource(R.string.delete))
+                    Text(stringResource(R.string.delete), color = StitchPalette.danger)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) {
-                    Text(stringResource(R.string.cancel))
+                    Text(stringResource(R.string.cancel), color = StitchPalette.secondaryText)
                 }
             },
+        )
+    }
+}
+
+/** Coral Save pill that preserves the original enabled/disabled behaviour. */
+@Composable
+private fun StitchSavePill(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (enabled) StitchPalette.accent else StitchPalette.surface)
+            .border(
+                1.dp,
+                if (enabled) StitchPalette.accent else StitchPalette.glassBorder,
+                RoundedCornerShape(999.dp),
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.save),
+            style = StitchType.label,
+            color = if (enabled) StitchPalette.onAccent else StitchPalette.mutedText,
+            maxLines = 1,
         )
     }
 }
@@ -298,37 +385,49 @@ private fun EditIdentity(
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        if (artworkUri != null) {
-            SongArtwork(
-                artworkUri = artworkUri,
-                contentDescription = stringResource(R.string.playlist_cover),
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
-            )
-        } else {
-            PlaylistCollage(
-                songs = songs,
-                songById = songById,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(8.dp)),
-            )
-        }
-        IconButton(
-            onClick = onPickArtwork,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 8.dp, y = 8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.PhotoCamera,
-                contentDescription = stringResource(R.string.change_playlist_cover),
-                modifier = Modifier.size(20.dp),
-            )
+        Box(Modifier.size(180.dp)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(StitchPalette.surfaceHigh)
+                    .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(16.dp)),
+            ) {
+                if (artworkUri != null) {
+                    SongArtwork(
+                        artworkUri = artworkUri,
+                        contentDescription = stringResource(R.string.playlist_cover),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    PlaylistCollage(
+                        songs = songs,
+                        songById = songById,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 6.dp, y = 6.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(StitchPalette.accent)
+                    .border(1.dp, StitchPalette.onAccent, CircleShape)
+                    .clickable(onClick = onPickArtwork),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PhotoCamera,
+                    contentDescription = stringResource(R.string.change_playlist_cover),
+                    tint = StitchPalette.onAccent,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
@@ -341,24 +440,15 @@ private fun PlaylistCollage(
 ) {
     Column(modifier = modifier) {
         repeat(2) { row ->
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().weight(1f)) {
                 repeat(2) { column ->
-                    val index = row * 2 + column
-                    val song = songs.getOrNull(index)
-                    Box(Modifier.weight(1f).aspectRatio(1f)) {
-                        if (song == null) {
-                            SongArtwork(
-                                artworkUri = null,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            SongArtwork(
-                                artworkUri = songById(song.songId)?.artworkUri,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
+                    val song = songs.getOrNull(row * 2 + column)
+                    Box(Modifier.weight(1f)) {
+                        SongArtwork(
+                            artworkUri = song?.let { songById(it.songId)?.artworkUri },
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
             }
@@ -380,9 +470,10 @@ private fun EditPlaylistRow(
             onDragStart = { },
             onDragEnd = {
                 val steps = (dragOffset / rowHeightPx).roundToInt()
+                dragOffset = 0f
                 if (steps != 0) onMove(steps)
             },
-            onDragCancel = { },
+            onDragCancel = { dragOffset = 0f },
             onVerticalDrag = { change, dragAmount ->
                 change.consume()
                 dragOffset += dragAmount
@@ -400,8 +491,23 @@ private fun EditPlaylistRow(
         Box(
             Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .clip(RoundedCornerShape(8.dp))
+                .then(dragModifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.DragHandle,
+                contentDescription = stringResource(R.string.reorder_row, item.title),
+                tint = StitchPalette.secondaryText,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(StitchPalette.surfaceHigh),
         ) {
             SongArtwork(
                 artworkUri = song?.artworkUri,
@@ -413,7 +519,8 @@ private fun EditPlaylistRow(
         Column(Modifier.weight(1f)) {
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = StitchType.rowTitle,
+                color = StitchPalette.primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -423,8 +530,8 @@ private fun EditPlaylistRow(
                     append(" · ")
                     append(formatDuration(item.durationMs))
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = StitchType.meta,
+                color = StitchPalette.secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -432,25 +539,37 @@ private fun EditPlaylistRow(
         Spacer(Modifier.width(4.dp))
         Box(
             Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .then(dragModifier),
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(StitchPalette.surfaceHigh)
+                .border(1.dp, StitchPalette.glassBorder, CircleShape)
+                .clickable(onClick = onRemove),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Filled.DragHandle,
-                contentDescription = stringResource(R.string.reorder_row, item.title),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        IconButton(onClick = onRemove) {
-            Icon(
-                imageVector = Icons.Filled.DeleteOutline,
+                imageVector = Icons.Filled.Remove,
                 contentDescription = stringResource(R.string.remove_from_playlist),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = StitchPalette.danger,
                 modifier = Modifier.size(20.dp),
             )
         }
     }
 }
+
+@Composable
+private fun stitchEditFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = StitchPalette.primaryText,
+    unfocusedTextColor = StitchPalette.primaryText,
+    disabledTextColor = StitchPalette.mutedText,
+    focusedContainerColor = StitchPalette.surfaceHigh,
+    unfocusedContainerColor = StitchPalette.surfaceHigh,
+    disabledContainerColor = StitchPalette.surface,
+    focusedLabelColor = StitchPalette.accent,
+    unfocusedLabelColor = StitchPalette.secondaryText,
+    focusedPlaceholderColor = StitchPalette.mutedText,
+    unfocusedPlaceholderColor = StitchPalette.mutedText,
+    cursorColor = StitchPalette.accent,
+    focusedIndicatorColor = StitchPalette.accent,
+    unfocusedIndicatorColor = StitchPalette.divider,
+    disabledIndicatorColor = StitchPalette.divider,
+)
