@@ -18,6 +18,7 @@ data class PlaylistEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val artworkUri: String? = null,
+    val description: String = "",
 )
 
 @Entity(

@@ -54,9 +54,10 @@ data class Playlist(
     val createdAt: Long,
     val updatedAt: Long,
     val songCount: Int,
-    val totalDurationMs: Long,
-    val artworkUri: String? = null,
-)
+        val totalDurationMs: Long,
+        val artworkUri: String? = null,
+        val description: String = "",
+    )
 
 data class PlaylistSong(
     val itemId: Long,

@@ -72,6 +72,13 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_item WHERE playlistId = :playlistId")
     suspend fun clearItems(playlistId: Long)
 
+    /** Replaces the playlist's items in one transaction, preserving order. */
+    @Transaction
+    suspend fun replaceItems(playlistId: Long, items: List<PlaylistItemEntity>) {
+        clearItems(playlistId)
+        if (items.isNotEmpty()) insertItems(items)
+    }
+
     /** Reordering only touches positions, inside one transaction. */
     @Transaction
     suspend fun reorder(playlistId: Long, orderedItemIds: List<Long>) {

@@ -26,11 +26,21 @@ data class PlaylistUiState(
     val allSongs: List<Song> = emptyList(),
     val gridView: Boolean = false,
     val playlistSort: SortChoice = SortChoice(LibrarySort.KEY_NAME, ascending = true),
+    val editingId: Long? = null,
 )
 
 sealed interface PlaylistEvent {
     data class Create(val name: String) : PlaylistEvent
     data class Rename(val id: Long, val name: String) : PlaylistEvent
+    data class EnterEdit(val id: Long) : PlaylistEvent
+    data object ExitEdit : PlaylistEvent
+    data class SavePlaylist(
+        val id: Long,
+        val name: String,
+        val description: String,
+        val artworkUri: String?,
+        val items: List<PlaylistSong>,
+    ) : PlaylistEvent
     data class Delete(val id: Long) : PlaylistEvent
     data object UndoDelete : PlaylistEvent
     data object DismissUndo : PlaylistEvent
@@ -97,9 +107,24 @@ class PlaylistViewModel(
                 if (event.name.isNotBlank()) repository.rename(event.id, event.name)
             }
 
+            is PlaylistEvent.EnterEdit -> _uiState.update {
+                it.copy(editingId = event.id, selectedId = event.id)
+            }
+
+            PlaylistEvent.ExitEdit -> _uiState.update { it.copy(editingId = null) }
+
+            is PlaylistEvent.SavePlaylist -> viewModelScope.launch {
+                repository.updateDetails(event.id, event.name, event.description)
+                event.artworkUri?.let { repository.setArtwork(event.id, it) }
+                repository.replaceItems(event.id, event.items)
+                _uiState.update { it.copy(editingId = null) }
+            }
+
             is PlaylistEvent.Delete -> viewModelScope.launch {
                 repository.delete(event.id)
-                _uiState.update { it.copy(showUndo = true, selectedId = null) }
+                _uiState.update {
+                    it.copy(showUndo = true, selectedId = null, editingId = null)
+                }
             }
 
             PlaylistEvent.UndoDelete -> viewModelScope.launch {
@@ -109,13 +134,18 @@ class PlaylistViewModel(
 
             PlaylistEvent.DismissUndo -> _uiState.update { it.copy(showUndo = false) }
 
-            is PlaylistEvent.Open -> open(event.id)
+            is PlaylistEvent.Open -> {
+                open(event.id)
+                _uiState.update { it.copy(editingId = null) }
+            }
 
             PlaylistEvent.Back -> {
                 songsJob?.cancel()
                 songsJob = null
                 currentSongs = null
-                _uiState.update { it.copy(selectedId = null, songs = emptyList()) }
+                _uiState.update {
+                    it.copy(selectedId = null, songs = emptyList(), editingId = null)
+                }
             }
 
             is PlaylistEvent.AddSong -> add(event.playlistId, listOf(event.song))

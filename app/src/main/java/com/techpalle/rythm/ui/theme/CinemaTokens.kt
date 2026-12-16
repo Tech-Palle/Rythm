@@ -198,11 +198,78 @@ object CinemaTokens {
         letterSpacing = 0.25.sp,
     )
     val QueueDuration = TextStyle(
-        fontFamily = SpaceMonoFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.2.sp,
-        fontFeatureSettings = "tnum",
-    )
-}
+            fontFamily = SpaceMonoFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.2.sp,
+            fontFeatureSettings = "tnum",
+        )
+
+        // Up Next dark sheet.
+        val UpNextBackground = Obsidian
+        val UpNextSurface = Graphite
+        val UpNextSurfaceHigh = Slate
+        val UpNextSurfaceHighest = SlateHighest
+        val UpNextBorder = SheetBorder
+        val UpNextText = Ivory
+        val UpNextMuted = Muted.copy(alpha = 0.90f)
+        val UpNextCoral = Coral
+        val UpNextPlayFill = Terracotta
+        val UpNextPlayRing = Terracotta.copy(alpha = 0.30f)
+        val UpNextGrabber = Muted.copy(alpha = 0.60f)
+        val UpNextHeaderFill = Graphite.copy(alpha = 0.25f)
+        val UpNextHeaderBorder = Ivory.copy(alpha = 0.20f)
+        val UpNextHeaderHighlight = Ivory.copy(alpha = 0.22f)
+        val UpNextRowSurface = Graphite
+        val UpNextRowHover = SlateHigh
+        val UpNextDestructive = Coral.copy(alpha = 0.18f)
+
+        val UpNextLabel = TextStyle(
+            fontFamily = OutfitFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.25.sp,
+        )
+        val UpNextHeading = TextStyle(
+            fontFamily = OutfitFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 20.sp,
+            lineHeight = 26.sp,
+        )
+        val UpNextTitle = TextStyle(
+            fontFamily = OutfitFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+        )
+        val UpNextSubtitle = TextStyle(
+            fontFamily = OutfitFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.25.sp,
+        )
+        val UpNextQueueTitle = TextStyle(
+            fontFamily = OutfitFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            letterSpacing = 0.25.sp,
+        )
+        val UpNextQueueSubtitle = TextStyle(
+            fontFamily = OutfitFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.25.sp,
+        )
+        val UpNextTip = TextStyle(
+            fontFamily = OutfitFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.25.sp,
+        )
+    }

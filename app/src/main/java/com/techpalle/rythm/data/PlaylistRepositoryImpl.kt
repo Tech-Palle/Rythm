@@ -61,6 +61,7 @@ class PlaylistRepositoryImpl(
                         totalDurationMs = playlistSongs.filter { it.available }
                             .sumOf { it.durationMs },
                         artworkUri = entity.artworkUri,
+                        description = entity.description,
                     )
                 }
             }.collect { _playlists.value = it }
@@ -83,6 +84,20 @@ class PlaylistRepositoryImpl(
         dao.getById(id)?.let { dao.update(it.copy(name = name.trim(), updatedAt = System.currentTimeMillis())) }
         Unit
     }
+
+    override suspend fun updateDetails(id: Long, name: String, description: String) =
+        withContext(Dispatchers.IO) {
+            dao.getById(id)?.let {
+                dao.update(
+                    it.copy(
+                        name = name.trim(),
+                        description = description,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+            }
+            Unit
+        }
 
     override suspend fun setArtwork(id: Long, uri: String) = withContext(Dispatchers.IO) {
         dao.getById(id)?.let {
@@ -170,6 +185,30 @@ class PlaylistRepositoryImpl(
     override suspend fun reorder(playlistId: Long, orderedItemIds: List<Long>) =
         withContext(Dispatchers.IO) {
             dao.reorder(playlistId, orderedItemIds)
+            dao.getById(playlistId)?.let {
+                dao.update(it.copy(updatedAt = System.currentTimeMillis()))
+            }
+            Unit
+        }
+
+    override suspend fun replaceItems(playlistId: Long, items: List<PlaylistSong>) =
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            dao.replaceItems(
+                playlistId,
+                items.mapIndexed { index, item ->
+                    PlaylistItemEntity(
+                        playlistId = playlistId,
+                        songId = item.songId,
+                        position = index,
+                        addedAt = now,
+                        snapshotTitle = item.title,
+                        snapshotArtist = item.artist,
+                        snapshotDurationMs = item.durationMs,
+                        snapshotDisplayName = item.displayName,
+                    )
+                },
+            )
             dao.getById(playlistId)?.let {
                 dao.update(it.copy(updatedAt = System.currentTimeMillis()))
             }

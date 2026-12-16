@@ -60,7 +60,7 @@ Sources of truth, in order: `docs/design/CINEMA_PLAYER.md`, then
    track, custom minutes and cancel (cancel only when active), in the brief's two-column
    layout; the HTML shows only 15/30/45/Off. Up Next keeps "Playing from...", the current row,
    swipe-to-remove, drag reorder (handles hidden while shuffle is on) and the equalizer; the
-   HTML list has none of these. Rows are 64dp tall with 8dp horizontal padding.
+   HTML list has none of these. Rows are 60dp tall with 8dp horizontal padding.
 7. **Badge line 2** is the real album name, with `unknown_album` ("Unknown album") as a
    fallback. "FLAC"/"96 kHz" are never hardcoded. Both badge lines ellipsize; the pill has no
    fixed width.
@@ -150,3 +150,143 @@ Source of truth: `docs/design/screens/now-playing-fullbleed.html` (1px = 1dp). S
 - Test tracks (for screenshot capture) used generated gradient PNGs embedded as artwork (not real photographs) where capture was possible.
 - Visual match to HTML not claimed (no image judgement). Shadow is graphicsLayer elevation approximation (not CSS shadow-2xl exact blur/offset).
 - Mid-drag frame capture may be missing if swipe/screencap timing was unreliable.
+
+
+
+# Up Next restyle (feat/ui-up-next, polished on feat/rythm-final)
+
+Status: implemented on `feat/rythm-final`, branched from `feat/ui-up-next` after
+merging `origin/main`. Source of truth: the Stitch HTML supplied with the task
+(`up-next.html`; that file is not present in `docs/design/screens/`). Owner answers
+locked: 1a keep the modal sheet, 2b dark palette, 3b replicate back/badge/shuffle,
+4b quality when metadata exists, 5a design row geometry, 8a replace/align to the new
+design while preserving behaviour.
+
+## What matches
+- Dark palette: sheet `#141414`, rows `#222222`, card `#303030`, ivory text,
+  `#B5AFA8` muted, coral `#FF795B`, terracotta `#C4482D` play fill/ring.
+- Header: back chevron, “Rythm · Offline Queue” pill, shuffle toggle with
+  on/off state description.
+- Now Playing card: 48dp artwork/equalizer, 16/22 title, album·duration·quality
+  subtitle, 48dp play/pause, terracotta fill with a 30% ring.
+- Upcoming-only rows: 44dp artwork, 60dp minimum height, 12dp radius, 8dp padding,
+  14/18 title, 12/16 “artist · duration” subtitle, 48dp drag handle.
+- Drag tip, empty/no-art placeholders, a top grabber, and an idle “Nothing playing”
+  card when there is no current track. The HTML’s “Playing from …” line is not shown.
+- Preserved behaviours: tap jump, swipe-to-remove, handle drag reorder when shuffle
+  is off, shuffle toggle, play/pause, equalizer on the current card.
+- Accessibility: 48dp targets, content descriptions (including row titles in the
+  reorder label), shuffle state description, two-line ellipsis, and a two-row header
+  at fontScale >= 1.3 so the badge cannot overflow.
+
+## Deviations and limitations
+1. Sheet body is `#141414`, not the HTML’s `#222222`; `#222222` is used for rows.
+   The header glass then sits on the same dark as the page.
+2. Row minimum height is 60dp, matching the HTML row content; the earlier 72dp owner
+   choice was replaced by the 60dp design geometry in this pass.
+3. Header/play/handle are 48dp explicit targets, not the HTML’s 40/44/36dp visuals.
+4. Soft shadows, backdrop blur, the HTML’s 48dp page spacer, full-bleed artwork
+   backdrop, and a top-only sheet border are not reproduced inside the modal sheet.
+5. The current track is a Now Playing card, not a list row; the equalizer sits beside
+   the “Now playing” label and fills the card artwork slot when there is no artwork.
+   The old non-interactive current row was removed.
+6. “Playing from …” is not shown; the sheet starts with a grabber, header, Now Playing
+   card, “Up next” heading, rows and drag tip.
+7. 4b per-row quality is not available: `QueueEntry` carries no MIME/bitrate, and the
+   hard rules forbid changing `playback/`/`data/`/`domain/`/ViewModel logic. Quality
+   is derived only from `state.currentSong` (bitrate + MIME) on the Now Playing card.
+   If metadata is absent, no quality text is shown.
+8. At fontScale >= 1.3 the header uses a two-row layout (nav row + full-width badge);
+   below 1.3 it is the design’s single centred row. The badge ellipsizes if needed.
+9. The custom grabber and idle card are additions for the empty states; the HTML does
+   not show them. When no current track exists, the card shows “Nothing playing” and
+   “Start a track to see what is up next.” and omits the play button.
+10. No emulator/device was attached, so no screenshots were captured and no visual
+   inspection was performed. “Not visually inspected” applies to every visual claim.
+
+## Verification
+- `:app:compileDebugKotlin` — BUILD SUCCESSFUL. One warning: the pre-existing
+  deprecated `rememberSwipeToDismissBoxState(confirmValueChange = ...)` in
+  `UpNextSheet`.
+- `:app:testDebugUnitTest` — 78 tests, 0 failures, 0 errors, 0 skipped.
+- `:app:assembleDebug` — BUILD SUCCESSFUL; APK at
+  `app/build/outputs/apk/debug/app-debug.apk` (27,376,632 bytes).
+- `:app:lintDebug` — BUILD SUCCESSFUL, 0 errors (warnings only).
+- Build required temporarily normalizing `gradlew` to LF for WSL; the working copy was
+  converted for the build. `git status` must be checked before commit so `gradlew` is
+  not accidentally included.
+- The emulator was attempted again with a fresh AVD (`rythm_final`, API 36, x86_64,
+  pixel_7) and `ANDROID_I_WANT_MY_TCG=yes`; it still exits with
+  “your 131072x1 screen size is bogus. expect trouble” and `adb` never reports a
+  boot-completed device. No device/emulator screenshots were taken.
+
+## Unverified
+- Visual match to the Stitch HTML (no image inspection).
+- FontScale 2.0 layout on a real device; the two-row header and two-line row text
+  are code-reviewed only.
+- Gesture routing after the row rewrite (jump/swipe/reorder) is inherited from the
+  previous implementation but was not device-tested.
+- Per-row quality metadata is absent by design (see 7).
+- No screenshots exist for 1/3/30 tracks, empty queue, current row, or font scales.
+- The Edit Playlist device flow and the Room v3 migration on an existing install were
+  not exercised without a booted emulator.
+
+# Edit Playlist (feat/rythm-final)
+
+Status: implemented on `feat/rythm-final`. Owner answer 6a: a dedicated Edit Playlist
+screen, not a quick rename. Source: the design's edit-playlist screen; the app's
+existing playlist detail/edit flow and the brief's §0 lift for logic/Room/DataStore.
+
+## What matches
+- The playlist detail top bar exposes an Edit action that opens the dedicated screen.
+- Cover: current artwork when set, otherwise a 2x2 song collage; a camera overlay opens
+  the system photo picker and stores the picked URI.
+- Name and optional description fields, track count, and the track list with 40dp art,
+  title, artist · duration, a drag handle, and a remove button.
+- Save is enabled only when the draft differs from the original name/description/artwork
+  URI/ordered item ids; Cancel exits without saving. Delete opens a confirmation
+  dialog and deletes the playlist.
+- Empty and loading states: the screen waits for the playlist songs before initializing
+  the draft; an empty playlist shows an empty state and still allows metadata edits.
+- Reorder is a pure `PlaylistEditLogic.move`; remove is `PlaylistEditLogic.remove`;
+  dirty detection is `PlaylistEditLogic.canSave`. The screen uses those helpers, so the
+  rules are unit-tested.
+
+## Data and migration
+- `PlaylistEntity.description` / `Playlist.description` added; Room version 3 with a
+  non-destructive `MIGRATION_2_3` adding `description TEXT NOT NULL DEFAULT ''`.
+- `PlaylistDao.replaceItems` (clear + insert in one transaction) and `reorder`
+  (re-map positions in one transaction); `PlaylistRepository.updateDetails` and
+  `replaceItems`; `PlaylistViewModel.SavePlaylist` updates details/artwork/items and
+  exits edit mode.
+- Schema export for version 3 is committed at
+  `app/schemas/com.techpalle.rythm.data.local.RythmDatabase/3.json`.
+
+## Deviations and limitations
+1. Drag reorder is step-based on the handle (vertical drag offset / row height), not a
+   floating drag proxy with a position overlay; the row jumps by whole steps on release.
+2. Removing a track in the editor is immediate and has no editor-local undo; the
+   playlist-level delete undo toast is unchanged.
+3. The cover uses the system photo picker; there is no in-app camera capture.
+4. Landscape and the light theme are deferred by the owner's answers 2/3b; the editor
+   uses the app's dark palette.
+5. No device/emulator was available, so the drag/remove/delete flow and the Room v3
+   migration on an existing install were not exercised. “Not visually inspected”
+   applies to the editor layout.
+
+## Verification
+- `:app:compileDebugKotlin`, `:app:testDebugUnitTest`, `:app:lintDebug`,
+  `:app:assembleDebug` — BUILD SUCCESSFUL.
+- `:app:testDebugUnitTest` — 78 tests, 0 failures, 0 errors, 0 skipped (including the
+  3 `PlaylistEditLogicTest` cases: move/remove/dirty detection).
+- APK: `app/build/outputs/apk/debug/app-debug.apk` (27,376,632 bytes).
+- Lint: 0 errors, warnings only.
+- `git ls-files | grep -E '\.(apk|jks|keystore)$|keystore.properties|local.properties'`
+  is clean; no APK/keystore is committed.
+- Emulator: still blocked (fresh AVD exits with “131072x1 screen size is bogus” under
+  TCG), so no device screenshots or migration run.
+
+## Unverified
+- Visual match to the design's edit-playlist screen (no image inspection).
+- Device interaction, drag stepping, delete confirmation, and the v3 migration.
+- Large-font/small-screen layout of the editor (code-reviewed only).

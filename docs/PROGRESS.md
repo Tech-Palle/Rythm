@@ -280,3 +280,38 @@ deviations.
   lint 0 errors). No device/emulator used — visual match not claimed.
 - [ ] Owner device pass: dial drag, switch behaviour, Set/Cancel, rotation.
 
+## Up Next polishing (`feat/rythm-final`, from this point)
+
+- Scope guard: do not modify `NowPlayingScreen.kt` or the Sleep Timer sheet; upstream
+  `main` already implements them. Only `UpNextSheet.kt` and related non-player UI are in
+  scope for this pass.
+- Owner answers recorded: 3b dark-only (ignore light theme), 4a synthetic fixtures for
+  screenshots/harness with real MediaStore in the app, 5a omit unknown quality and handle
+  empty space locally, 6a dedicated Edit Playlist screen, 7a JVM screenshot harness fallback
+  allowed, 8a replace/align Up Next to the new design while preserving behaviors, 9a GitHub
+  README showcase is reference-only. Landscape deferred.
+
+## Final build and deliverables (`feat/rythm-final`, 16 Dec 2026)
+
+- Commit `98252b4`: dedicated Edit Playlist screen plus Up Next polishing.
+- New: `EditPlaylistScreen.kt`, `PlaylistEditLogic.kt`, `PlaylistEditLogicTest.kt`,
+  Room schema v3 JSON, `docs/design/COVERAGE.md`.
+- Up Next polish: 60dp/12dp rows, grabber, idle “Nothing playing” card, removed the
+  “Playing from …” line; protected `NowPlayingScreen.kt` and Sleep Timer untouched.
+- Data: `Playlist.description`, Room v3 + non-destructive `MIGRATION_2_3`, DAO
+  `replaceItems`/`reorder`, repository `updateDetails`/`replaceItems`, Save flow.
+- `compileDebugKotlin` — BUILD SUCCESSFUL.
+- `testDebugUnitTest` — 78 tests, 0 failures, 0 errors, 0 skipped.
+- `lintDebug` — BUILD SUCCESSFUL, 0 errors (warnings only).
+- `assembleDebug` — BUILD SUCCESSFUL; APK 27,376,632 bytes.
+- `assembleRelease` — BUILD SUCCESSFUL; APK 3,930,129 bytes, v2-signed,
+  CN=Rythm, SHA-256 `1716a02ff09104a97fd57d0c7ca06bca74a7398aa964bf1b88af782d4e276209`.
+- Hygiene: `git ls-files | grep -E '\.(apk|jks|keystore)$|keystore.properties|local.properties'`
+  is clean; `gradlew` restored to HEAD and not committed.
+- Emulator: still blocked. Fresh AVD `rythm_final` (API 36, x86_64, pixel_7) with
+  `ANDROID_I_WANT_MY_TCG=yes` exits with “your 131072x1 screen size is bogus.
+  expect trouble”; `adb` never reports boot-completed. No screenshots, no migration
+  run, no device gesture/font-scale check. `docs/design/COVERAGE.md` marks these
+  BLOCKED rather than claiming visual verification.
+- PR: #22 — https://github.com/Tech-Palle/Rythm/pull/22
+
