@@ -315,3 +315,22 @@ deviations.
   BLOCKED rather than claiming visual verification.
 - PR: #22 — https://github.com/Tech-Palle/Rythm/pull/22
 
+## Files/Folders and playlist drag reorder (16 Dec 2026, same branch)
+
+- New: `Folder` model, `FolderLogic` + `LibraryTab.FOLDERS`, `FolderList`,
+  `folder_count_one`/`folder_count_other`, `LibraryViewModel.OpenFolder`,
+  `FolderDetail`, `folders` and `detailSongs` state, artist artwork passthrough,
+  `SongRow` drag-handle reorder, `PlaylistEditLogic.dragTarget`, `FolderLogicTest`,
+  and two additional drag-clamp cases.
+- Folders are derived from the existing MediaStore index (trailing-slash paths
+  normalized, empty/unnamed folders skipped); no new permission or file browser UI.
+- `compileDebugKotlin` / `testDebugUnitTest` / `lintDebug` — BUILD SUCCESSFUL;
+  82 tests, 0 failures, 0 errors, 0 skipped; lint 0 errors.
+- `assembleDebug` — BUILD SUCCESSFUL; 27,377,836 bytes.
+- `assembleRelease` — BUILD SUCCESSFUL; 3,931,333 bytes, v2-signed, CN=Rythm,
+  SHA-256 `1716a02f…276209`.
+- Docs: `docs/design/COVERAGE.md` rows for Files/Folders, artist artwork and drag
+  reorder updated; build counts/sizes refreshed.
+- Device: still blocked (no KVM), so the folder UI, drag feel, and artist artwork
+  are code-reviewed/unit-tested but not device-tested.
+

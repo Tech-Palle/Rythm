@@ -2,16 +2,18 @@ package com.techpalle.rythm.ui.library
 
 import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
+import com.techpalle.rythm.domain.model.Folder
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
 import java.util.Locale
 
-/** The four Library tabs, in tab-row order. */
+/** The five Library tabs, in tab-row order. Songs, Albums, Artists, Genres, Files. */
 enum class LibraryTab {
     SONGS,
     ALBUMS,
     ARTISTS,
     GENRES,
+    FOLDERS,
     ;
 
     companion object {
@@ -29,8 +31,9 @@ data class SortChoice(
             LibraryTab.SONGS -> SortChoice(LibrarySort.KEY_TITLE)
             LibraryTab.ALBUMS -> SortChoice(LibrarySort.KEY_TITLE)
             LibraryTab.ARTISTS -> SortChoice(LibrarySort.KEY_NAME)
-            LibraryTab.GENRES -> SortChoice(LibrarySort.KEY_NAME)
-        }
+                        LibraryTab.GENRES -> SortChoice(LibrarySort.KEY_NAME)
+                        LibraryTab.FOLDERS -> SortChoice(LibrarySort.KEY_NAME)
+                    }
     }
 }
 
@@ -140,6 +143,36 @@ object LibrarySort {
                 .thenBy { it.id }
         }
         return genres.sortedWith(comparator).directed(choice.ascending)
+    }
+
+    /**
+     * Folders derived from the live MediaStore song list. The folder path is the
+     * stable key; the display name is the last path segment. Empty folders are
+     * not representable because they contain no indexed songs.
+     */
+    object FolderLogic {
+        fun fromSongs(songs: List<Song>): List<Folder> =
+            songs.filter { it.folder.isNotBlank() }
+                .groupBy { it.folder }
+                .map { (path, items) ->
+                    Folder(
+                        path = path,
+                        name = path.substringAfterLast('/').ifEmpty { path },
+                        songCount = items.size,
+                    )
+                }
+                .sortedBy { it.name.lowercase() }
+
+        fun sort(
+            folders: List<Folder>,
+            choice: SortChoice,
+            locale: Locale = Locale.getDefault(),
+        ): List<Folder> {
+            val comparator = compareBy<Folder> { it.name.lowercase(locale) }
+                .thenBy { it.path }
+                .thenBy { it.songCount }
+            return folders.sortedWith(comparator).directed(choice.ascending)
+        }
     }
 
     private fun String.lower(locale: Locale): String = lowercase(locale)

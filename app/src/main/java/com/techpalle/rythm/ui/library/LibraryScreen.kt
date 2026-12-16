@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -56,6 +57,7 @@ import coil.compose.AsyncImage
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
+import com.techpalle.rythm.domain.model.Folder
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.QueueSource
@@ -73,6 +75,7 @@ private val TAB_LABELS = listOf(
     R.string.tab_albums,
     R.string.tab_artists,
     R.string.tab_genres,
+    R.string.tab_files,
 )
 
 /** Overflow-menu actions shared by every song row on Library surfaces. */
@@ -206,7 +209,7 @@ private fun LibraryHome(
 
             LibraryCountHeader(
                 state = state,
-                filteredCounts = intArrayOf(songs.size, albums.size, artists.size, genres.size),
+                filteredCounts = intArrayOf(songs.size, albums.size, artists.size, genres.size, state.folders.size),
                 songsTabSongs = songs,
                 onEvent = onEvent,
                 onPlayAll = onPlayAll,
@@ -223,7 +226,7 @@ private fun LibraryHome(
                             onDragEnd = {
                                 when {
                                     dragAccum > 120f -> onEvent(LibraryEvent.SelectTab((state.tab - 1).coerceAtLeast(0)))
-                                    dragAccum < -120f -> onEvent(LibraryEvent.SelectTab((state.tab + 1).coerceAtMost(3)))
+                                    dragAccum < -120f -> onEvent(LibraryEvent.SelectTab((state.tab + 1).coerceAtMost(4)))
                                 }
                                 dragAccum = 0f
                             },
@@ -237,10 +240,11 @@ private fun LibraryHome(
                     state.songs.isEmpty() -> EmptyLibrary()
                     else -> when (state.tab) {
                         0 -> SongList(songs, onSongClick, handlers, currentSongId, isPlaying)
-                        1 -> AlbumList(albums) { onEvent(LibraryEvent.OpenAlbum(it)) }
-                        2 -> ArtistList(artists) { onEvent(LibraryEvent.OpenArtist(it)) }
-                        3 -> GenreList(genres) { onEvent(LibraryEvent.OpenGenre(it)) }
-                    }
+                                                1 -> AlbumList(albums) { onEvent(LibraryEvent.OpenAlbum(it)) }
+                                                2 -> ArtistList(artists) { onEvent(LibraryEvent.OpenArtist(it)) }
+                                                3 -> GenreList(genres) { onEvent(LibraryEvent.OpenGenre(it)) }
+                                                4 -> FolderList(state.folders) { onEvent(LibraryEvent.OpenFolder(it)) }
+                                            }
                 }
             }
         }
@@ -267,7 +271,8 @@ private fun LibraryCountHeader(
         LibraryTab.SONGS -> countLabel(count, R.string.song_count_one, R.string.song_count_other)
         LibraryTab.ALBUMS -> countLabel(count, R.string.album_count_one, R.string.album_count_other)
         LibraryTab.ARTISTS -> countLabel(count, R.string.artist_count_one, R.string.artist_count_other)
-        LibraryTab.GENRES -> countLabel(count, R.string.genre_count_one, R.string.genre_count_other)
+                LibraryTab.GENRES -> countLabel(count, R.string.genre_count_one, R.string.genre_count_other)
+                LibraryTab.FOLDERS -> countLabel(count, R.string.folder_count_one, R.string.folder_count_other)
     }
     val choice = state.sortChoices.getValue(tab)
 
@@ -332,10 +337,13 @@ private fun sortOptionsFor(tab: LibraryTab): List<SortOption> = when (tab) {
         SortOption(LibrarySort.KEY_ALBUM_COUNT, R.string.sort_by_album_count),
     )
     LibraryTab.GENRES -> listOf(
-        SortOption(LibrarySort.KEY_NAME, R.string.sort_by_name),
-        SortOption(LibrarySort.KEY_SONG_COUNT, R.string.sort_by_song_count),
-    )
-}
+            SortOption(LibrarySort.KEY_NAME, R.string.sort_by_name),
+            SortOption(LibrarySort.KEY_SONG_COUNT, R.string.sort_by_song_count),
+        )
+        LibraryTab.FOLDERS -> listOf(
+            SortOption(LibrarySort.KEY_NAME, R.string.sort_by_name),
+        )
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -351,7 +359,8 @@ private fun DetailScreen(
         is LibraryDetail.AlbumDetail -> QueueSource.ALBUM
         is LibraryDetail.ArtistDetail -> QueueSource.ARTIST
         is LibraryDetail.GenreDetail -> QueueSource.GENRE
-        null -> QueueSource.LIBRARY
+                is LibraryDetail.FolderDetail -> QueueSource.LIBRARY
+                null -> QueueSource.LIBRARY
     }
     Scaffold(
         topBar = {
@@ -368,11 +377,23 @@ private fun DetailScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
-        ) {
-            if (state.detail is LibraryDetail.ArtistDetail && state.detailAlbums.isNotEmpty()) {
+            LazyColumn(
+                Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+            ) {
+                val artistDetail = state.detail as? LibraryDetail.ArtistDetail
+                val artistArtwork = state.artists.firstOrNull { it.id == artistDetail?.id }?.artworkUri
+                    ?: state.detailAlbums.firstOrNull()?.artworkUri
+                if (artistDetail != null) {
+                    item {
+                        ArtistHeader(
+                            artworkUri = artistArtwork,
+                            songCount = state.detailSongs.size,
+                            albumCount = state.detailAlbums.size,
+                        )
+                    }
+                }
+                if (state.detail is LibraryDetail.ArtistDetail && state.detailAlbums.isNotEmpty()) {
                 item {
                     Text(
                         text = stringResource(R.string.albums_count, state.detailAlbums.size),
@@ -475,16 +496,21 @@ private fun ArtistList(artists: List<Artist>, onClick: (Long) -> Unit) {
                     )
                 },
                 leadingContent = {
-                    Icon(
-                        imageVector = Icons.Filled.Person,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
-                            .padding(8.dp),
-                    )
-                },
+                                    val uri = artist.artworkUri
+                                    if (uri != null) {
+                                        Artwork(uri)
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Filled.Person,
+                                            contentDescription = null,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(MaterialTheme.shapes.small)
+                                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                                .padding(8.dp),
+                                        )
+                                    }
+                                },
                 modifier = Modifier.clickable { onClick(artist.id) },
             )
         }
@@ -516,6 +542,32 @@ private fun GenreList(genres: List<Genre>, onClick: (Long) -> Unit) {
 }
 
 @Composable
+private fun FolderList(folders: List<Folder>, onClick: (String) -> Unit) {
+    LazyColumn(contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current)) {
+        items(folders, key = { it.path }) { folder ->
+            ListItem(
+                headlineContent = { Text(folder.name) },
+                supportingContent = {
+                    Text(stringResource(R.string.songs_count, folder.songCount))
+                },
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Filled.Folder,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .padding(8.dp),
+                    )
+                },
+                modifier = Modifier.clickable { onClick(folder.path) },
+            )
+        }
+    }
+}
+
+@Composable
 private fun AlbumRow(album: Album, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(album.title) },
@@ -541,6 +593,51 @@ private fun Artwork(uri: String?) {
             contentDescription = stringResource(R.string.album_art),
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun ArtistHeader(
+    artworkUri: String?,
+    songCount: Int,
+    albumCount: Int,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(96.dp)
+                .clip(MaterialTheme.shapes.large)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (artworkUri != null) {
+                AsyncImage(
+                    model = artworkUri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.songs_count, songCount) +
+                " · " + stringResource(R.string.albums_count, albumCount),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

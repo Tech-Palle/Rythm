@@ -2,6 +2,7 @@
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -23,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,12 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.techpalle.rythm.R
+import kotlin.math.roundToInt
 import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.PlaylistSong
@@ -73,6 +78,7 @@ fun SongRow(
     playlistSong: PlaylistSong? = null,
     onMoveUp: (() -> Unit)? = null,
     onMoveDown: (() -> Unit)? = null,
+    onDragReorder: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val titleColor: Color = when {
@@ -85,6 +91,25 @@ fun SongRow(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val reorderModifier = onDragReorder?.let { callback ->
+        Modifier.pointerInput(Unit) {
+            detectVerticalDragGestures(
+                onDragStart = {},
+                onDragEnd = {
+                    val steps = (dragOffset / 64f).roundToInt()
+                    dragOffset = 0f
+                    if (steps != 0) callback(steps)
+                },
+                onDragCancel = { dragOffset = 0f },
+                onVerticalDrag = { change, amount ->
+                    change.consume()
+                    dragOffset += amount
+                },
+            )
+        }
+    } ?: Modifier
 
     Row(
         modifier = modifier
@@ -155,6 +180,24 @@ fun SongRow(
             }
         }
         Spacer(Modifier.width(8.dp))
+        if (onDragReorder != null) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .then(reorderModifier)
+                    .clickable { },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DragHandle,
+                    contentDescription = stringResource(R.string.reorder_row, song.title),
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+        }
         SongRowOverflow(
             song = song,
             onPlayNext = onPlayNext,

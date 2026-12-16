@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
+import com.techpalle.rythm.domain.model.Folder
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.data.SortPreferences
@@ -18,6 +19,7 @@ sealed interface LibraryDetail {
     data class AlbumDetail(val id: Long) : LibraryDetail
     data class ArtistDetail(val id: Long) : LibraryDetail
     data class GenreDetail(val id: Long) : LibraryDetail
+    data class FolderDetail(val path: String) : LibraryDetail
 }
 
 data class LibraryUiState(
@@ -27,6 +29,7 @@ data class LibraryUiState(
     val albums: List<Album> = emptyList(),
     val artists: List<Artist> = emptyList(),
     val genres: List<Genre> = emptyList(),
+    val folders: List<Folder> = emptyList(),
     val tab: Int = 0,
     val detail: LibraryDetail? = null,
     val detailTitle: String = "",
@@ -42,7 +45,8 @@ sealed interface LibraryEvent {
     data class OpenAlbum(val id: Long) : LibraryEvent
     data class OpenArtist(val id: Long) : LibraryEvent
     data class OpenGenre(val id: Long) : LibraryEvent
-    data object Back : LibraryEvent
+        data class OpenFolder(val path: String) : LibraryEvent
+        data object Back : LibraryEvent
     data class PermissionResult(val granted: Boolean) : LibraryEvent
     data class SortKeySelected(val tab: LibraryTab, val key: String) : LibraryEvent
     data class SortDirectionSelected(val tab: LibraryTab, val ascending: Boolean) : LibraryEvent
@@ -58,16 +62,22 @@ class LibraryViewModel(
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
     init {
-        viewModelScope.launch { repository.isLoading.collect { loading -> _uiState.update { it.copy(isLoading = loading) } } }
-        viewModelScope.launch {
-            repository.songs.collect { songs ->
-                _uiState.update { state ->
-                    applySorts(state.copy(songs = songs, detailSongs = songsForDetail(state.detail, songs)))
+            viewModelScope.launch { repository.isLoading.collect { loading -> _uiState.update { it.copy(isLoading = loading) } } }
+            viewModelScope.launch {
+                repository.songs.collect { songs ->
+                    _uiState.update { state ->
+                        applySorts(
+                            state.copy(
+                                songs = songs,
+                                folders = LibrarySort.FolderLogic.fromSongs(songs),
+                                detailSongs = songsForDetail(state.detail, songs),
+                            ),
+                        )
+                    }
                 }
             }
-        }
-        viewModelScope.launch {
-            repository.albums.collect { albums ->
+            viewModelScope.launch {
+                repository.albums.collect { albums ->
                 _uiState.update { state ->
                     applySorts(
                         state.copy(
@@ -102,7 +112,8 @@ class LibraryViewModel(
             is LibraryEvent.OpenAlbum -> openDetail(LibraryDetail.AlbumDetail(event.id))
             is LibraryEvent.OpenArtist -> openDetail(LibraryDetail.ArtistDetail(event.id))
             is LibraryEvent.OpenGenre -> openDetail(LibraryDetail.GenreDetail(event.id))
-            LibraryEvent.Back -> _uiState.update {
+                        is LibraryEvent.OpenFolder -> openDetail(LibraryDetail.FolderDetail(event.path))
+                        LibraryEvent.Back -> _uiState.update {
                 it.copy(detail = null, detailTitle = "", detailSongs = emptyList(), detailAlbums = emptyList())
             }
             is LibraryEvent.PermissionResult -> {
@@ -133,8 +144,9 @@ class LibraryViewModel(
             songs = songs,
             albums = LibrarySort.sortAlbums(state.albums, songs, choices.getValue(LibraryTab.ALBUMS)),
             artists = LibrarySort.sortArtists(state.artists, choices.getValue(LibraryTab.ARTISTS)),
-            genres = LibrarySort.sortGenres(state.genres, choices.getValue(LibraryTab.GENRES)),
-        )
+                        genres = LibrarySort.sortGenres(state.genres, choices.getValue(LibraryTab.GENRES)),
+                        folders = LibrarySort.FolderLogic.sort(state.folders, choices.getValue(LibraryTab.FOLDERS)),
+                    )
     }
 
     private fun openDetail(detail: LibraryDetail) {
@@ -143,7 +155,9 @@ class LibraryViewModel(
             is LibraryDetail.AlbumDetail -> state.albums.firstOrNull { it.id == detail.id }?.title.orEmpty()
             is LibraryDetail.ArtistDetail -> state.artists.firstOrNull { it.id == detail.id }?.name.orEmpty()
             is LibraryDetail.GenreDetail -> state.genres.firstOrNull { it.id == detail.id }?.name.orEmpty()
-        }
+                        is LibraryDetail.FolderDetail ->
+                            state.folders.firstOrNull { it.path == detail.path }?.name ?: detail.path
+                    }
         _uiState.update {
             it.copy(
                 detail = detail,
@@ -163,6 +177,7 @@ class LibraryViewModel(
             is LibraryDetail.AlbumDetail -> songs.filter { it.albumId == detail.id }
             is LibraryDetail.ArtistDetail -> songs.filter { it.artistId == detail.id }
             is LibraryDetail.GenreDetail -> songs.filter { it.genre.hashCode().toLong() == detail.id }
-            null -> emptyList()
+                        is LibraryDetail.FolderDetail -> songs.filter { it.folder == detail.path }
+                        null -> emptyList()
         }
 }

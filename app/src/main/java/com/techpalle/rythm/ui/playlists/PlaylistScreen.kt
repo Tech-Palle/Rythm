@@ -443,6 +443,12 @@ private fun PlaylistDetail(
                     } else {
                         null
                     },
+                    onDragReorder = { steps ->
+                        val target = PlaylistEditLogic.dragTarget(index, steps, state.songs.size)
+                        if (target != index) {
+                            onEvent(PlaylistEvent.MoveItem(id, index, target))
+                        }
+                    },
                 )
             }
         }
