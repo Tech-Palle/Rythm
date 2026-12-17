@@ -21,7 +21,7 @@ Branch: `feat/library-patch-work`. Protected screens (Now Playing, Up Next, Slee
 
 `docs/design/screens/impl/library-patch/`: Library songs, sort sheet, albums grid/list, artists, genres, folders and song-options sheet.
 
-The emulator display was restored to its original 1080×2400 / 420dpi. The full-resolution software-rendered emulator repeatedly hung during sustained interaction, so most interaction captures were taken at a reduced 720×1280 skin to keep it stable; `01-library-songs.png` is at the original 1080×2400. No visual match is claimed beyond these captures.
+The emulator display is at its original 1080x2400 / 420dpi and all captures below are at that resolution. Stability was restored by permanent KVM access (kvm group + udev rule), a detached launcher (~/tools/android-sdk/emulator/rythm-emu.sh), AVD RAM 2048M / 2 CPU cores, and reducing the Gradle daemon heap from 2048m to 1024m (the two Java daemons had been consuming about 3.4GB of WSL's 7.7GB and forcing swap thrashing that hung QEMU). No visual match is claimed beyond these captures.
 
 ## Assumptions
 
