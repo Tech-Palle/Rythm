@@ -23,7 +23,7 @@ class AppContainer(context: Context) {
 
     private val database: RythmDatabase by lazy {
         Room.databaseBuilder(appContext, RythmDatabase::class.java, "rythm.db")
-            .addMigrations(RythmDatabase.MIGRATION_1_2)
+            .addMigrations(*RythmDatabase.ALL_MIGRATIONS)
             .build()
     }
 
