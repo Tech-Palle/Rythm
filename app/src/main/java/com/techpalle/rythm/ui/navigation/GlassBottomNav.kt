@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +99,9 @@ fun GlassBottomNav(
     var barWidthPx by remember { mutableIntStateOf(0) }
     val itemCount = items.size.coerceAtLeast(1)
     val tabWidthPx = if (itemCount == 0) 0f else barWidthPx.toFloat() / itemCount
+    val latestTargetIndex by rememberUpdatedState(targetIndex)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestItems by rememberUpdatedState(items)
 
     fun springSpec() = if (reduceMotion) {
         spring<Float>(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
@@ -201,11 +205,14 @@ fun GlassBottomNav(
                         }
                         val velocity = tracker.calculateVelocity().x
                         val upX = down.position.x + totalDragPx
+                        val current = latestTargetIndex
+                        val routes = latestItems.map { it.route }
+                        val startRoute = routes.firstOrNull().orEmpty()
                         if (moved && dragging) {
                             val settle = settleTabIndex(pillIndex.value, velocity, tabW, lastIndex)
                             dragging = false
-                            val decision = resolveTabNavigation(settle, targetIndex, items.map { it.route }, items.firstOrNull()?.route.orEmpty())
-                            if (decision.route != null && decision.action != TabNavAction.NONE) onSelect(decision.route)
+                            val decision = resolveTabNavigation(settle, current, routes, startRoute)
+                            if (decision.route != null && decision.action != TabNavAction.NONE) latestOnSelect(decision.route)
                             animatePillTo(settle, pillIndex.value)
                         } else {
                             // tap
@@ -214,9 +221,9 @@ fun GlassBottomNav(
                                 scope.launch { pressScale.animateTo(1f, tween(100)) }
                             }
                             val tappedIndex = ((upX / tabW).toInt()).coerceIn(0, lastIndex)
-                            val decision = resolveTabNavigation(tappedIndex, targetIndex, items.map { it.route }, items.firstOrNull()?.route.orEmpty())
+                            val decision = resolveTabNavigation(tappedIndex, current, routes, startRoute)
                             if (decision.action != TabNavAction.NONE) {
-                                if (decision.route != null) onSelect(decision.route)
+                                if (decision.route != null) latestOnSelect(decision.route)
                                 animatePillTo(tappedIndex, pillIndex.value)
                             } else {
                                 // already selected: relax
