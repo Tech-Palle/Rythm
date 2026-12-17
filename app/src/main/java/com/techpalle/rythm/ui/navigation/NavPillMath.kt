@@ -36,3 +36,66 @@ fun pillSquashFactor(distanceTabs: Float, minSquash: Float = 0.92f): Float {
     val t = abs(distanceTabs).coerceIn(0f, 2f) / 2f
     return 1f - (1f - minSquash) * t
 }
+
+enum class TabNavAction {
+    /** No-op: target is already the selected tab. */
+    NONE,
+    /** Navigate to a non-start tab using popUpTo(start)+saveState+restoreState. */
+    NAVIGATE,
+    /** Return to the start destination via popBackStack (start tab is never "restored" by navigate). */
+    POP_TO_START,
+}
+
+data class TabNavDecision(val action: TabNavAction, val route: String?)
+
+/**
+ * Pure decision for tab selection (tap or drag-release).
+ *
+ * Root cause guarded here: the start destination (Library) must be reached via
+ * popBackStack(startRoute, false), not navigate(startRoute) with restoreState=true.
+ * Navigating to the start destination with restoreState=true fails because the start
+ * destination's state was never saved (it was never popped), which made the Library tab
+ * unreachable after leaving it.
+ */
+fun resolveTabNavigation(
+    targetIndex: Int,
+    currentIndex: Int,
+    routes: List<String>,
+    startRoute: String,
+): TabNavDecision {
+    if (targetIndex !in routes.indices) return TabNavDecision(TabNavAction.NONE, null)
+    if (targetIndex == currentIndex) return TabNavDecision(TabNavAction.NONE, null)
+    val route = routes[targetIndex]
+    return if (route == startRoute) {
+        TabNavDecision(TabNavAction.POP_TO_START, route)
+    } else {
+        TabNavDecision(TabNavAction.NAVIGATE, route)
+    }
+}
+
+/** Clamps a pill rect to inner bounds. All units are px. */
+data class PillRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    val width: Float get() = (right - left).coerceAtLeast(0f)
+    val height: Float get() = (bottom - top).coerceAtLeast(0f)
+}
+
+fun clampPillRect(
+    centerX: Float,
+    centerY: Float,
+    width: Float,
+    height: Float,
+    innerLeft: Float,
+    innerTop: Float,
+    innerRight: Float,
+    innerBottom: Float,
+): PillRect {
+    val maxW = (innerRight - innerLeft).coerceAtLeast(0f)
+    val maxH = (innerBottom - innerTop).coerceAtLeast(0f)
+    val w = width.coerceIn(0f, maxW)
+    val h = height.coerceIn(0f, maxH)
+    val halfW = w / 2f
+    val halfH = h / 2f
+    val cx = centerX.coerceIn(innerLeft + halfW, innerRight - halfW)
+    val cy = centerY.coerceIn(innerTop + halfH, innerBottom - halfH)
+    return PillRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+}
