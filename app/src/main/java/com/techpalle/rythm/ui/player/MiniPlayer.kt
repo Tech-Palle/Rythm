@@ -117,6 +117,8 @@ internal fun MiniPlayerContent(
         }
         // Visible play/pause circle is slightly larger than the next icon, but both keep a
         // 48dp touch target so the mini player height and gestures stay unchanged.
+        // Next is pulled closer (4dp spacer removed; hit areas touch, do not overlap) and
+        // its icon is reduced 28dp -> 24dp (~14%) for visual balance.
         Box(
             modifier = Modifier
                 .size(48.dp)
@@ -139,7 +141,7 @@ internal fun MiniPlayerContent(
                 )
             }
         }
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(0.dp))
         Box(
             modifier = Modifier
                 .size(48.dp)
@@ -150,7 +152,7 @@ internal fun MiniPlayerContent(
                 imageVector = Icons.Filled.SkipNext,
                 contentDescription = stringResource(R.string.next),
                 tint = iconColor,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(24.dp).offset(x = (-4).dp),
             )
         }
     }
