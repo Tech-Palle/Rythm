@@ -401,3 +401,31 @@ Owner feedback against the supplied screenshot:
       still works with no coloured surface.
 - [x] Verification: `assembleDebug`, `testDebugUnitTest` (87 tests, 0 failures)
       and `lintDebug` (0 errors) — BUILD SUCCESSFUL; no device available.
+
+## Playlists screen fixes (17 Dec 2026, branch `feat/playlists-screen-fixes`)
+
+Owner brief: fix only the remaining Playlists mismatches against the Stitch
+screens; no redesign and no changes to protected screens.
+
+- [x] Removed the extra top gap at its root: `PlaylistScreen` no longer nests a
+      second `Scaffold` inside `RythmNavHost`'s padded container; snackbar is now
+      an overlay above the mini player instead.
+- [x] Replaced the two Grid/List pills with one 48dp icon button (shows List
+      while in grid, Grid while in list), Crossfade transition, content
+      description, and DataStore persistence via `SortPreferences`.
+- [x] List/grid artwork now comes from each playlist's own song IDs through
+      `playlistCollageUris`; empty playlists use the same `SongArtwork(null)`
+      default drawable as Playlist Details. Added `PlaylistArtworkLogicTest`.
+- [x] Sort button now opens the shared `StitchSortSheet` with playlist keys
+      (name, date created, date updated, song count), selected check, and
+      ascending/descending control; choices apply and persist immediately.
+- [x] List rows now use one 48dp three-dot menu with Edit (existing edit screen)
+      and Delete (existing confirmation dialog) instead of individual icons.
+      Grid's existing three-dot menu now also uses the confirmation dialog.
+- [x] Verification (macOS host, JBR 21 + SDK android-37.2):
+      `assembleDebug`, `testDebugUnitTest` (91 tests, 0 failures/errors), and
+      `lintDebug` (0 errors) — BUILD SUCCESSFUL. No device/emulator available,
+      so visual/inset and gesture checks are code-reviewed, not device-tested.
+- [ ] Owner device pass: verify header spacing with status bar/cutout, icon
+      toggle persistence, sort sheet, empty/non-empty collage updates, and
+      list-row overflow menu in light/dark themes.

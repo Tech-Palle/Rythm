@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,11 +33,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -44,7 +52,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -75,9 +82,9 @@ import com.techpalle.rythm.domain.model.PlaylistSong
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.components.SongActionDialogs
-import com.techpalle.rythm.ui.components.SortMenu
-import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.components.StitchBackButton
+import com.techpalle.rythm.ui.components.StitchSortOption
+import com.techpalle.rythm.ui.components.StitchSortSheet
 import com.techpalle.rythm.ui.components.StitchPlayFab
 import com.techpalle.rythm.ui.components.StitchPlayShuffleRow
 import com.techpalle.rythm.ui.components.StitchPill
@@ -146,7 +153,9 @@ fun PlaylistScreen(
     if (state.selectedId != null) BackHandler { onEvent(PlaylistEvent.Back) }
 
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showSortSheet by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
+    var deletePlaylistCandidate by remember { mutableStateOf<Playlist?>(null) }
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
 
@@ -174,10 +183,10 @@ fun PlaylistScreen(
         onToggleFavourite = { song -> onToggleFavourite(song.id) },
     )
 
-    Scaffold(
-        containerColor = StitchPalette.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { padding ->
+    // NavHost already sits inside RythmNavHost's Scaffold padding. Applying another
+    // Scaffold here consumed the status-bar/nav-bar insets twice and left an
+    // unwanted gap above the header, so this screen uses a plain Box instead.
+    Box(Modifier.fillMaxSize().background(StitchPalette.background)) {
         if (editingId != null && editingPlaylist != null) {
             EditPlaylistScreen(
                 playlist = editingPlaylist,
@@ -196,24 +205,23 @@ fun PlaylistScreen(
                 },
                 onBack = { onEvent(PlaylistEvent.ExitEdit) },
                 onDelete = { onEvent(PlaylistEvent.Delete(editingId)) },
-                modifier = Modifier.padding(padding),
             )
         } else {
-            Column(
-                Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .background(StitchPalette.background),
-            ) {
+            Column(Modifier.fillMaxSize()) {
                 if (state.selectedId == null) {
                     StitchPlaylistsHeader { showCreateDialog = true }
-                    PlaylistCountRow(state = state, onEvent = onEvent)
+                    PlaylistCountRow(
+                        state = state,
+                        onEvent = onEvent,
+                        onSort = { showSortSheet = true },
+                    )
                     PlaylistList(
                         playlists = state.playlists,
-                        artworkSongs = state.allSongs,
+                        playlistArtworkUris = state.playlistArtworkUris,
                         gridView = state.gridView,
                         onEvent = onEvent,
                         onRename = { renameTarget = it },
+                        onDeleteRequest = { deletePlaylistCandidate = it },
                         modifier = Modifier.weight(1f),
                     )
                 } else {
@@ -230,6 +238,36 @@ fun PlaylistScreen(
                 }
             }
         }
+        SnackbarHost(
+            snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = LocalMiniPlayerInset.current + 16.dp),
+        )
+    }
+
+    if (showSortSheet) {
+        StitchSortSheet(
+            title = stringResource(R.string.sort),
+            countText = countLabel(
+                state.playlists.size,
+                R.string.playlist_count_one,
+                R.string.playlist_count_other,
+            ),
+            ascending = state.playlistSort.ascending,
+            options = playlistSortSheetOptions(),
+            selectedKey = state.playlistSort.key,
+            onAscendingChange = { ascending ->
+                onEvent(PlaylistEvent.SortDirectionSelected(ascending))
+                showSortSheet = false
+            },
+            onSelect = { key ->
+                onEvent(PlaylistEvent.SortKeySelected(key))
+                showSortSheet = false
+            },
+            onCancel = { showSortSheet = false },
+            onApply = { showSortSheet = false },
+        )
     }
 
     if (showCreateDialog) {
@@ -250,6 +288,46 @@ fun PlaylistScreen(
             onConfirm = { name ->
                 onEvent(PlaylistEvent.Rename(target.id, name))
                 renameTarget = null
+            },
+        )
+    }
+
+    deletePlaylistCandidate?.let { playlist ->
+        AlertDialog(
+            onDismissRequest = { deletePlaylistCandidate = null },
+            containerColor = StitchPalette.surface,
+            title = {
+                Text(
+                    stringResource(R.string.delete_playlist_confirm_title),
+                    style = StitchType.sectionTitle,
+                    color = StitchPalette.primaryText,
+                )
+            },
+            text = {
+                Text(
+                    stringResource(R.string.delete_playlist_confirm_body),
+                    style = StitchType.body,
+                    color = StitchPalette.secondaryText,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onEvent(PlaylistEvent.Delete(playlist.id))
+                    deletePlaylistCandidate = null
+                }) {
+                    Text(
+                        stringResource(R.string.delete),
+                        color = StitchPalette.danger,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletePlaylistCandidate = null }) {
+                    Text(
+                        stringResource(R.string.cancel),
+                        color = StitchPalette.secondaryText,
+                    )
+                }
             },
         )
     }
@@ -339,11 +417,12 @@ private fun WaveformMark(color: Color) {
     }
 }
 
-/** "N playlists" count plus grid/list toggle pills and the sort menu. */
+/** "N playlists" count plus a single view-toggle icon and the sort button. */
 @Composable
 private fun PlaylistCountRow(
     state: PlaylistUiState,
     onEvent: (PlaylistEvent) -> Unit,
+    onSort: () -> Unit,
 ) {
     Row(
         Modifier
@@ -361,87 +440,60 @@ private fun PlaylistCountRow(
             color = StitchPalette.secondaryText,
             modifier = Modifier.weight(1f),
         )
-        StitchTogglePill(
-            label = stringResource(R.string.grid),
-            selected = state.gridView,
+        IconButton(
             onClick = { onEvent(PlaylistEvent.ToggleView) },
-        )
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(StitchPalette.surface)
+                .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(999.dp)),
+        ) {
+            Crossfade(
+                targetState = state.gridView,
+                animationSpec = tween(180),
+                label = "playlist-view-toggle",
+            ) { gridView ->
+                Icon(
+                    imageVector = if (gridView) Icons.AutoMirrored.Filled.List else Icons.Filled.GridView,
+                    contentDescription = stringResource(
+                        if (gridView) R.string.switch_to_list_view
+                        else R.string.switch_to_grid_view,
+                    ),
+                    tint = StitchPalette.primaryText,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
         Spacer(Modifier.width(8.dp))
-        StitchTogglePill(
-            label = stringResource(R.string.list),
-            selected = !state.gridView,
-            onClick = { onEvent(PlaylistEvent.ToggleView) },
-        )
-        Spacer(Modifier.width(8.dp))
-        SortMenu(
-            options = playlistSortOptions(),
-            selectedKey = state.playlistSort.key,
-            ascending = state.playlistSort.ascending,
-            onSelectKey = { onEvent(PlaylistEvent.SortKeySelected(it)) },
-            onSelectDirection = { onEvent(PlaylistEvent.SortDirectionSelected(it)) },
-            trigger = { onClick ->
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(StitchPalette.surface)
-                        .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(999.dp))
-                        .clickable(onClick = onClick),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Sort,
-                        contentDescription = stringResource(R.string.sort),
-                        tint = StitchPalette.primaryText,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun StitchTogglePill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) StitchPalette.accent else StitchPalette.surface)
-            .border(
-                1.dp,
-                if (selected) StitchPalette.accent else StitchPalette.glassBorder,
-                RoundedCornerShape(999.dp),
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(StitchPalette.surface)
+                .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(999.dp))
+                .clickable(onClick = onSort),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Sort,
+                contentDescription = stringResource(R.string.sort),
+                tint = StitchPalette.primaryText,
+                modifier = Modifier.size(20.dp),
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = StitchType.label,
-            color = if (selected) StitchPalette.onAccent else StitchPalette.secondaryText,
-            maxLines = 1,
-        )
+        }
     }
 }
 
 @Composable
 private fun PlaylistList(
     playlists: List<Playlist>,
-    artworkSongs: List<Song>,
+    playlistArtworkUris: Map<Long, List<String?>>,
     gridView: Boolean,
     onEvent: (PlaylistEvent) -> Unit,
     onRename: (Playlist) -> Unit,
+    onDeleteRequest: (Playlist) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // No per-playlist song list is exposed by PlaylistUiState; the first few library
-    // artworks give the placeholder collage the intended mockup look.
-    val collageUris = artworkSongs.take(4).map { it.artworkUri }
     if (gridView) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -456,7 +508,13 @@ private fun PlaylistList(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(playlists, key = { it.id }) { playlist ->
-                PlaylistCard(playlist, collageUris, onEvent, onRename)
+                PlaylistCard(
+                    playlist = playlist,
+                    collageUris = playlistArtworkUris[playlist.id].orEmpty(),
+                    onEvent = onEvent,
+                    onRename = onRename,
+                    onDelete = onDeleteRequest,
+                )
             }
         }
     } else {
@@ -465,7 +523,12 @@ private fun PlaylistList(
             contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
         ) {
             itemsIndexed(playlists, key = { _, item -> item.id }) { _, playlist ->
-                PlaylistRow(playlist, collageUris, onEvent, onRename)
+                PlaylistRow(
+                    playlist = playlist,
+                    collageUris = playlistArtworkUris[playlist.id].orEmpty(),
+                    onEvent = onEvent,
+                    onDelete = onDeleteRequest,
+                )
             }
         }
     }
@@ -477,6 +540,7 @@ private fun PlaylistCard(
     collageUris: List<String?>,
     onEvent: (PlaylistEvent) -> Unit,
     onRename: (Playlist) -> Unit,
+    onDelete: (Playlist) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Column(
@@ -540,7 +604,7 @@ private fun PlaylistCard(
                     DropdownMenuItem(
                         onClick = {
                             expanded = false
-                            onEvent(PlaylistEvent.Delete(playlist.id))
+                            onDelete(playlist)
                         },
                         text = {
                             Text(
@@ -582,8 +646,9 @@ private fun PlaylistRow(
     playlist: Playlist,
     collageUris: List<String?>,
     onEvent: (PlaylistEvent) -> Unit,
-    onRename: (Playlist) -> Unit,
+    onDelete: (Playlist) -> Unit,
 ) {
+    var expanded by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -625,38 +690,87 @@ private fun PlaylistRow(
                 )
             }
         }
-        IconButton(onClick = { onRename(playlist) }) {
-            Icon(
-                imageVector = Icons.Filled.Edit,
-                contentDescription = stringResource(R.string.rename),
-                tint = StitchPalette.secondaryText,
-            )
-        }
-        IconButton(onClick = { onEvent(PlaylistEvent.Delete(playlist.id)) }) {
-            Icon(
-                imageVector = Icons.Filled.Delete,
-                contentDescription = stringResource(R.string.delete),
-                tint = StitchPalette.danger,
-            )
+        Box {
+            IconButton(
+                onClick = { expanded = true },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = stringResource(R.string.playlist_options),
+                    tint = StitchPalette.secondaryText,
+                )
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                containerColor = StitchPalette.surface,
+            ) {
+                DropdownMenuItem(
+                    onClick = {
+                        expanded = false
+                        onEvent(PlaylistEvent.EnterEdit(playlist.id))
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = null,
+                            tint = StitchPalette.secondaryText,
+                        )
+                    },
+                    text = {
+                        Text(
+                            stringResource(R.string.edit_playlist),
+                            style = StitchType.body,
+                            color = StitchPalette.primaryText,
+                        )
+                    },
+                )
+                DropdownMenuItem(
+                    onClick = {
+                        expanded = false
+                        onDelete(playlist)
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = null,
+                            tint = StitchPalette.danger,
+                        )
+                    },
+                    text = {
+                        Text(
+                            stringResource(R.string.delete),
+                            style = StitchType.body,
+                            color = StitchPalette.danger,
+                        )
+                    },
+                )
+            }
         }
     }
 }
 
-/** Uses the saved artwork when present, otherwise a 2x2 artwork collage. */
+/** Saved artwork wins; otherwise a playlist's own songs form the collage. An
+ * empty playlist uses the same bundled default artwork as Playlist Details. */
 @Composable
 private fun PlaylistArtwork(
     uri: String?,
     collageUris: List<String?>,
     modifier: Modifier,
 ) {
-    if (uri != null) {
-        SongArtwork(
+    when {
+        uri != null -> SongArtwork(
             artworkUri = uri,
             contentDescription = stringResource(R.string.playlist_cover),
             modifier = modifier,
         )
-    } else {
-        PlaylistCollage(collageUris = collageUris, modifier = modifier)
+        collageUris.isEmpty() -> SongArtwork(
+            artworkUri = null,
+            contentDescription = stringResource(R.string.playlist_cover),
+            modifier = modifier,
+        )
+        else -> PlaylistCollage(collageUris = collageUris, modifier = modifier)
     }
 }
 
@@ -804,10 +918,7 @@ private fun PlaylistDetail(
             contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
         ) {
             item {
-                val collageUris = state.songs
-                    .filter { it.available }
-                    .take(4)
-                    .map { songById(it.songId)?.artworkUri }
+                val collageUris = playlistCollageUris(state.songs, songById)
                 PlaylistHero(
                     artworkUri = playlist?.artworkUri,
                     collageUris = collageUris,
@@ -1201,11 +1312,28 @@ private fun snapshotSong(item: PlaylistSong): Song = Song(
 private fun countLabel(count: Int, oneRes: Int, otherRes: Int): String =
     stringResource(if (count == 1) oneRes else otherRes, count)
 
-private fun playlistSortOptions(): List<SortOption> = listOf(
-    SortOption(LibrarySort.KEY_NAME, R.string.sort_by_name),
-    SortOption(LibrarySort.KEY_DATE_CREATED, R.string.sort_by_date_created),
-    SortOption(LibrarySort.KEY_DATE_UPDATED, R.string.sort_by_date_updated),
-    SortOption(LibrarySort.KEY_SONG_COUNT, R.string.sort_by_song_count),
+@Composable
+private fun playlistSortSheetOptions(): List<StitchSortOption> = listOf(
+    StitchSortOption(
+        LibrarySort.KEY_NAME,
+        stringResource(R.string.sort_by_name),
+        Icons.Filled.SortByAlpha,
+    ),
+    StitchSortOption(
+        LibrarySort.KEY_DATE_CREATED,
+        stringResource(R.string.sort_by_date_created),
+        Icons.Filled.CalendarToday,
+    ),
+    StitchSortOption(
+        LibrarySort.KEY_DATE_UPDATED,
+        stringResource(R.string.sort_by_date_updated),
+        Icons.Filled.History,
+    ),
+    StitchSortOption(
+        LibrarySort.KEY_SONG_COUNT,
+        stringResource(R.string.sort_by_song_count),
+        Icons.Filled.MusicNote,
+    ),
 )
 
 @Composable
