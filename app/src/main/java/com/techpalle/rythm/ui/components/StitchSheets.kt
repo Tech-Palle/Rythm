@@ -174,6 +174,9 @@ fun StitchSongOptionsSheet(
     onShare: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
 ) {
     StitchBottomSheet(onDismiss = onDismiss) {
         StitchSheetSongHeader(
@@ -221,6 +224,27 @@ fun StitchSongOptionsSheet(
             label = stringResource(R.string.share),
             onClick = onShare,
         )
+        if (onRemoveFromPlaylist != null) {
+            StitchActionRow(
+                icon = Icons.Filled.Delete,
+                label = stringResource(R.string.remove_from_playlist),
+                onClick = onRemoveFromPlaylist,
+            )
+        }
+        if (onMoveUp != null) {
+            StitchActionRow(
+                icon = Icons.Filled.Info,
+                label = stringResource(R.string.move_up),
+                onClick = onMoveUp,
+            )
+        }
+        if (onMoveDown != null) {
+            StitchActionRow(
+                icon = Icons.Filled.Info,
+                label = stringResource(R.string.move_down),
+                onClick = onMoveDown,
+            )
+        }
         StitchSheetDivider()
         StitchActionRow(
             icon = Icons.Filled.Delete,

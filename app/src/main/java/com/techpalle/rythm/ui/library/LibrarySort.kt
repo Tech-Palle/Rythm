@@ -7,6 +7,9 @@ import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
 import java.util.Locale
 
+/** View mode for Library categories that support grid/list layouts (Albums). */
+enum class LibraryViewMode { GRID, LIST }
+
 /** The five Library tabs, in tab-row order. Songs, Albums, Artists, Genres, Files. */
 enum class LibraryTab {
     SONGS,
