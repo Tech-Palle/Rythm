@@ -1,4 +1,4 @@
-package com.techpalle.rythm.ui.library
+﻿package com.techpalle.rythm.ui.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.ui.theme.OutfitFamily
 import com.techpalle.rythm.ui.theme.PlayfairDisplayFamily
-import com.techpalle.rythm.ui.theme.libraryPalette
+import com.techpalle.rythm.ui.theme.StitchPalette
 
 /** One option shown in [LibrarySortSheet]. */
 data class LibrarySortUiOption(
@@ -93,14 +93,13 @@ fun LibrarySortSheet(
     onAscendingChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val palette = libraryPalette()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = palette.glassFill,
-        contentColor = palette.primaryText,
+        containerColor = StitchPalette.surface,
+        contentColor = StitchPalette.primaryText,
     ) {
         Column(
             Modifier
@@ -112,7 +111,7 @@ fun LibrarySortSheet(
                 Text(
                     text = title,
                     style = sheetTitleStyle,
-                    color = palette.primaryText,
+                    color = StitchPalette.primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -121,7 +120,7 @@ fun LibrarySortSheet(
                 Text(
                     text = countText,
                     style = optionLabelStyle,
-                    color = palette.secondaryText,
+                    color = StitchPalette.secondaryText,
                     maxLines = 1,
                 )
             }
@@ -131,14 +130,12 @@ fun LibrarySortSheet(
                 SortDirectionPill(
                     label = stringResource(R.string.ascending),
                     selected = ascending,
-                    palette = palette,
                     onClick = { onAscendingChange(true); onDismiss() },
                     modifier = Modifier.weight(1f),
                 )
                 SortDirectionPill(
                     label = stringResource(R.string.descending),
                     selected = !ascending,
-                    palette = palette,
                     onClick = { onAscendingChange(false); onDismiss() },
                     modifier = Modifier.weight(1f),
                 )
@@ -151,7 +148,7 @@ fun LibrarySortSheet(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) palette.tabUnselectedFill else androidx.compose.ui.graphics.Color.Transparent)
+                        .background(if (selected) StitchPalette.surfaceHigh else androidx.compose.ui.graphics.Color.Transparent)
                         .clickable {
                             onSelectKey(option.key)
                             onDismiss()
@@ -162,14 +159,14 @@ fun LibrarySortSheet(
                     Icon(
                         imageVector = option.icon,
                         contentDescription = null,
-                        tint = if (selected) palette.accent else palette.secondaryText,
+                        tint = if (selected) StitchPalette.accent else StitchPalette.secondaryText,
                         modifier = Modifier.width(22.dp).height(22.dp),
                     )
                     Spacer(Modifier.width(16.dp))
                     Text(
                         text = option.label,
                         style = optionLabelStyle,
-                        color = if (selected) palette.accent else palette.primaryText,
+                        color = if (selected) StitchPalette.accent else StitchPalette.primaryText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -179,7 +176,7 @@ fun LibrarySortSheet(
                         Icon(
                             imageVector = Icons.Filled.Check,
                             contentDescription = null,
-                            tint = palette.accent,
+                            tint = StitchPalette.accent,
                         )
                     }
                 }
@@ -190,14 +187,12 @@ fun LibrarySortSheet(
                 SortDirectionPill(
                     label = stringResource(R.string.cancel),
                     selected = false,
-                    palette = palette,
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
                 SortDirectionPill(
                     label = stringResource(R.string.apply),
                     selected = true,
-                    palette = palette,
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
@@ -210,7 +205,6 @@ fun LibrarySortSheet(
 private fun SortDirectionPill(
     label: String,
     selected: Boolean,
-    palette: com.techpalle.rythm.ui.theme.LibraryPalette,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -218,7 +212,7 @@ private fun SortDirectionPill(
         modifier
             .height(44.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) palette.accent else palette.tabUnselectedFill)
+            .background(if (selected) StitchPalette.accent else StitchPalette.surfaceHigh)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -227,7 +221,7 @@ private fun SortDirectionPill(
         Text(
             text = label,
             style = pillLabelStyle,
-            color = if (selected) palette.onAccent else palette.primaryText,
+            color = if (selected) StitchPalette.onAccent else StitchPalette.primaryText,
             maxLines = 1,
         )
     }

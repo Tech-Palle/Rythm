@@ -1,5 +1,10 @@
 package com.techpalle.rythm.ui.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -123,34 +128,57 @@ fun RythmNavHost(
         !playerExpanded
     val miniInset = miniPlayerInsetDp(miniVisible).dp
 
+    val navBarInset = 88.dp // 68dp bar + 10dp top + 10dp bottom padding
+
     CompositionLocalProvider(LocalLibraryScrollCollapse provides libraryCollapse) {
     Box(Modifier.fillMaxSize()) {
         Scaffold(
-            bottomBar = {
-                GlassBottomNav(
-                    items = TOP_LEVEL.map {
-                        BottomNavItem(it.route, it.labelRes, it.icon)
-                    },
-                    selectedRoute = selectedRoute,
-                    onSelect = { route ->
-                        navController.navigate(route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    modifier = Modifier.onSizeChanged { navBarHeightPx = it.height },
-                )
-            },
-        ) { padding ->
-            Box(Modifier.padding(padding).fillMaxSize()) {
-                CompositionLocalProvider(LocalMiniPlayerInset provides miniInset) {
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        ) { innerPadding ->
+            Box(Modifier.fillMaxSize().padding(innerPadding)) {
+                CompositionLocalProvider(LocalMiniPlayerInset provides (miniInset + navBarInset)) {
+                    val tabRoutes = TOP_LEVEL.map { it.route }
+                    val tabEasing = CubicBezierEasing(0.2f, 0.0f, 0f, 1.0f)
                     NavHost(
                         navController = navController,
                         startDestination = Route.LIBRARY,
                         modifier = Modifier.fillMaxSize(),
+                        enterTransition = {
+                            val from = tabRoutes.indexOf(initialState.destination.route)
+                            val to = tabRoutes.indexOf(targetState.destination.route)
+                            if (from == -1 || to == -1) fadeIn(tween(300, easing = tabEasing))
+                            else {
+                                val dir = if (to > from) AnimatedContentTransitionScope.SlideDirection.Left else AnimatedContentTransitionScope.SlideDirection.Right
+                                slideIntoContainer(dir, tween(300, easing = tabEasing)) + fadeIn(tween(300, easing = tabEasing))
+                            }
+                        },
+                        exitTransition = {
+                            val from = tabRoutes.indexOf(initialState.destination.route)
+                            val to = tabRoutes.indexOf(targetState.destination.route)
+                            if (from == -1 || to == -1) fadeOut(tween(300, easing = tabEasing))
+                            else {
+                                val dir = if (to > from) AnimatedContentTransitionScope.SlideDirection.Left else AnimatedContentTransitionScope.SlideDirection.Right
+                                slideOutOfContainer(dir, tween(300, easing = tabEasing)) + fadeOut(tween(300, easing = tabEasing))
+                            }
+                        },
+                        popEnterTransition = {
+                            val from = tabRoutes.indexOf(initialState.destination.route)
+                            val to = tabRoutes.indexOf(targetState.destination.route)
+                            if (from == -1 || to == -1) fadeIn(tween(300, easing = tabEasing))
+                            else {
+                                val dir = if (to > from) AnimatedContentTransitionScope.SlideDirection.Left else AnimatedContentTransitionScope.SlideDirection.Right
+                                slideIntoContainer(dir, tween(300, easing = tabEasing)) + fadeIn(tween(300, easing = tabEasing))
+                            }
+                        },
+                        popExitTransition = {
+                            val from = tabRoutes.indexOf(initialState.destination.route)
+                            val to = tabRoutes.indexOf(targetState.destination.route)
+                            if (from == -1 || to == -1) fadeOut(tween(300, easing = tabEasing))
+                            else {
+                                val dir = if (to > from) AnimatedContentTransitionScope.SlideDirection.Left else AnimatedContentTransitionScope.SlideDirection.Right
+                                slideOutOfContainer(dir, tween(300, easing = tabEasing)) + fadeOut(tween(300, easing = tabEasing))
+                            }
+                        },
                     ) {
                         composable(Route.LIBRARY) {
                             LibraryScreen(
@@ -268,6 +296,43 @@ fun RythmNavHost(
                 }
             }
         }
+                }
+
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+            GlassBottomNav(
+                items = TOP_LEVEL.map {
+                    BottomNavItem(it.route, it.labelRes, it.icon)
+                },
+                selectedRoute = selectedRoute,
+                onSelect = { route ->
+                    val startRoute = TOP_LEVEL.first().route
+                    val currentIndex = TOP_LEVEL.indexOfFirst { it.route == selectedRoute }
+                    val targetIndex = TOP_LEVEL.indexOfFirst { it.route == route }
+                    val decision = resolveTabNavigation(
+                        targetIndex = targetIndex,
+                        currentIndex = currentIndex,
+                        routes = TOP_LEVEL.map { it.route },
+                        startRoute = startRoute,
+                    )
+                    when (decision.action) {
+                        TabNavAction.NONE -> Unit
+                        TabNavAction.POP_TO_START -> {
+                            navController.popBackStack(startRoute, inclusive = false)
+                        }
+                        TabNavAction.NAVIGATE -> {
+                            navController.navigate(route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.onSizeChanged { navBarHeightPx = it.height },
+            )
+        }
 
         PlayerSheet(
             state = playerState,
@@ -281,7 +346,6 @@ fun RythmNavHost(
         )
     }
     }
-}
 
 @Composable
 private fun PlaceholderScreen(title: String) {

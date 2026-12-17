@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,7 +74,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.ui.components.StitchHeroArtwork
 import com.techpalle.rythm.ui.components.StitchPlayShuffleRow
@@ -83,6 +87,8 @@ import com.techpalle.rythm.ui.components.StitchSectionHeader
 import com.techpalle.rythm.ui.components.StitchSongRow
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
+import com.techpalle.rythm.ui.theme.OutfitFamily
+import com.techpalle.rythm.ui.theme.SpaceMonoFamily
 import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Folder
@@ -239,7 +245,12 @@ private fun LibraryHome(
         LibraryTab.ALBUMS -> countLabel(filteredCounts[1], R.string.album_count_one, R.string.album_count_other)
         LibraryTab.ARTISTS -> countLabel(filteredCounts[2], R.string.artist_count_one, R.string.artist_count_other)
         LibraryTab.GENRES -> countLabel(filteredCounts[3], R.string.genre_count_one, R.string.genre_count_other)
-        LibraryTab.FOLDERS -> countLabel(filteredCounts[4], R.string.folder_count_one, R.string.folder_count_other)
+        LibraryTab.FOLDERS -> {
+            val folderSongs = state.folders.sumOf { it.songCount }
+            countLabel(filteredCounts[4], R.string.folder_count_one, R.string.folder_count_other) +
+                " \u2022 " +
+                countLabel(folderSongs, R.string.song_count_one, R.string.song_count_other)
+        }
     }
     val choice = state.sortChoices.getValue(tab)
     var showSortSheet by remember { mutableStateOf(false) }
@@ -392,6 +403,12 @@ private fun DetailScreen(
     val songCountText = stringResource(R.string.songs_count, songs.size)
     val albumsCountText = stringResource(R.string.albums_count, state.detailAlbums.size)
     val playFirst: () -> Unit = { firstSong?.let { onSongClick(it, songs, source) } }
+    val shufflePlay: () -> Unit = {
+        if (songs.isNotEmpty()) {
+            val shuffled = songs.shuffled()
+            onSongClick(shuffled.first(), shuffled, source)
+        }
+    }
 
     // Songs carry the year, the Album model does not: resolve it for the artist album cards.
     val albumYearById = remember(songs) {
@@ -444,7 +461,7 @@ private fun DetailScreen(
                         )
                     }
                     item { Spacer(Modifier.height(8.dp)) }
-                    item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = playFirst) }
+                    item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = shufflePlay) }
                 }
 
                 is LibraryDetail.ArtistDetail -> {
@@ -461,7 +478,7 @@ private fun DetailScreen(
                         )
                     }
                     item { Spacer(Modifier.height(8.dp)) }
-                    item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = playFirst) }
+                    item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = shufflePlay) }
                     if (state.detailAlbums.isNotEmpty()) {
                         item { Spacer(Modifier.height(16.dp)) }
                         item {
@@ -489,7 +506,7 @@ private fun DetailScreen(
                         )
                     }
                     item { Spacer(Modifier.height(8.dp)) }
-                    item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = playFirst) }
+                    item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = shufflePlay) }
                     if (genreArtists.isNotEmpty()) {
                         item { Spacer(Modifier.height(16.dp)) }
                         item {
@@ -508,7 +525,23 @@ private fun DetailScreen(
                 }
 
                 is LibraryDetail.FolderDetail -> {
-                    item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = playFirst) }
+                    item {
+                        Text(
+                            text = detail.path,
+                            style = TextStyle(
+                                fontFamily = SpaceMonoFamily,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                letterSpacing = 0.25.sp,
+                            ),
+                            color = StitchPalette.secondaryText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                        )
+                    }
+                    item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = shufflePlay) }
                 }
 
                 null -> Unit
@@ -852,36 +885,98 @@ private fun FolderList(
             item { EmptySection(stringResource(R.string.empty_folders)) }
         }
         items(folders, key = { it.path }) { folder ->
-            ListItem(
-                headlineContent = {
-                    Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
-                supportingContent = {
-                    Text(
-                        buildString {
-                            append(stringResource(R.string.songs_count, folder.songCount))
-                            if (folder.path != folder.name && folder.path.isNotBlank()) {
-                                append(" · ").append(folder.path)
-                            }
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = Icons.Filled.Folder,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
-                            .padding(8.dp),
-                    )
-                },
-                modifier = Modifier.clickable { onClick(folder.path) },
+            FolderRow(folder = folder, onClick = { onClick(folder.path) })
+            androidx.compose.material3.HorizontalDivider(
+                color = libraryPalette().divider.copy(alpha = 0.4f),
+                thickness = 1.dp,
             )
         }
+    }
+}
+
+@Composable
+private fun FolderRow(
+    folder: Folder,
+    onClick: () -> Unit,
+) {
+    val palette = libraryPalette()
+    val titleStyle = TextStyle(
+        fontFamily = OutfitFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+    )
+    val pathStyle = TextStyle(
+        fontFamily = SpaceMonoFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.25.sp,
+    )
+    val countStyle = TextStyle(
+        fontFamily = SpaceMonoFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.2.sp,
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(palette.tabUnselectedFill)
+                .border(
+                    width = 1.dp,
+                    color = palette.glassBorder,
+                    shape = RoundedCornerShape(6.dp),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Folder,
+                contentDescription = null,
+                tint = palette.secondaryText,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = folder.name.ifBlank { stringResource(R.string.unknown_artist) },
+                style = titleStyle,
+                color = palette.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = folder.path,
+                style = pathStyle,
+                color = palette.secondaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = folder.songCount.toString(),
+            style = countStyle,
+            color = palette.secondaryText,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = palette.secondaryText,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
