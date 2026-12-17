@@ -738,7 +738,7 @@ private fun ArtistList(
                 supportingContent = {
                     Text(
                         stringResource(R.string.songs_count, artist.songCount) +
-                            " ? " + stringResource(R.string.albums_count, artist.albumCount),
+                            " · " + stringResource(R.string.albums_count, artist.albumCount),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -861,7 +861,7 @@ private fun FolderList(
                         buildString {
                             append(stringResource(R.string.songs_count, folder.songCount))
                             if (folder.path != folder.name && folder.path.isNotBlank()) {
-                                append(" ? ").append(folder.path)
+                                append(" · ").append(folder.path)
                             }
                         },
                         maxLines = 1,
@@ -896,7 +896,7 @@ private fun AlbumRow(album: Album, year: Int, onClick: () -> Unit) {
             Text(
                 buildString {
                     append(album.artist.ifBlank { stringResource(R.string.unknown_artist) })
-                    if (year > 0) append(" ? ").append(year)
+                    if (year > 0) append(" · ").append(year)
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
