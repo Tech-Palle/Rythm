@@ -103,6 +103,9 @@
     <string name="create_playlist">New playlist</string>
     <string name="list">List</string>
     <string name="grid">Grid</string>
+    <string name="switch_to_list_view">Switch to list view</string>
+    <string name="switch_to_grid_view">Switch to grid view</string>
+    <string name="playlist_options">Playlist options</string>
     <string name="sort_songs">Sort songs</string>
     <string name="remove_duplicates">Remove duplicates</string>
     <string name="set_artwork">Set artwork</string>

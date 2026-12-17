@@ -24,6 +24,8 @@ data class PlaylistUiState(
     val showUndo: Boolean = false,
     val snackbar: String? = null,
     val allSongs: List<Song> = emptyList(),
+    /** Artwork URLs for each playlist's own first four available songs. */
+    val playlistArtworkUris: Map<Long, List<String?>> = emptyMap(),
     val gridView: Boolean = false,
     val playlistSort: SortChoice = SortChoice(LibrarySort.KEY_NAME, ascending = true),
     val editingId: Long? = null,
@@ -74,17 +76,59 @@ class PlaylistViewModel(
     private var currentSongs: StateFlow<List<PlaylistSong>>? = null
     private var songsJob: kotlinx.coroutines.Job? = null
 
+    /** One collector per playlist keeps list/grid artwork live without using global songs. */
+    private val playlistArtworkJobs = mutableMapOf<Long, kotlinx.coroutines.Job>()
+    private val playlistItems = mutableMapOf<Long, List<PlaylistSong>>()
+
     init {
         viewModelScope.launch {
             repository.playlists.collect { list ->
-                _uiState.update { applyPlaylistSort(it.copy(playlists = list)) }
+                val ids = list.map { it.id }.toSet()
+                (playlistArtworkJobs.keys - ids).forEach { id ->
+                    playlistArtworkJobs.remove(id)?.cancel()
+                    playlistItems.remove(id)
+                }
+                ids.forEach { id ->
+                    if (id !in playlistArtworkJobs) {
+                        playlistArtworkJobs[id] = viewModelScope.launch {
+                            repository.songs(id).collect { items ->
+                                playlistItems[id] = items
+                                updatePlaylistArtwork(id, items)
+                            }
+                        }
+                    }
+                }
+                _uiState.update { state ->
+                    applyPlaylistSort(
+                        state.copy(
+                            playlists = list,
+                            playlistArtworkUris = state.playlistArtworkUris.filterKeys(ids::contains),
+                        ),
+                    )
+                }
             }
         }
-        viewModelScope.launch { musicRepository.songs.collect { list -> _uiState.update { it.copy(allSongs = list) } } }
+        viewModelScope.launch { musicRepository.songs.collect { list ->
+            playlistItems.forEach { (id, items) -> updatePlaylistArtwork(id, items) }
+            _uiState.update { it.copy(allSongs = list) }
+        } }
         viewModelScope.launch {
             sortPreferences.observePlaylists().collect { choice ->
                 _uiState.update { applyPlaylistSort(it.copy(playlistSort = choice)) }
             }
+        }
+        viewModelScope.launch {
+            sortPreferences.observePlaylistViewMode().collect { gridView ->
+                _uiState.update { it.copy(gridView = gridView) }
+            }
+        }
+    }
+
+    private fun updatePlaylistArtwork(playlistId: Long, items: List<PlaylistSong>) {
+        val uris = playlistCollageUris(items, musicRepository::findSong)
+        _uiState.update { state ->
+            if (state.playlistArtworkUris[playlistId] == uris) state
+            else state.copy(playlistArtworkUris = state.playlistArtworkUris + (playlistId to uris))
         }
     }
 
@@ -173,7 +217,11 @@ class PlaylistViewModel(
             }
 
             PlaylistEvent.ClearSnackbar -> _uiState.update { it.copy(snackbar = null) }
-            PlaylistEvent.ToggleView -> _uiState.update { it.copy(gridView = !it.gridView) }
+            PlaylistEvent.ToggleView -> {
+                val gridView = !_uiState.value.gridView
+                _uiState.update { it.copy(gridView = gridView) }
+                viewModelScope.launch { sortPreferences.savePlaylistViewMode(gridView) }
+            }
             is PlaylistEvent.RemoveDuplicates -> viewModelScope.launch {
                 val items = repository.songs(event.playlistId).value
                 val seen = linkedSetOf<Long>()
@@ -212,5 +260,11 @@ class PlaylistViewModel(
                 snackbar = if (result.skipped > 0) alreadyInPlaylistMessage else null,
             )
         }
+    }
+
+    override fun onCleared() {
+        playlistArtworkJobs.values.forEach { it.cancel() }
+        playlistArtworkJobs.clear()
+        super.onCleared()
     }
 }

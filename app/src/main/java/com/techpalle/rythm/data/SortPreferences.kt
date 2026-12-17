@@ -52,6 +52,14 @@ class SortPreferences(context: Context) {
         }
     }
 
+    fun observePlaylistViewMode(): Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[PLAYLIST_GRID_VIEW] ?: false
+    }
+
+    suspend fun savePlaylistViewMode(gridView: Boolean) {
+        dataStore.edit { prefs -> prefs[PLAYLIST_GRID_VIEW] = gridView }
+    }
+
     fun observeFavourites(): Flow<SortChoice> = dataStore.data.map { prefs ->
         SortChoice(
             key = prefs[FAVOURITES_KEY] ?: LibrarySort.KEY_DATE_ADDED,
@@ -82,6 +90,7 @@ class SortPreferences(context: Context) {
     private companion object {
         val PLAYLIST_KEY = stringPreferencesKey("sort_playlists_key")
         val PLAYLIST_ASC = booleanPreferencesKey("sort_playlists_asc")
+        val PLAYLIST_GRID_VIEW = booleanPreferencesKey("playlist_grid_view")
         val FAVOURITES_KEY = stringPreferencesKey("sort_favourites_key")
         val FAVOURITES_ASC = booleanPreferencesKey("sort_favourites_asc")
         val REPEAT_KEY = stringPreferencesKey("repeat_mode")
