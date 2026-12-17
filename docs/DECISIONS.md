@@ -310,3 +310,13 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
   every scroll. Stable `QueueEntry.uid` keys are retained.
 - Reorder still goes through `PlayerEvent.MoveQueueItem`; Media3
   `moveMediaItem(from, to)` semantics were preserved.
+
+## UI polish / nav / folders pass (18 Dec 2026)
+
+- **Base branch:** stacked on `feat/library-patch-work` (PR #29 OPEN). This PR targets that branch, not `main`; rebase after #29 merges.
+- **Branch:** `feat/ui-polish-nav-folders`, from HEAD `d475e33`.
+- **Hygiene:** `git ls-files` check for `*.apk`, `*.jks`, `*.keystore`, `keystore.properties`, `local.properties`: no matches. No APKs committed; evidence only under `docs/design/screens/impl/`.
+- **Colours:** no colour values changed anywhere; sort windows reuse the existing song-options container token.
+- **Emulator:** visible emulator killed; only fresh headless `rythm_api36` with `wm size reset`, `wm density reset`, `font_scale 1.0`, target 1080x2400 / 420dpi.
+- **Folders design:** `D:\downloads\rythm_library_folders.html` found; copied to `docs/design/screens/library-folders.html`; numbers recorded in `docs/design/SPEC_folders.md` before implementation.
+- **Work order:** emulator reset first, then all code, then one build/test/lint pass, then evidence, then PR and CI watch.
