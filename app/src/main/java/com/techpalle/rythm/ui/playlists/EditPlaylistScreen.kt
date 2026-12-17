@@ -569,7 +569,4 @@ private fun stitchEditFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedPlaceholderColor = StitchPalette.mutedText,
     unfocusedPlaceholderColor = StitchPalette.mutedText,
     cursorColor = StitchPalette.accent,
-    focusedIndicatorColor = StitchPalette.accent,
-    unfocusedIndicatorColor = StitchPalette.divider,
-    disabledIndicatorColor = StitchPalette.divider,
 )

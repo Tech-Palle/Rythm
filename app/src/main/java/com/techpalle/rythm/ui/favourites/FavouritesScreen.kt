@@ -114,8 +114,8 @@ fun FavouritesScreen(
 
     Scaffold(
         containerColor = StitchPalette.background,
-        snackbarHost = { hostState ->
-            SnackbarHost(hostState) { data ->
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
                 Snackbar(
                     snackbarData = data,
                     containerColor = StitchPalette.surfaceHigh,

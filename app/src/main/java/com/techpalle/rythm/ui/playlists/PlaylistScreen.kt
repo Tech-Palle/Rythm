@@ -500,7 +500,7 @@ private fun PlaylistCard(
                 modifier = Modifier.fillMaxSize(),
             )
             Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
-                StitchPlayFab { onEvent(PlaylistEvent.Play(playlist.id, false)) }
+                StitchPlayFab(onClick = { onEvent(PlaylistEvent.Play(playlist.id, false)) })
             }
             Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) {
                 Box(
@@ -713,7 +713,7 @@ private fun PlaylistDetail(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StitchBackButton { onEvent(PlaylistEvent.Back) }
+            StitchBackButton(onClick = { onEvent(PlaylistEvent.Back) })
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier
@@ -863,7 +863,7 @@ private fun PlaylistDetail(
                 item { Spacer(Modifier.height(8.dp)) }
 
                 if (state.gridView) {
-                    items(state.songs, key = { it.itemId }) { item ->
+                    itemsIndexed(state.songs, key = { _, item -> item.itemId }) { _, item ->
                         PlaylistSongGridItem(
                             item = item,
                             playlistId = id,
@@ -1316,7 +1316,4 @@ private fun stitchPlaylistFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedPlaceholderColor = StitchPalette.mutedText,
     unfocusedPlaceholderColor = StitchPalette.mutedText,
     cursorColor = StitchPalette.accent,
-    focusedIndicatorColor = StitchPalette.accent,
-    unfocusedIndicatorColor = StitchPalette.divider,
-    disabledIndicatorColor = StitchPalette.divider,
 )

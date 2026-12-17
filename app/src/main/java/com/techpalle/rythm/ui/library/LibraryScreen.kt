@@ -449,9 +449,10 @@ private fun DetailScreen(
                             )
                         }
                         item {
-                            StitchArtistChipRow(genreArtists) { artist ->
-                                onEvent(LibraryEvent.OpenArtist(artist.id))
-                            }
+                            StitchArtistChipRow(
+                                artists = genreArtists,
+                                onClick = { artist -> onEvent(LibraryEvent.OpenArtist(artist.id)) },
+                            )
                         }
                     }
                 }
