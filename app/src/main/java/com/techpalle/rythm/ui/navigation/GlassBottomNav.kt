@@ -85,8 +85,7 @@ fun GlassBottomNav(
     val barHeight = 68.dp
     val iconSize = 24.dp
     val labelSize = 12.sp
-    val edgeInset = 2.dp
-    val itemInset = 2.dp
+    val pillInset = 4.dp // single token: visible gap on all four sides between pill and outer bar
     val pillShape = RoundedCornerShape(999.dp)
 
     val targetIndex = items.indexOfFirst { it.route == selectedRoute }.coerceAtLeast(0)
@@ -106,9 +105,8 @@ fun GlassBottomNav(
         spring<Float>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
     }
 
-    fun animateToIndex(index: Int, from: Float, navigate: Boolean) {
+    fun animatePillTo(index: Int, from: Float) {
         val distance = index - from
-        if (navigate && index != targetIndex) onSelect(items[index].route)
         scope.launch {
             if (reduceMotion) {
                 scaleX.snapTo(1f); scaleY.snapTo(1f); pressScale.snapTo(1f)
@@ -125,10 +123,23 @@ fun GlassBottomNav(
         }
     }
 
+    fun selectTab(index: Int, from: Float) {
+        val decision = resolveTabNavigation(
+            targetIndex = index,
+            currentIndex = targetIndex,
+            routes = items.map { it.route },
+            startRoute = items.firstOrNull()?.route.orEmpty(),
+        )
+        if (decision.route != null && decision.action != TabNavAction.NONE) {
+            onSelect(decision.route)
+        }
+        animatePillTo(index, from)
+    }
+
     // Sync external selection changes (e.g. back stack) without stealing drag.
     LaunchedEffect(targetIndex, dragging) {
         if (!dragging && pillIndex.value.roundToInt() != targetIndex) {
-            animateToIndex(targetIndex, pillIndex.value, navigate = false)
+            animatePillTo(targetIndex, pillIndex.value)
         }
     }
 
@@ -149,8 +160,8 @@ fun GlassBottomNav(
                     highlightColor = palette.glassHighlight,
                     elevation = 10.dp,
                 )
+                .padding(pillInset)
                 .onSizeChanged { barWidthPx = it.width }
-                .padding(edgeInset)
                 .pointerInput(items, barWidthPx, lastIndex, reduceMotion) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -193,7 +204,9 @@ fun GlassBottomNav(
                         if (moved && dragging) {
                             val settle = settleTabIndex(pillIndex.value, velocity, tabW, lastIndex)
                             dragging = false
-                            animateToIndex(settle, pillIndex.value, navigate = true)
+                            val decision = resolveTabNavigation(settle, targetIndex, items.map { it.route }, items.firstOrNull()?.route.orEmpty())
+                            if (decision.route != null && decision.action != TabNavAction.NONE) onSelect(decision.route)
+                            animatePillTo(settle, pillIndex.value)
                         } else {
                             // tap
                             if (dragging) {
@@ -201,8 +214,10 @@ fun GlassBottomNav(
                                 scope.launch { pressScale.animateTo(1f, tween(100)) }
                             }
                             val tappedIndex = ((upX / tabW).toInt()).coerceIn(0, lastIndex)
-                            if (tappedIndex != targetIndex) {
-                                animateToIndex(tappedIndex, pillIndex.value, navigate = true)
+                            val decision = resolveTabNavigation(tappedIndex, targetIndex, items.map { it.route }, items.firstOrNull()?.route.orEmpty())
+                            if (decision.action != TabNavAction.NONE) {
+                                if (decision.route != null) onSelect(decision.route)
+                                animatePillTo(tappedIndex, pillIndex.value)
                             } else {
                                 // already selected: relax
                                 scope.launch {
@@ -218,20 +233,28 @@ fun GlassBottomNav(
             val tabWidthDp = maxWidth / itemCount
 
             // Sliding pill (position/scale driven in layout/graphics lambdas - no composition reads).
+            // Rect is clamped to inner bounds so overshoot/stretch never crosses the bar border.
             Box(
                 Modifier
                     .offset {
                         val xPx = pillIndex.value * tabWidthPx
-                        IntOffset(xPx.roundToInt() + itemInset.roundToPx(), itemInset.roundToPx())
+                        IntOffset(xPx.roundToInt(), 0)
                     }
-                    .size(
-                        width = tabWidthDp - (itemInset * 2),
-                        height = barHeight - (edgeInset * 2) - (itemInset * 2),
-                    )
+                    .size(width = tabWidthDp, height = maxHeight)
                     .graphicsLayer {
                         val ps = pressScale.value
                         val sx = scaleX.value * ps
                         val sy = scaleY.value * ps
+                        val innerW = tabWidthPx * itemCount
+                        val innerH = size.height
+                        val cx = pillIndex.value * tabWidthPx + size.width / 2f
+                        val cy = innerH / 2f
+                        val scaledW = size.width * sx
+                        val scaledH = innerH * sy
+                        val clampedCx = if (innerW <= scaledW) innerW / 2f else cx.coerceIn(scaledW / 2f, innerW - scaledW / 2f)
+                        val clampedCy = if (innerH <= scaledH) innerH / 2f else cy.coerceIn(scaledH / 2f, innerH - scaledH / 2f)
+                        translationX = clampedCx - cx
+                        translationY = clampedCy - cy
                         this.scaleX = sx
                         this.scaleY = sy
                     }
@@ -255,9 +278,10 @@ fun GlassBottomNav(
                                 this.role = Role.Tab
                                 this.contentDescription = label
                                 onClick(label = label) {
-                                    if (index != targetIndex) {
-                                        onSelect(item.route)
-                                        scope.launch { animateToIndex(index, pillIndex.value, navigate = false) }
+                                    val decision = resolveTabNavigation(index, targetIndex, items.map { it.route }, items.firstOrNull()?.route.orEmpty())
+                                    if (decision.action != TabNavAction.NONE) {
+                                        if (decision.route != null) onSelect(decision.route)
+                                        animatePillTo(index, pillIndex.value)
                                     }
                                     true
                                 }
