@@ -55,7 +55,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.text.style.TextOverflow
 import com.techpalle.rythm.R
+import com.techpalle.rythm.ui.components.StitchHeroArtwork
+import com.techpalle.rythm.ui.components.StitchPlayShuffleRow
+import com.techpalle.rythm.ui.components.StitchPill
+import com.techpalle.rythm.ui.components.StitchScreenHeader
+import com.techpalle.rythm.ui.components.StitchSectionHeader
+import com.techpalle.rythm.ui.components.StitchSongRow
+import com.techpalle.rythm.ui.theme.StitchPalette
+import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Folder
@@ -303,7 +320,6 @@ private fun sortOptionsFor(tab: LibraryTab): List<SortOption> = when (tab) {
         )
     }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DetailScreen(
     state: LibraryUiState,
@@ -320,65 +336,154 @@ private fun DetailScreen(
                 is LibraryDetail.FolderDetail -> QueueSource.LIBRARY
                 null -> QueueSource.LIBRARY
     }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(state.detailTitle) },
-                navigationIcon = {
-                    IconButton(onClick = { onEvent(LibraryEvent.Back) }) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { padding ->
-            LazyColumn(
-                Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
-            ) {
-                val artistDetail = state.detail as? LibraryDetail.ArtistDetail
-                val artistArtwork = state.artists.firstOrNull { it.id == artistDetail?.id }?.artworkUri
-                    ?: state.detailAlbums.firstOrNull()?.artworkUri
-                if (artistDetail != null) {
-                    item {
-                        ArtistHeader(
-                            artworkUri = artistArtwork,
-                            songCount = state.detailSongs.size,
-                            albumCount = state.detailAlbums.size,
-                        )
-                    }
-                }
-                if (state.detail is LibraryDetail.ArtistDetail && state.detailAlbums.isNotEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.albums_count, state.detailAlbums.size),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
-                items(state.detailAlbums, key = { it.id }) { album ->
-                    AlbumRow(album = album, onClick = { onEvent(LibraryEvent.OpenAlbum(album.id)) })
-                }
+    val songs = state.detailSongs
+    val firstSong = songs.firstOrNull()
+    val totalDuration = songs.sumOf { it.durationMs }
+    val songCountText = stringResource(R.string.songs_count, songs.size)
+    val albumsCountText = stringResource(R.string.albums_count, state.detailAlbums.size)
+    val playFirst: () -> Unit = { firstSong?.let { onSongClick(it, songs, source) } }
+
+    // Songs carry the year, the Album model does not: resolve it for the artist album cards.
+    val albumYearById = remember(songs) {
+        val map = mutableMapOf<Long, Int>()
+        for (song in songs) {
+            if (song.year > 0 && !map.containsKey(song.albumId)) map[song.albumId] = song.year
+        }
+        map.toMap()
+    }
+
+    // Distinct artists represented in a genre, preferring the fully populated models.
+    val genreArtists = remember(songs, state.artists) {
+        val ids = songs.map { it.artistId }.toSet()
+        val fromState = state.artists.filter { it.id in ids }
+        if (fromState.isNotEmpty()) {
+            fromState
+        } else {
+            songs
+                .filter { it.artist.isNotBlank() }
+                .distinctBy { it.artistId }
+                .map { Artist(it.artistId, it.artist, 0, 0) }
+        }
+    }
+
+    Scaffold(containerColor = StitchPalette.background) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+        ) {
+            item {
+                StitchScreenHeader(
+                    title = "",
+                    onBack = { onEvent(LibraryEvent.Back) },
+                )
             }
-            if (state.detailSongs.isNotEmpty()) {
+
+            when (val detail = state.detail) {
+                is LibraryDetail.AlbumDetail -> {
+                    item {
+                        val year = firstSong?.year ?: 0
+                        val subtitle = buildString {
+                            if (year > 0) append(year).append(" · ")
+                            append(songCountText).append(" · ").append(formatDuration(totalDuration))
+                        }
+                        StitchHeroArtwork(
+                            artworkUri = firstSong?.artworkUri,
+                            title = state.detailTitle,
+                            subtitle = subtitle,
+                            square = true,
+                        )
+                    }
+                    item { Spacer(Modifier.height(8.dp)) }
+                    item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = playFirst) }
+                }
+
+                is LibraryDetail.ArtistDetail -> {
+                    val artistArtwork = state.artists
+                        .firstOrNull { it.id == detail.id }
+                        ?.artworkUri
+                        ?: state.detailAlbums.firstOrNull()?.artworkUri
+                    item {
+                        StitchHeroArtwork(
+                            artworkUri = artistArtwork,
+                            title = state.detailTitle,
+                            subtitle = "$songCountText · $albumsCountText · ${formatDuration(totalDuration)}",
+                            square = false,
+                        )
+                    }
+                    item { Spacer(Modifier.height(8.dp)) }
+                    item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = playFirst) }
+                    if (state.detailAlbums.isNotEmpty()) {
+                        item { Spacer(Modifier.height(16.dp)) }
+                        item {
+                            StitchSectionHeader(
+                                title = stringResource(R.string.tab_albums),
+                                count = state.detailAlbums.size,
+                            )
+                        }
+                        item {
+                            StitchAlbumCardsRow(
+                                albums = state.detailAlbums,
+                                yearById = albumYearById,
+                                onClick = { onEvent(LibraryEvent.OpenAlbum(it.id)) },
+                            )
+                        }
+                    }
+                }
+
+                is LibraryDetail.GenreDetail -> {
+                    item {
+                        StitchCollageHero(
+                            artworkUris = songs.map { it.artworkUri },
+                            title = state.detailTitle,
+                            subtitle = "$songCountText · ${formatDuration(totalDuration)}",
+                        )
+                    }
+                    item { Spacer(Modifier.height(8.dp)) }
+                    item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = playFirst) }
+                    if (genreArtists.isNotEmpty()) {
+                        item { Spacer(Modifier.height(16.dp)) }
+                        item {
+                            StitchSectionHeader(
+                                title = stringResource(R.string.tab_artists),
+                                count = genreArtists.size,
+                            )
+                        }
+                        item {
+                            StitchArtistChipRow(
+                                artists = genreArtists,
+                                onClick = { artist -> onEvent(LibraryEvent.OpenArtist(artist.id)) },
+                            )
+                        }
+                    }
+                }
+
+                is LibraryDetail.FolderDetail -> {
+                    item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = playFirst) }
+                }
+
+                null -> Unit
+            }
+
+            if (songs.isNotEmpty()) {
+                item { Spacer(Modifier.height(16.dp)) }
                 item {
-                    Text(
-                        text = stringResource(R.string.songs_count, state.detailSongs.size),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(16.dp),
+                    StitchSectionHeader(
+                        title = stringResource(R.string.tab_songs),
+                        count = songs.size,
                     )
                 }
-                items(state.detailSongs, key = { it.id }) { song ->
-                    LibrarySongRow(
-                        song = song,
-                        handlers = handlers,
-                        currentSongId = currentSongId,
-                        isPlaying = isPlaying,
-                        onClick = { onSongClick(song, state.detailSongs, source) },
-                    )
+                itemsIndexed(songs) { index, song ->
+                    Column {
+                        DetailSongRow(
+                            song = song,
+                            index = index + 1,
+                            handlers = handlers,
+                            currentSongId = currentSongId,
+                            isPlaying = isPlaying,
+                            onClick = { onSongClick(song, songs, source) },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
                 }
             }
         }
@@ -672,6 +777,246 @@ private fun PermissionDenied(onOpenSettings: () -> Unit) {
         Spacer(Modifier.size(16.dp))
         androidx.compose.material3.Button(onClick = onOpenSettings) {
             Text(stringResource(R.string.open_settings))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Stitch detail-screen helpers (used only by DetailScreen)
+// ---------------------------------------------------------------------------
+
+/** Dark horizontal row of small album cards used by the artist detail screen. */
+@Composable
+private fun StitchAlbumCardsRow(
+    albums: List<Album>,
+    yearById: Map<Long, Int>,
+    onClick: (Album) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(albums, key = { it.id }) { album ->
+            Column(
+                modifier = Modifier
+                    .width(140.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(StitchPalette.surface)
+                    .clickable { onClick(album) }
+                    .padding(8.dp),
+            ) {
+                SongArtwork(
+                    artworkUri = album.artworkUri,
+                    contentDescription = album.title,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(8.dp)),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = album.title,
+                    style = StitchType.rowTitle,
+                    color = StitchPalette.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val countText = stringResource(R.string.songs_count, album.songCount)
+                val year = yearById[album.id] ?: 0
+                Text(
+                    text = if (year > 0) "$year · $countText" else countText,
+                    style = StitchType.meta,
+                    color = StitchPalette.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** 2x2 collage of up to four artworks used as the genre detail hero. */
+@Composable
+private fun StitchCollageHero(
+    artworkUris: List<String?>,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(200.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(StitchPalette.surface)
+                .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(12.dp)),
+        ) {
+            val slots = List(4) { artworkUris.getOrNull(it) }
+            Column(Modifier.size(200.dp)) {
+                Row(Modifier.size(width = 200.dp, height = 100.dp)) {
+                    Box(Modifier.size(100.dp)) {
+                        SongArtwork(slots[0], null, Modifier.fillMaxSize())
+                    }
+                    Box(Modifier.size(100.dp)) {
+                        SongArtwork(slots[1], null, Modifier.fillMaxSize())
+                    }
+                }
+                Row(Modifier.size(width = 200.dp, height = 100.dp)) {
+                    Box(Modifier.size(100.dp)) {
+                        SongArtwork(slots[2], null, Modifier.fillMaxSize())
+                    }
+                    Box(Modifier.size(100.dp)) {
+                        SongArtwork(slots[3], null, Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = title,
+            style = StitchType.detailTitle,
+            color = StitchPalette.primaryText,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (subtitle.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                style = StitchType.body,
+                color = StitchPalette.secondaryText,
+            )
+        }
+    }
+}
+
+/** Horizontally scrollable row of artist name pills. */
+@Composable
+private fun StitchArtistChipRow(
+    artists: List<Artist>,
+    onClick: (Artist) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(artists, key = { it.id }) { artist ->
+            StitchPill(
+                label = artist.name,
+                filled = false,
+                onClick = { onClick(artist) },
+            )
+        }
+    }
+}
+
+/**
+ * Numbered Stitch song row. The overflow menu mirrors [SongRow]'s actions and routes the
+ * details/delete actions through [SongRowHandlers], which are hosted by the parent's
+ * existing SongActionDialogs - no new dialog host is created here.
+ */
+@Composable
+private fun DetailSongRow(
+    song: Song,
+    index: Int,
+    handlers: SongRowHandlers,
+    currentSongId: Long?,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val isFavourite = song.id in handlers.favouriteIds
+    Box {
+        StitchSongRow(
+            song = song,
+            isPlaying = song.id == currentSongId && isPlaying,
+            index = index,
+            showFavourite = true,
+            isFavourite = isFavourite,
+            onPlay = onClick,
+            onFavourite = { handlers.onToggleFavourite(song) },
+            onMore = { expanded = true },
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = StitchPalette.surface,
+        ) {
+            fun act(block: () -> Unit) {
+                expanded = false
+                block()
+            }
+            DropdownMenuItem(
+                onClick = { act { handlers.onPlayNext(song) } },
+                text = { Text(stringResource(R.string.play_next), color = StitchPalette.primaryText) },
+            )
+            DropdownMenuItem(
+                onClick = {
+                    act {
+                        handlers.onGoToAlbum(
+                            Album(
+                                id = song.albumId,
+                                title = song.album,
+                                artist = song.artist,
+                                songCount = 0,
+                                artworkUri = song.artworkUri,
+                            ),
+                        )
+                    }
+                },
+                text = { Text(stringResource(R.string.go_to_album), color = StitchPalette.primaryText) },
+            )
+            DropdownMenuItem(
+                onClick = {
+                    act {
+                        handlers.onGoToArtist(
+                            Artist(
+                                id = song.artistId,
+                                name = song.artist,
+                                albumCount = 0,
+                                songCount = 0,
+                            ),
+                        )
+                    }
+                },
+                text = { Text(stringResource(R.string.go_to_artist), color = StitchPalette.primaryText) },
+            )
+            DropdownMenuItem(
+                onClick = { act { handlers.onAddToPlaylist(song) } },
+                text = { Text(stringResource(R.string.add_to_playlist), color = StitchPalette.primaryText) },
+            )
+            DropdownMenuItem(
+                onClick = { act { handlers.onToggleFavourite(song) } },
+                text = {
+                    Text(
+                        stringResource(
+                            if (isFavourite) R.string.remove_from_favourites
+                            else R.string.add_to_favourites,
+                        ),
+                        color = StitchPalette.primaryText,
+                    )
+                },
+            )
+            DropdownMenuItem(
+                onClick = { act { handlers.onDetails(song) } },
+                text = { Text(stringResource(R.string.details), color = StitchPalette.primaryText) },
+            )
+            DropdownMenuItem(
+                onClick = { act { handlers.onShare(song) } },
+                text = { Text(stringResource(R.string.share), color = StitchPalette.primaryText) },
+            )
+            HorizontalDivider(color = StitchPalette.divider)
+            DropdownMenuItem(
+                onClick = { act { handlers.onDelete(song) } },
+                text = { Text(stringResource(R.string.delete), color = StitchPalette.danger) },
+            )
         }
     }
 }

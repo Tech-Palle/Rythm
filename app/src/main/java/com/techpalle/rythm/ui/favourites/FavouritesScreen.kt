@@ -1,27 +1,36 @@
 package com.techpalle.rythm.ui.favourites
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,22 +39,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.QueueSource
-import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
-import com.techpalle.rythm.ui.components.CountActionHeader
-import com.techpalle.rythm.ui.components.RythmTopBar
 import com.techpalle.rythm.ui.components.SongActionDialogs
-import com.techpalle.rythm.ui.components.SongRow
-import com.techpalle.rythm.ui.components.SortMenu
+import com.techpalle.rythm.ui.components.StitchActionRow
+import com.techpalle.rythm.ui.components.StitchBottomSheet
+import com.techpalle.rythm.ui.components.StitchCountActions
+import com.techpalle.rythm.ui.components.StitchSheetDivider
+import com.techpalle.rythm.ui.components.StitchSongOptionsSheet
+import com.techpalle.rythm.ui.components.StitchSongRow
 import com.techpalle.rythm.ui.components.SortOption
+import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.library.LibrarySort
+import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
+import com.techpalle.rythm.ui.theme.StitchPalette
+import com.techpalle.rythm.ui.theme.StitchType
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,10 +82,15 @@ fun FavouritesScreen(
 ) {
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
+    var moreSong by remember { mutableStateOf<Song?>(null) }
+    var showSortSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val removedMessage = stringResource(R.string.removed_from_favourites)
     val undoLabel = stringResource(R.string.undo)
+
+    // Public signature is unchanged for NavHost callers. StitchSongRow highlights the
+    // selected track by id, so `isPlaying` is no longer needed for the row indicator.
 
     fun toggleWithUndo(song: Song) {
         onEvent(FavouriteEvent.Toggle(song.id))
@@ -85,96 +105,146 @@ fun FavouritesScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val countText = countLabel(
+        state.songs.size,
+        R.string.song_count_one,
+        R.string.song_count_other,
+    )
+    val summary = "$countText · ${formatDuration(state.songs.sumOf { it.durationMs })}"
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            RythmTopBar(
-                title = stringResource(R.string.favourites_title),
-                scrollBehavior = scrollBehavior,
-            )
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            CountActionHeader(
-                countText = countLabel(
-                    state.songs.size,
-                    R.string.song_count_one,
-                    R.string.song_count_other,
-                ),
-            ) {
-                TextButton(
-                    onClick = { onPlayAll(state.songs, QueueSource.FAVOURITES) },
-                    enabled = state.songs.isNotEmpty(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.play_all))
-                }
-                TextButton(
-                    onClick = { onShuffleAll(state.songs, QueueSource.FAVOURITES) },
-                    enabled = state.songs.isNotEmpty(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Shuffle,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.shuffle_all))
-                }
-                SortMenu(
-                    options = favouriteSortOptions(),
-                    selectedKey = state.sortChoice.key,
-                    ascending = state.sortChoice.ascending,
-                    onSelectKey = { onEvent(FavouriteEvent.SortKeySelected(it)) },
-                    onSelectDirection = { onEvent(FavouriteEvent.SortDirectionSelected(it)) },
+        containerColor = StitchPalette.background,
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = StitchPalette.surfaceHigh,
+                    contentColor = StitchPalette.primaryText,
+                    actionColor = StitchPalette.accent,
                 )
             }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(StitchPalette.background)
+                .padding(padding),
+        ) {
+            FavouritesHeader()
+            HorizontalDivider(color = StitchPalette.divider)
+            StitchCountActions(
+                countText = summary,
+                onPlay = {
+                    if (state.songs.isNotEmpty()) {
+                        onPlayAll(state.songs, QueueSource.FAVOURITES)
+                    }
+                },
+                onShuffle = {
+                    if (state.songs.isNotEmpty()) {
+                        onShuffleAll(state.songs, QueueSource.FAVOURITES)
+                    }
+                },
+                onSort = { showSortSheet = true },
+            )
 
             if (state.songs.isEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        stringResource(R.string.favourites_empty_body),
-                        style = MaterialTheme.typography.titleLarge,
+                        text = stringResource(R.string.favourites_empty_body),
+                        style = StitchType.body,
+                        color = StitchPalette.secondaryText,
                     )
                 }
             } else {
                 LazyColumn(
-                    Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
                 ) {
                     items(state.songs, key = { it.id }) { song ->
-                        SongRow(
+                        StitchSongRow(
                             song = song,
-                            isCurrentlyPlaying = song.id == currentSongId,
-                            isUnavailable = !song.isAvailable,
-                            isPlaying = isPlaying,
+                            isPlaying = song.id == currentSongId,
+                            showFavourite = true,
                             isFavourite = true,
-                            onToggleFavourite = { toggleWithUndo(it) },
-                            showFavouriteIndicator = true,
-                            onClick = { onSongClick(song, state.songs) },
-                            onPlayNext = onPlayNext,
-                            onGoToAlbum = onGoToAlbum,
-                            onGoToArtist = onGoToArtist,
-                            onAddToPlaylist = onAddToPlaylist,
-                            onDetails = { detailsSong = it },
-                            onShare = onShare,
-                            onDelete = { deleteCandidate = it },
+                            onPlay = { onSongClick(song, state.songs) },
+                            onFavourite = { toggleWithUndo(song) },
+                            onMore = { moreSong = song },
                         )
                     }
                 }
             }
         }
+    }
+
+    if (showSortSheet) {
+        StitchSortSheet(
+            options = favouriteSortOptions(),
+            selectedKey = state.sortChoice.key,
+            ascending = state.sortChoice.ascending,
+            onDismiss = { showSortSheet = false },
+            onSelectKey = { onEvent(FavouriteEvent.SortKeySelected(it)) },
+            onSelectDirection = { onEvent(FavouriteEvent.SortDirectionSelected(it)) },
+        )
+    }
+
+    moreSong?.let { song ->
+        StitchSongOptionsSheet(
+            song = song,
+            isFavourite = true,
+            onDismiss = { moreSong = null },
+            onToggleFavourite = {
+                moreSong = null
+                toggleWithUndo(song)
+            },
+            onPlayNext = {
+                moreSong = null
+                onPlayNext(song)
+            },
+            onGoToAlbum = {
+                moreSong = null
+                onGoToAlbum(
+                    Album(
+                        id = song.albumId,
+                        title = song.album,
+                        artist = song.artist,
+                        songCount = 0,
+                        artworkUri = song.artworkUri,
+                    ),
+                )
+            },
+            onGoToArtist = {
+                moreSong = null
+                onGoToArtist(
+                    Artist(
+                        id = song.artistId,
+                        name = song.artist,
+                        albumCount = 0,
+                        songCount = 0,
+                    ),
+                )
+            },
+            onAddToPlaylist = {
+                moreSong = null
+                onAddToPlaylist(song)
+            },
+            onDetails = {
+                moreSong = null
+                detailsSong = song
+            },
+            onShare = {
+                moreSong = null
+                onShare(song)
+            },
+            onDelete = {
+                moreSong = null
+                deleteCandidate = song
+            },
+        )
     }
 
     SongActionDialogs(
@@ -187,6 +257,122 @@ fun FavouritesScreen(
             onDelete(song)
         },
     )
+}
+
+/** Dark header: square waveform mark, Playfair title. No trailing search icon: this
+ * screen has no search-navigation callback from NavHost. */
+@Composable
+private fun FavouritesHeader(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(StitchPalette.surface)
+                .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                listOf(10.dp, 18.dp, 26.dp, 14.dp).forEach { barHeight ->
+                    Box(
+                        modifier = Modifier
+                            .size(width = 3.dp, height = barHeight)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(StitchPalette.accent),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = stringResource(R.string.favourites_title),
+            style = StitchType.screenTitle,
+            color = StitchPalette.primaryText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** Sort options and direction in a dark Stitch bottom sheet, wired to the same
+ * FavouriteEvent sort events used by the old popup menu. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StitchSortSheet(
+    options: List<SortOption>,
+    selectedKey: String,
+    ascending: Boolean,
+    onDismiss: () -> Unit,
+    onSelectKey: (String) -> Unit,
+    onSelectDirection: (Boolean) -> Unit,
+) {
+    StitchBottomSheet(onDismiss = onDismiss) {
+        Text(
+            text = stringResource(R.string.sort),
+            style = StitchType.sectionTitle,
+            color = StitchPalette.primaryText,
+        )
+        Spacer(Modifier.height(4.dp))
+        options.forEach { option ->
+            val selected = option.key == selectedKey
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        onDismiss()
+                        onSelectKey(option.key)
+                    }
+                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                    if (selected) {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = StitchPalette.accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = stringResource(option.labelRes),
+                    style = StitchType.body,
+                    color = if (selected) StitchPalette.accent else StitchPalette.primaryText,
+                )
+            }
+        }
+        StitchSheetDivider()
+        StitchActionRow(
+            icon = Icons.Filled.KeyboardArrowUp,
+            label = stringResource(R.string.ascending),
+            tint = if (ascending) StitchPalette.accent else StitchPalette.primaryText,
+            onClick = {
+                onDismiss()
+                onSelectDirection(true)
+            },
+        )
+        StitchActionRow(
+            icon = Icons.Filled.KeyboardArrowDown,
+            label = stringResource(R.string.descending),
+            tint = if (!ascending) StitchPalette.accent else StitchPalette.primaryText,
+            onClick = {
+                onDismiss()
+                onSelectDirection(false)
+            },
+        )
+    }
 }
 
 @Composable
