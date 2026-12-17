@@ -1,5 +1,10 @@
 package com.techpalle.rythm.ui.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -147,10 +152,48 @@ fun RythmNavHost(
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 CompositionLocalProvider(LocalMiniPlayerInset provides miniInset) {
+                    val tabRoutes = TOP_LEVEL.map { it.route }
+                    val tabEasing = CubicBezierEasing(0.2f, 0.0f, 0f, 1.0f)
                     NavHost(
                         navController = navController,
                         startDestination = Route.LIBRARY,
                         modifier = Modifier.fillMaxSize(),
+                        enterTransition = {
+                            val from = tabRoutes.indexOf(initialState.destination.route)
+                            val to = tabRoutes.indexOf(targetState.destination.route)
+                            if (from == -1 || to == -1) fadeIn(tween(300, easing = tabEasing))
+                            else {
+                                val dir = if (to > from) AnimatedContentTransitionScope.SlideDirection.Left else AnimatedContentTransitionScope.SlideDirection.Right
+                                slideIntoContainer(dir, tween(300, easing = tabEasing)) + fadeIn(tween(300, easing = tabEasing))
+                            }
+                        },
+                        exitTransition = {
+                            val from = tabRoutes.indexOf(initialState.destination.route)
+                            val to = tabRoutes.indexOf(targetState.destination.route)
+                            if (from == -1 || to == -1) fadeOut(tween(300, easing = tabEasing))
+                            else {
+                                val dir = if (to > from) AnimatedContentTransitionScope.SlideDirection.Left else AnimatedContentTransitionScope.SlideDirection.Right
+                                slideOutOfContainer(dir, tween(300, easing = tabEasing)) + fadeOut(tween(300, easing = tabEasing))
+                            }
+                        },
+                        popEnterTransition = {
+                            val from = tabRoutes.indexOf(initialState.destination.route)
+                            val to = tabRoutes.indexOf(targetState.destination.route)
+                            if (from == -1 || to == -1) fadeIn(tween(300, easing = tabEasing))
+                            else {
+                                val dir = if (to > from) AnimatedContentTransitionScope.SlideDirection.Left else AnimatedContentTransitionScope.SlideDirection.Right
+                                slideIntoContainer(dir, tween(300, easing = tabEasing)) + fadeIn(tween(300, easing = tabEasing))
+                            }
+                        },
+                        popExitTransition = {
+                            val from = tabRoutes.indexOf(initialState.destination.route)
+                            val to = tabRoutes.indexOf(targetState.destination.route)
+                            if (from == -1 || to == -1) fadeOut(tween(300, easing = tabEasing))
+                            else {
+                                val dir = if (to > from) AnimatedContentTransitionScope.SlideDirection.Left else AnimatedContentTransitionScope.SlideDirection.Right
+                                slideOutOfContainer(dir, tween(300, easing = tabEasing)) + fadeOut(tween(300, easing = tabEasing))
+                            }
+                        },
                     ) {
                         composable(Route.LIBRARY) {
                             LibraryScreen(
