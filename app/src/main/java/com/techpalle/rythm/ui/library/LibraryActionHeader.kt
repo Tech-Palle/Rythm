@@ -15,7 +15,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,8 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
-import com.techpalle.rythm.ui.components.SortMenu
-import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.components.glassSurface
 import com.techpalle.rythm.ui.theme.OutfitFamily
 import com.techpalle.rythm.ui.theme.SpaceMonoFamily
@@ -37,13 +37,11 @@ import com.techpalle.rythm.ui.theme.libraryPalette
 @Composable
 fun LibraryActionHeader(
     countText: String,
-    sortOptions: List<SortOption>,
-    selectedSortKey: String,
-    ascending: Boolean,
-    onSelectSortKey: (String) -> Unit,
-    onSelectSortDirection: (Boolean) -> Unit,
+    onOpenSort: () -> Unit,
     onPlayAll: (() -> Unit)?,
     onShuffle: (() -> Unit)?,
+    viewMode: LibraryViewMode? = null,
+    onToggleView: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = libraryPalette()
@@ -85,35 +83,51 @@ fun LibraryActionHeader(
             )
             Spacer(Modifier.width(8.dp))
         }
-        SortMenu(
-            options = sortOptions,
-            selectedKey = selectedSortKey,
-            ascending = ascending,
-            onSelectKey = onSelectSortKey,
-            onSelectDirection = onSelectSortDirection,
-            trigger = { onClick ->
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .glassSurface(
-                            shape = CircleShape,
-                            fill = palette.glassFill,
-                            borderColor = palette.glassBorder,
-                            highlightColor = palette.glassHighlight,
-                            elevation = 0.dp,
-                        )
-                        .clickable(onClick = onClick),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Sort,
-                        contentDescription = stringResource(R.string.sort),
-                        tint = palette.secondaryText,
-                        modifier = Modifier.size(18.dp),
+        if (viewMode != null && onToggleView != null) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .glassSurface(
+                        shape = CircleShape,
+                        fill = palette.glassFill,
+                        borderColor = palette.glassBorder,
+                        highlightColor = palette.glassHighlight,
+                        elevation = 0.dp,
                     )
-                }
-            },
-        )
+                    .clickable(onClick = onToggleView),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (viewMode == LibraryViewMode.GRID) Icons.Filled.ViewList else Icons.Filled.GridView,
+                    contentDescription = stringResource(
+                        if (viewMode == LibraryViewMode.GRID) R.string.list_view else R.string.grid_view,
+                    ),
+                    tint = palette.secondaryText,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        Box(
+            Modifier
+                .size(36.dp)
+                .glassSurface(
+                    shape = CircleShape,
+                    fill = palette.glassFill,
+                    borderColor = palette.glassBorder,
+                    highlightColor = palette.glassHighlight,
+                    elevation = 0.dp,
+                )
+                .clickable(onClick = onOpenSort),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Sort,
+                contentDescription = stringResource(R.string.sort),
+                tint = palette.secondaryText,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

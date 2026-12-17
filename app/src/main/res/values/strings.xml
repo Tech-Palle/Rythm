@@ -137,7 +137,19 @@
 
     <!-- Sort menu -->
     <string name="sort">Sort</string>
-    <string name="ascending">Ascending</string>
+    <string name="apply">Apply</string>
+    <string name="added_to_playlist">Added to playlist</string>
+    <string name="sort_songs">Sort songs</string>
+    <string name="sort_albums">Sort albums</string>
+    <string name="sort_artists">Sort artists</string>
+    <string name="sort_genres">Sort genres</string>
+    <string name="sort_folders">Sort folders</string>
+    <string name="grid_view">Grid view</string>
+    <string name="list_view">List view</string>
+    <string name="empty_albums">No albums yet</string>
+    <string name="empty_artists">No artists yet</string>
+    <string name="empty_genres">No genres yet</string>
+    <string name="empty_folders">No folders yet</string>
     <string name="descending">Descending</string>
     <string name="sort_by_title">Title</string>
     <string name="sort_by_artist">Artist</string>

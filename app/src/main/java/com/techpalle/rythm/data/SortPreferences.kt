@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.library.LibraryTab
+import com.techpalle.rythm.ui.library.LibraryViewMode
 import com.techpalle.rythm.ui.library.SortChoice
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -66,6 +67,16 @@ class SortPreferences(context: Context) {
         }
     }
 
+    fun observeAlbumView(): Flow<LibraryViewMode> = dataStore.data.map { prefs ->
+        runCatching {
+            LibraryViewMode.valueOf(prefs[ALBUM_VIEW_KEY] ?: LibraryViewMode.GRID.name)
+        }.getOrDefault(LibraryViewMode.GRID)
+    }
+
+    suspend fun saveAlbumView(mode: LibraryViewMode) {
+        dataStore.edit { prefs -> prefs[ALBUM_VIEW_KEY] = mode.name }
+    }
+
     fun observeRepeatMode(): Flow<RepeatMode> = dataStore.data.map { prefs ->
         runCatching { RepeatMode.valueOf(prefs[REPEAT_KEY] ?: RepeatMode.OFF.name) }
             .getOrDefault(RepeatMode.OFF)
@@ -84,6 +95,7 @@ class SortPreferences(context: Context) {
         val PLAYLIST_ASC = booleanPreferencesKey("sort_playlists_asc")
         val FAVOURITES_KEY = stringPreferencesKey("sort_favourites_key")
         val FAVOURITES_ASC = booleanPreferencesKey("sort_favourites_asc")
+        val ALBUM_VIEW_KEY = stringPreferencesKey("library_albums_view")
         val REPEAT_KEY = stringPreferencesKey("repeat_mode")
     }
 }
