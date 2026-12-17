@@ -80,14 +80,18 @@ fun StitchScreenHeader(
     ) {
         StitchBackButton(onClick = onBack)
         Spacer(Modifier.width(12.dp))
-        Text(
-            text = title,
-            style = StitchType.screenTitle,
-            color = StitchPalette.primaryText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        if (title.isNotBlank()) {
+            Text(
+                text = title,
+                style = StitchType.screenTitle,
+                color = StitchPalette.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
         trailing()
     }
 }

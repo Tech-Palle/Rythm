@@ -373,7 +373,7 @@ private fun DetailScreen(
         ) {
             item {
                 StitchScreenHeader(
-                    title = state.detailTitle,
+                    title = "",
                     onBack = { onEvent(LibraryEvent.Back) },
                 )
             }
