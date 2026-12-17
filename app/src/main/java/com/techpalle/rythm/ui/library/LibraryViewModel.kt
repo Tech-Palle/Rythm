@@ -37,6 +37,7 @@ data class LibraryUiState(
     val detailAlbums: List<Album> = emptyList(),
     val sortChoices: Map<LibraryTab, SortChoice> =
         LibraryTab.entries.associateWith { SortChoice.defaultFor(it) },
+    val albumViewMode: LibraryViewMode = LibraryViewMode.GRID,
 )
 
 sealed interface LibraryEvent {
@@ -47,6 +48,7 @@ sealed interface LibraryEvent {
     data class OpenGenre(val id: Long) : LibraryEvent
         data class OpenFolder(val path: String) : LibraryEvent
         data object Back : LibraryEvent
+    data object ToggleAlbumView : LibraryEvent
     data class PermissionResult(val granted: Boolean) : LibraryEvent
     data class SortKeySelected(val tab: LibraryTab, val key: String) : LibraryEvent
     data class SortDirectionSelected(val tab: LibraryTab, val ascending: Boolean) : LibraryEvent
@@ -99,6 +101,11 @@ class LibraryViewModel(
                 _uiState.update { applySorts(it.copy(sortChoices = choices)) }
             }
         }
+        viewModelScope.launch {
+            sortPreferences.observeAlbumView().collect { mode ->
+                _uiState.update { it.copy(albumViewMode = mode) }
+            }
+        }
 
         if (_uiState.value.permissionGranted) {
             viewModelScope.launch { repository.refresh() }
@@ -125,6 +132,15 @@ class LibraryViewModel(
                 updateSort(event.tab) { it.copy(key = event.key) }
             is LibraryEvent.SortDirectionSelected ->
                 updateSort(event.tab) { it.copy(ascending = event.ascending) }
+            LibraryEvent.ToggleAlbumView -> {
+                val mode = if (_uiState.value.albumViewMode == LibraryViewMode.GRID) {
+                    LibraryViewMode.LIST
+                } else {
+                    LibraryViewMode.GRID
+                }
+                _uiState.update { it.copy(albumViewMode = mode) }
+                viewModelScope.launch { sortPreferences.saveAlbumView(mode) }
+            }
         }
     }
 

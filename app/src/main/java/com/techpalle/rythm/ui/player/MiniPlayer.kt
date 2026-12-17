@@ -5,12 +5,14 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -114,27 +116,44 @@ internal fun MiniPlayerContent(
                 )
             }
         }
-        IconButton(
-            onClick = { onEvent(PlayerEvent.TogglePlayPause) },
+        // Visible play/pause circle is slightly larger than the next icon, but both keep a
+        // 48dp touch target so the mini player height and gestures stay unchanged.
+        // Next is pulled closer (4dp spacer removed; hit areas touch, do not overlap) and
+        // its icon is reduced 28dp -> 24dp (~14%) for visual balance.
+        Box(
             modifier = Modifier
-                .size(36.dp)
-                .background(accentColor, CircleShape),
+                .size(48.dp)
+                .clickable { onEvent(PlayerEvent.TogglePlayPause) },
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                contentDescription = stringResource(
-                    if (state.isPlaying) R.string.pause else R.string.play,
-                ),
-                tint = Color.White,
-                modifier = Modifier.size(20.dp),
-            )
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .background(accentColor, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(
+                        if (state.isPlaying) R.string.pause else R.string.play,
+                    ),
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
-        Spacer(Modifier.width(4.dp))
-        IconButton(onClick = { onEvent(PlayerEvent.Next) }) {
+        Spacer(Modifier.width(0.dp))
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clickable { onEvent(PlayerEvent.Next) },
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(
                 imageVector = Icons.Filled.SkipNext,
                 contentDescription = stringResource(R.string.next),
                 tint = iconColor,
+                modifier = Modifier.size(24.dp).offset(x = (-4).dp),
             )
         }
     }

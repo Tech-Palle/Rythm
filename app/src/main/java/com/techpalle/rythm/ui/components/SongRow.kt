@@ -17,9 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +48,7 @@ import com.techpalle.rythm.ui.theme.OutfitFamily
 import com.techpalle.rythm.ui.theme.RythmTheme
 import com.techpalle.rythm.ui.theme.SpaceMonoFamily
 import com.techpalle.rythm.ui.theme.favouriteTint
+import com.techpalle.rythm.ui.components.StitchSongOptionsSheet
 
 /**
  * Uniform song row used everywhere songs appear (Songs, album/artist/genre
@@ -269,123 +267,81 @@ private fun SongRowOverflow(
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var showSheet by remember { mutableStateOf(false) }
 
     fun dismissAnd(action: () -> Unit) {
-        expanded = false
+        showSheet = false
         action()
     }
 
-    Box {
-        IconButton(onClick = { expanded = true }) {
-            Icon(
-                imageVector = Icons.Filled.MoreVert,
-                contentDescription = stringResource(R.string.overflow_menu),
-            )
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            DropdownMenuItem(
-                onClick = { dismissAnd { onPlayNext(song) } },
-                text = { Text(stringResource(R.string.play_next)) },
-            )
-            DropdownMenuItem(
-                onClick = {
+    IconButton(onClick = { showSheet = true }) {
+        Icon(
+            imageVector = Icons.Filled.MoreVert,
+            contentDescription = stringResource(R.string.overflow_menu),
+        )
+    }
+
+    if (showSheet) {
+        StitchSongOptionsSheet(
+            song = song,
+            isFavourite = isFavourite,
+            onToggleFavourite = {
+                dismissAnd { onToggleFavourite?.invoke(song) }
+            },
+            onPlayNext = { dismissAnd { onPlayNext(song) } },
+            onGoToAlbum = {
+                dismissAnd {
+                    onGoToAlbum(
+                        Album(
+                            id = song.albumId,
+                            title = song.album,
+                            artist = song.artist,
+                            songCount = 0,
+                            artworkUri = song.artworkUri,
+                        ),
+                    )
+                }
+            },
+            onGoToArtist = {
+                dismissAnd {
+                    onGoToArtist(
+                        Artist(
+                            id = song.artistId,
+                            name = song.artist,
+                            albumCount = 0,
+                            songCount = 0,
+                        ),
+                    )
+                }
+            },
+            onAddToPlaylist = { dismissAnd { onAddToPlaylist(song) } },
+            onDetails = { dismissAnd { onDetails(song) } },
+            onShare = { dismissAnd { onShare(song) } },
+            onDelete = { dismissAnd { onDelete(song) } },
+            onDismiss = { showSheet = false },
+            onRemoveFromPlaylist = if (onRemoveFromPlaylist != null) {
+                {
                     dismissAnd {
-                        onGoToAlbum(
-                            Album(
-                                id = song.albumId,
-                                title = song.album,
+                        onRemoveFromPlaylist(
+                            playlistSong ?: PlaylistSong(
+                                itemId = 0,
+                                songId = song.id,
+                                position = 0,
+                                title = song.title,
                                 artist = song.artist,
-                                songCount = 0,
-                                artworkUri = song.artworkUri,
+                                durationMs = song.durationMs,
+                                displayName = song.displayName,
+                                available = true,
                             ),
                         )
                     }
-                },
-                text = { Text(stringResource(R.string.go_to_album)) },
-            )
-            DropdownMenuItem(
-                onClick = {
-                    dismissAnd {
-                        onGoToArtist(
-                            Artist(
-                                id = song.artistId,
-                                name = song.artist,
-                                albumCount = 0,
-                                songCount = 0,
-                            ),
-                        )
-                    }
-                },
-                text = { Text(stringResource(R.string.go_to_artist)) },
-            )
-            DropdownMenuItem(
-                onClick = { dismissAnd { onAddToPlaylist(song) } },
-                text = { Text(stringResource(R.string.add_to_playlist)) },
-            )
-            if (onToggleFavourite != null) {
-                DropdownMenuItem(
-                    onClick = { dismissAnd { onToggleFavourite(song) } },
-                    text = {
-                        Text(
-                            stringResource(
-                                if (isFavourite) R.string.remove_from_favourites
-                                else R.string.add_to_favourites,
-                            ),
-                        )
-                    },
-                )
-            }
-            DropdownMenuItem(
-                onClick = { dismissAnd { onDetails(song) } },
-                text = { Text(stringResource(R.string.details)) },
-            )
-            DropdownMenuItem(
-                onClick = { dismissAnd { onShare(song) } },
-                text = { Text(stringResource(R.string.share)) },
-            )
-            HorizontalDivider()
-            if (onRemoveFromPlaylist != null) {
-                DropdownMenuItem(
-                    onClick = {
-                        dismissAnd {
-                            onRemoveFromPlaylist(
-                                playlistSong ?: PlaylistSong(
-                                    itemId = 0,
-                                    songId = song.id,
-                                    position = 0,
-                                    title = song.title,
-                                    artist = song.artist,
-                                    durationMs = song.durationMs,
-                                    displayName = song.displayName,
-                                    available = true,
-                                ),
-                            )
-                        }
-                    },
-                    text = { Text(stringResource(R.string.remove_from_playlist)) },
-                )
-            }
-            if (onMoveUp != null) {
-                DropdownMenuItem(
-                    onClick = { dismissAnd(onMoveUp) },
-                    text = { Text(stringResource(R.string.move_up)) },
-                )
-            }
-            if (onMoveDown != null) {
-                DropdownMenuItem(
-                    onClick = { dismissAnd(onMoveDown) },
-                    text = { Text(stringResource(R.string.move_down)) },
-                )
-            }
-            DropdownMenuItem(
-                onClick = { dismissAnd { onDelete(song) } },
-                text = { Text(stringResource(R.string.delete)) },
-            )
-        }
+                }
+            } else {
+                null
+            },
+            onMoveUp = if (onMoveUp != null) ({ dismissAnd(onMoveUp) }) else null,
+            onMoveDown = if (onMoveDown != null) ({ dismissAnd(onMoveDown) }) else null,
+        )
     }
 }
 
