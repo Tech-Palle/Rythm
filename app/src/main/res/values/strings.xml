@@ -107,7 +107,6 @@
     <string name="switch_to_grid_view">Switch to grid view</string>
     <string name="playlist_options">Playlist options</string>
     <string name="sort_songs">Sort songs</string>
-    <string name="remove_duplicates">Remove duplicates</string>
     <string name="set_artwork">Set artwork</string>
     <string name="playlist_name">Playlist name</string>
     <string name="playlist_description">Description</string>
@@ -115,6 +114,7 @@
     <string name="playlist_tracks">Tracks</string>
         <string name="playlist_cover">Playlist cover</string>
         <string name="edit_playlist">Edit Playlist</string>
+    <string name="done">Done</string>
     <string name="save">Save</string>
     <string name="cancel_edit">Cancel</string>
     <string name="change_playlist_cover">Change playlist cover</string>
@@ -135,7 +135,6 @@
     <string name="play_playlist">Play playlist</string>
     <string name="shuffle_playlist">Shuffle playlist</string>
     <string name="playlist_empty">This playlist is empty. Add songs from the library.</string>
-    <string name="add_all_library_songs">Add all library songs</string>
     <string name="unavailable_song">Unavailable</string>
 
     <!-- Sort menu -->
@@ -154,6 +153,8 @@
     <string name="empty_genres">No genres yet</string>
     <string name="empty_folders">No folders yet</string>
     <string name="descending">Descending</string>
+    <string name="playlist_empty_actions_hint">Add songs or shuffle all to get started.</string>
+    <string name="sort_by_custom_order">Custom order</string>
     <string name="sort_by_title">Title</string>
     <string name="sort_by_artist">Artist</string>
     <string name="sort_by_album">Album</string>

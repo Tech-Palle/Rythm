@@ -34,6 +34,7 @@ import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
+import com.techpalle.rythm.ui.theme.screenPalette
 
 /** A single sort choice shown in [StitchSortSheet]. */
 data class StitchSortOption(
@@ -67,7 +68,7 @@ fun StitchSortSheet(
             Text(
                 text = title,
                 style = StitchType.screenTitle,
-                color = StitchPalette.primaryText,
+                color = screenPalette().primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -76,7 +77,7 @@ fun StitchSortSheet(
             Text(
                 text = countText,
                 style = StitchType.body,
-                color = StitchPalette.secondaryText,
+                color = screenPalette().secondaryText,
                 maxLines = 1,
             )
         }
@@ -111,14 +112,14 @@ fun StitchSortSheet(
                 Icon(
                     imageVector = option.icon,
                     contentDescription = null,
-                    tint = StitchPalette.secondaryText,
+                    tint = screenPalette().secondaryText,
                     modifier = Modifier.width(22.dp).height(22.dp),
                 )
                 Spacer(Modifier.width(16.dp))
                 Text(
                     text = option.label,
                     style = StitchType.body,
-                    color = StitchPalette.primaryText,
+                    color = screenPalette().primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -128,7 +129,7 @@ fun StitchSortSheet(
                     Icon(
                         imageVector = Icons.Filled.Check,
                         contentDescription = null,
-                        tint = StitchPalette.accent,
+                        tint = screenPalette().accent,
                         modifier = Modifier.width(20.dp).height(20.dp),
                     )
                 }
@@ -212,7 +213,7 @@ fun StitchSongOptionsSheet(
                 else R.string.add_to_favourites,
             ),
             onClick = onToggleFavourite,
-            tint = StitchPalette.accent,
+            tint = screenPalette().accent,
         )
         StitchActionRow(
             icon = Icons.Filled.Info,
@@ -250,7 +251,7 @@ fun StitchSongOptionsSheet(
             icon = Icons.Filled.Delete,
             label = stringResource(R.string.delete),
             onClick = onDelete,
-            tint = StitchPalette.danger,
+            tint = screenPalette().danger,
         )
         Spacer(Modifier.height(8.dp))
     }

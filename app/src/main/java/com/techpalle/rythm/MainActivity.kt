@@ -169,7 +169,9 @@ class MainActivity : ComponentActivity() {
                                 repository = container.playlistRepository,
                                 musicRepository = container.musicRepository,
                                 sortPreferences = container.sortPreferences,
-                                onPlay = { songs, index, source -> playSongs(songs, index, false, source) },
+                                onPlay = { songs, index, shuffle, source ->
+                                    playSongs(songs, index, shuffle, source)
+                                },
                                 alreadyInPlaylistMessage = getString(R.string.already_in_playlist),
                             ) as T
                         }

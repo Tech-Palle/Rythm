@@ -59,7 +59,8 @@ private const val TAP_EXPAND_LIMIT = 0.25f
 private const val SCRIM_MAX_ALPHA = 0.36f
 
 /** The default Material navigation bar height, used until the real bar is measured. */
-private const val DEFAULT_NAV_BAR_DP = 80f
+// 68dp bar + 10dp top + 10dp bottom padding; system nav inset is added separately.
+private const val DEFAULT_NAV_BAR_DP = 88f
 
 /**
  * Swipe-up player hosted over the whole app: collapsed it is the floating mini card, expanded

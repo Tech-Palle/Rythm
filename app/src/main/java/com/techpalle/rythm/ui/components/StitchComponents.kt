@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -40,11 +41,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
+import com.techpalle.rythm.ui.theme.screenPalette
 
 /** Rounded glass back button used by Stitch detail screens. */
 @Composable
@@ -53,15 +57,15 @@ fun StitchBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(StitchPalette.glassFill)
-            .border(1.dp, StitchPalette.glassBorder, CircleShape)
+            .background(screenPalette().glassFill)
+            .border(1.dp, screenPalette().glassBorder, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             Icons.Filled.ArrowBack,
             contentDescription = "Back",
-            tint = StitchPalette.primaryText,
+            tint = screenPalette().primaryText,
             modifier = Modifier.size(22.dp),
         )
     }
@@ -87,7 +91,7 @@ fun StitchScreenHeader(
             Text(
                 text = title,
                 style = StitchType.screenTitle,
-                color = StitchPalette.primaryText,
+                color = screenPalette().primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -121,13 +125,13 @@ fun StitchHeroArtwork(
                 .clip(
                     if (square) RoundedCornerShape(12.dp) else CircleShape
                 )
-                .border(1.dp, StitchPalette.glassBorder, if (square) RoundedCornerShape(12.dp) else CircleShape),
+                .border(1.dp, screenPalette().glassBorder, if (square) RoundedCornerShape(12.dp) else CircleShape),
         )
         Spacer(Modifier.height(16.dp))
         Text(
             text = title,
             style = StitchType.detailTitle,
-            color = StitchPalette.primaryText,
+            color = screenPalette().primaryText,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -136,7 +140,7 @@ fun StitchHeroArtwork(
             Text(
                 text = subtitle,
                 style = StitchType.body,
-                color = StitchPalette.secondaryText,
+                color = screenPalette().secondaryText,
             )
         }
     }
@@ -148,6 +152,7 @@ fun StitchPlayShuffleRow(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -159,6 +164,7 @@ fun StitchPlayShuffleRow(
             filled = true,
             onClick = onPlay,
             modifier = Modifier.weight(1f),
+            enabled = enabled,
         )
         StitchPill(
             label = "Shuffle",
@@ -166,6 +172,7 @@ fun StitchPlayShuffleRow(
             filled = false,
             onClick = onShuffle,
             modifier = Modifier.weight(1f),
+            enabled = enabled,
         )
     }
 }
@@ -177,27 +184,39 @@ fun StitchPill(
     filled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier
             .height(44.dp)
             .clip(RoundedCornerShape(9999.dp))
-            .background(if (filled) StitchPalette.accent else StitchPalette.surface)
+            .background(
+                when {
+                    !enabled -> screenPalette().surfaceHigh.copy(alpha = 0.45f)
+                    filled -> screenPalette().accent
+                    else -> screenPalette().surface
+                },
+            )
             .border(
                 1.dp,
-                if (filled) Color.Transparent else StitchPalette.glassBorder,
+                if (filled && enabled) Color.Transparent else screenPalette().glassBorder,
                 RoundedCornerShape(9999.dp),
             )
-            .clickable(onClick = onClick)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
+        val foreground = when {
+            !enabled -> screenPalette().mutedText
+            filled -> screenPalette().onAccent
+            else -> screenPalette().primaryText
+        }
         if (icon != null) {
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (filled) StitchPalette.onAccent else StitchPalette.primaryText,
+                tint = foreground,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
@@ -205,7 +224,7 @@ fun StitchPill(
         Text(
             text = label,
             style = StitchType.label,
-            color = if (filled) StitchPalette.onAccent else StitchPalette.primaryText,
+            color = foreground,
             maxLines = 1,
         )
     }
@@ -222,9 +241,9 @@ fun StitchSectionHeader(
         modifier.fillMaxWidth().padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = title, style = StitchType.sectionTitle, color = StitchPalette.primaryText)
+        Text(text = title, style = StitchType.sectionTitle, color = screenPalette().primaryText)
         Spacer(Modifier.weight(1f))
-        Text(text = count.toString(), style = StitchType.meta, color = StitchPalette.secondaryText)
+        Text(text = count.toString(), style = StitchType.meta, color = screenPalette().secondaryText)
     }
 }
 
@@ -237,12 +256,16 @@ fun StitchSongRow(
     index: Int? = null,
     showFavourite: Boolean = false,
     isFavourite: Boolean = false,
+    /** Drag handle is supplied only by screens in an editable/custom sort mode. */
+    dragHandle: (@Composable () -> Unit)? = null,
+    /** Optional replacement for the default overflow button (shared options sheet). */
+    moreButton: (@Composable () -> Unit)? = null,
     onPlay: () -> Unit,
     onFavourite: () -> Unit = {},
     onMore: () -> Unit = {},
 ) {
-    val background = if (isPlaying) StitchPalette.highlightFill else Color.Transparent
-    val border = if (isPlaying) StitchPalette.accent else Color.Transparent
+    val background = if (isPlaying) screenPalette().highlightFill else Color.Transparent
+    val border = if (isPlaying) screenPalette().accent else Color.Transparent
     Row(
         modifier
             .fillMaxWidth()
@@ -258,9 +281,13 @@ fun StitchSongRow(
             Text(
                 text = index.toString().padStart(2, '0'),
                 style = StitchType.mono,
-                color = StitchPalette.secondaryText,
+                color = screenPalette().secondaryText,
                 modifier = Modifier.width(28.dp),
             )
+        }
+        if (dragHandle != null) {
+            dragHandle()
+            Spacer(Modifier.width(4.dp))
         }
         SongArtwork(
             artworkUri = song.artworkUri,
@@ -274,7 +301,7 @@ fun StitchSongRow(
             Text(
                 text = song.title,
                 style = StitchType.rowTitle,
-                color = if (isPlaying) StitchPalette.accent else StitchPalette.primaryText,
+                color = if (isPlaying) screenPalette().accent else screenPalette().primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -285,7 +312,7 @@ fun StitchSongRow(
                     append(formatDuration(song.durationMs))
                 },
                 style = StitchType.meta,
-                color = StitchPalette.secondaryText,
+                color = screenPalette().secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -294,21 +321,27 @@ fun StitchSongRow(
             Icon(
                 imageVector = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                 contentDescription = if (isFavourite) "Remove from favourites" else "Add to favourites",
-                tint = if (isFavourite) StitchPalette.accent else StitchPalette.secondaryText,
+                tint = if (isFavourite) screenPalette().accent else screenPalette().secondaryText,
                 modifier = Modifier
                     .size(24.dp)
                     .clickable(onClick = onFavourite),
             )
             Spacer(Modifier.width(8.dp))
         }
-        Icon(
-            Icons.Filled.MoreVert,
-            contentDescription = "More options",
-            tint = StitchPalette.secondaryText,
-            modifier = Modifier
-                .size(22.dp)
-                .clickable(onClick = onMore),
-        )
+        if (moreButton != null) {
+            moreButton()
+        } else {
+            // 48dp touch target; tint follows the Stitch token for these fixed-dark
+            // screens, the equivalent of onSurfaceVariant in the Material palette.
+            IconButton(onClick = onMore, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.Filled.MoreVert,
+                    contentDescription = stringResource(R.string.overflow_menu),
+                    tint = screenPalette().secondaryText,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }
 
@@ -327,7 +360,7 @@ fun StitchCountActions(
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = countText, style = StitchType.body, color = StitchPalette.secondaryText)
+        Text(text = countText, style = StitchType.body, color = screenPalette().secondaryText)
         Spacer(Modifier.weight(1f))
         StitchPill("Play", Icons.Filled.PlayArrow, true, onPlay, Modifier.width(110.dp))
         Spacer(Modifier.width(8.dp))
@@ -338,14 +371,14 @@ fun StitchCountActions(
                 Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(9999.dp))
-                    .background(StitchPalette.surface)
+                    .background(screenPalette().surface)
                     .clickable(onClick = onSort),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Filled.MoreVert,
                     contentDescription = "Sort",
-                    tint = StitchPalette.primaryText,
+                    tint = screenPalette().primaryText,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -355,21 +388,36 @@ fun StitchCountActions(
 
 /** Small coral circular play FAB overlaid on album/playlist card art. */
 @Composable
-fun StitchPlayFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun StitchPlayFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    // 48dp touch target, 40dp visual. Click is self-contained so it does not
+    // bubble to a parent card clickable.
     Box(
         modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(StitchPalette.accent)
-            .clickable(onClick = onClick),
+            .size(48.dp)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            Icons.Filled.PlayArrow,
-            contentDescription = "Play",
-            tint = StitchPalette.onAccent,
-            modifier = Modifier.size(22.dp),
-        )
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(
+                    if (enabled) screenPalette().accent
+                    else screenPalette().accent.copy(alpha = 0.35f),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.PlayArrow,
+                contentDescription = stringResource(R.string.play),
+                tint = if (enabled) screenPalette().onAccent else screenPalette().onAccent.copy(alpha = 0.6f),
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 
@@ -383,8 +431,8 @@ fun StitchBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = StitchPalette.surface,
-        contentColor = StitchPalette.primaryText,
+        containerColor = screenPalette().surface,
+        contentColor = screenPalette().primaryText,
     ) {
         Column(
             Modifier
@@ -399,7 +447,7 @@ fun StitchBottomSheet(
 @Composable
 fun StitchSheetDivider() {
     HorizontalDivider(
-        color = StitchPalette.divider,
+        color = screenPalette().divider,
         modifier = Modifier.padding(vertical = 8.dp),
     )
 }
@@ -410,8 +458,9 @@ fun StitchActionRow(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
-    tint: Color = StitchPalette.primaryText,
+    tint: Color = Color.Unspecified,
 ) {
+    val resolvedTint = if (tint == Color.Unspecified) screenPalette().primaryText else tint
     Row(
         Modifier
             .fillMaxWidth()
@@ -420,7 +469,7 @@ fun StitchActionRow(
             .padding(vertical = 12.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = resolvedTint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
         Text(text = label, style = StitchType.body, color = tint)
     }
@@ -437,7 +486,7 @@ fun StitchSheetSongHeader(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(StitchPalette.surfaceHigh)
+            .background(screenPalette().surfaceHigh)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -450,11 +499,11 @@ fun StitchSheetSongHeader(
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(song.title, style = StitchType.rowTitle, color = StitchPalette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, style = StitchType.rowTitle, color = screenPalette().primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "${song.artist} · ${formatDuration(song.durationMs)}",
                 style = StitchType.meta,
-                color = StitchPalette.secondaryText,
+                color = screenPalette().secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -462,7 +511,7 @@ fun StitchSheetSongHeader(
         Icon(
             imageVector = if (isFavourite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
             contentDescription = "Favourite",
-            tint = if (isFavourite) StitchPalette.accent else StitchPalette.secondaryText,
+            tint = if (isFavourite) screenPalette().accent else screenPalette().secondaryText,
             modifier = Modifier
                 .size(24.dp)
                 .clickable(onClick = onFavourite),

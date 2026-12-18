@@ -52,7 +52,8 @@ import com.techpalle.rythm.playback.TrackWindow
 val LocalMiniPlayerInset = compositionLocalOf { 0.dp }
 
 internal const val MINI_CARD_HEIGHT_DP = 60f
-internal const val MINI_BOTTOM_MARGIN_DP = 8f
+/** Tight, consistent gap between the mini card and the navigation bar. */
+internal const val MINI_BOTTOM_MARGIN_DP = 4f
 internal const val MINI_TOP_MARGIN_DP = 8f
 
 /** Pure inset math: card height + vertical margins when visible, else 0. */

@@ -250,8 +250,13 @@ fun SongRow(
     }
 }
 
+/**
+ * Shared 48dp overflow button + song-options sheet. Reused by [SongRow] and by
+ * grid cells that cannot host a full row, so every song cell offers the exact
+ * same options in the same order with the same icons and labels.
+ */
 @Composable
-private fun SongRowOverflow(
+fun SongRowOverflow(
     song: Song,
     onPlayNext: (Song) -> Unit,
     onGoToAlbum: (Album) -> Unit,
@@ -266,6 +271,8 @@ private fun SongRowOverflow(
     playlistSong: PlaylistSong?,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
+    /** Explicit tint for fixed-dark screens; null keeps MaterialTheme's content colour. */
+    tint: androidx.compose.ui.graphics.Color? = null,
 ) {
     var showSheet by remember { mutableStateOf(false) }
 
@@ -278,6 +285,7 @@ private fun SongRowOverflow(
         Icon(
             imageVector = Icons.Filled.MoreVert,
             contentDescription = stringResource(R.string.overflow_menu),
+            tint = tint ?: androidx.compose.material3.LocalContentColor.current,
         )
     }
 

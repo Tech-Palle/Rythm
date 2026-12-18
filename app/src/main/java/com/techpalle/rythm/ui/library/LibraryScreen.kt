@@ -165,32 +165,20 @@ fun LibraryScreen(
         onToggleFavourite = { song -> onToggleFavourite(song.id) },
     )
 
-    if (state.detail != null) {
-        BackHandler { onEvent(LibraryEvent.Back) }
-        DetailScreen(
-            state = state,
-            onEvent = onEvent,
-            onSongClick = onSongClick,
-            handlers = handlers,
-            currentSongId = currentSongId,
-            isPlaying = isPlaying,
-        )
-    } else {
-        LibraryHome(
-            state = state,
-            onEvent = onEvent,
-            onSongClick = onSongClick,
-            onOpenSettings = onOpenSettings,
-            onAddToPlaylist = onAddToPlaylist,
-            onPlayAll = onPlayAll,
-            onShuffleAll = onShuffleAll,
-            onShuffleAllLibrary = onShuffleAllLibrary,
-            handlers = handlers,
-            currentSongId = currentSongId,
-            isPlaying = isPlaying,
-            onSearchClick = onSearchClick,
-        )
-    }
+    LibraryHome(
+        state = state,
+        onEvent = onEvent,
+        onSongClick = onSongClick,
+        onOpenSettings = onOpenSettings,
+        onAddToPlaylist = onAddToPlaylist,
+        onPlayAll = onPlayAll,
+        onShuffleAll = onShuffleAll,
+        onShuffleAllLibrary = onShuffleAllLibrary,
+        handlers = handlers,
+        currentSongId = currentSongId,
+        isPlaying = isPlaying,
+        onSearchClick = onSearchClick,
+    )
 
     SongActionDialogs(
         detailsSong = detailsSong,
@@ -382,6 +370,54 @@ private fun sortOptionsFor(tab: LibraryTab): List<SortOption> = when (tab) {
     }
 
 @Composable
+fun LibraryDetailScreen(
+    state: LibraryUiState,
+    onEvent: (LibraryEvent) -> Unit,
+    onSongClick: (Song, List<Song>, QueueSource) -> Unit,
+    onAddToPlaylist: (Song) -> Unit = {},
+    onPlayNext: (Song) -> Unit = {},
+    onShareSong: (Song) -> Unit = {},
+    onDeleteSong: (Song) -> Unit = {},
+    favouriteIds: Set<Long> = emptySet(),
+    onToggleFavourite: (Long) -> Unit = {},
+    currentSongId: Long? = null,
+    isPlaying: Boolean = false,
+) {
+    var detailsSong by remember { mutableStateOf<Song?>(null) }
+    var deleteCandidate by remember { mutableStateOf<Song?>(null) }
+    val context = LocalContext.current
+    val handlers = SongRowHandlers(
+        onPlayNext = { song -> onPlayNext(song); Toast.makeText(context, R.string.play_next, Toast.LENGTH_SHORT).show() },
+        onGoToAlbum = { onEvent(LibraryEvent.OpenAlbum(it.id)) },
+        onGoToArtist = { onEvent(LibraryEvent.OpenArtist(it.id)) },
+        onAddToPlaylist = { song -> onAddToPlaylist(song); Toast.makeText(context, R.string.added_to_playlist, Toast.LENGTH_SHORT).show() },
+        onDetails = { detailsSong = it },
+        onShare = onShareSong,
+        onDelete = { deleteCandidate = it },
+        favouriteIds = favouriteIds,
+        onToggleFavourite = { song -> onToggleFavourite(song.id) },
+    )
+    DetailScreen(
+        state = state,
+        onEvent = onEvent,
+        onSongClick = onSongClick,
+        handlers = handlers,
+        currentSongId = currentSongId,
+        isPlaying = isPlaying,
+    )
+    SongActionDialogs(
+        detailsSong = detailsSong,
+        deleteCandidate = deleteCandidate,
+        onDismissDetails = { detailsSong = null },
+        onDismissDelete = { deleteCandidate = null },
+        onConfirmDelete = { song ->
+            deleteCandidate = null
+            onDeleteSong(song)
+        },
+    )
+}
+
+@Composable
 private fun DetailScreen(
     state: LibraryUiState,
     onEvent: (LibraryEvent) -> Unit,
@@ -433,7 +469,10 @@ private fun DetailScreen(
         }
     }
 
-    Scaffold(containerColor = StitchPalette.background) { padding ->
+    Scaffold(
+        containerColor = StitchPalette.background,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),

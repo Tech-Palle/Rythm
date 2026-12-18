@@ -53,6 +53,21 @@ class SortPreferences(context: Context) {
         }
     }
 
+    /** Song sort for one playlist, independent of the playlist-list sort and view mode. */
+    fun observePlaylistSongs(playlistId: Long): Flow<SortChoice> = dataStore.data.map { prefs ->
+        SortChoice(
+            key = prefs[playlistSongKeyKey(playlistId)] ?: "custom_order",
+            ascending = prefs[playlistSongAscKey(playlistId)] ?: true,
+        )
+    }
+
+    suspend fun savePlaylistSongs(playlistId: Long, choice: SortChoice) {
+        dataStore.edit { prefs ->
+            prefs[playlistSongKeyKey(playlistId)] = choice.key
+            prefs[playlistSongAscKey(playlistId)] = choice.ascending
+        }
+    }
+
     fun observePlaylistViewMode(): Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[PLAYLIST_GRID_VIEW] ?: false
     }
@@ -97,6 +112,10 @@ class SortPreferences(context: Context) {
     private fun keyKey(tab: LibraryTab) = stringPreferencesKey("sort_${tab.name.lowercase()}_key")
 
     private fun ascendingKey(tab: LibraryTab) = booleanPreferencesKey("sort_${tab.name.lowercase()}_asc")
+
+    private fun playlistSongKeyKey(id: Long) = stringPreferencesKey("sort_playlist_${id}_songs_key")
+
+    private fun playlistSongAscKey(id: Long) = booleanPreferencesKey("sort_playlist_${id}_songs_asc")
 
     private companion object {
         val PLAYLIST_KEY = stringPreferencesKey("sort_playlists_key")
