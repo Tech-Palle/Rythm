@@ -28,8 +28,9 @@ class PlayerGeometryTest {
 
         assertEquals(32f, frame.sheet.left, 0.01f)
         assertEquals(1048f, frame.sheet.right, 0.01f)
-        assertEquals(2044f, frame.sheet.top, 0.01f)
-        assertEquals(2164f, frame.sheet.bottom, 0.01f)
+        // Mini sits 4dp (8px at 2f density) above the measured nav bar.
+        assertEquals(2052f, frame.sheet.top, 0.01f)
+        assertEquals(2172f, frame.sheet.bottom, 0.01f)
 
         assertEquals(16f, frame.art.left, 0.01f)
         assertEquals(16f, frame.art.top, 0.01f)

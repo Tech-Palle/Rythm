@@ -11,6 +11,7 @@ import com.techpalle.rythm.domain.repository.PlaylistRepository
 import com.techpalle.rythm.playback.QueueSource
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.library.SortChoice
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +29,8 @@ data class PlaylistUiState(
     val playlistArtworkUris: Map<Long, List<String?>> = emptyMap(),
     val gridView: Boolean = false,
     val playlistSort: SortChoice = SortChoice(LibrarySort.KEY_NAME, ascending = true),
+    /** Sort for the songs of the selected playlist; [PlaylistSort.KEY_CUSTOM_ORDER] = stored order. */
+    val songSort: SortChoice = SortChoice(PlaylistSort.KEY_CUSTOM_ORDER),
     val editingId: Long? = null,
 )
 
@@ -49,24 +52,26 @@ sealed interface PlaylistEvent {
     data class Open(val id: Long) : PlaylistEvent
     data object Back : PlaylistEvent
     data class AddSong(val playlistId: Long, val song: Song) : PlaylistEvent
-    data class AddAll(val playlistId: Long, val songs: List<Song>) : PlaylistEvent
     data class RemoveItem(val playlistId: Long, val itemId: Long) : PlaylistEvent
     data class MoveItem(val playlistId: Long, val from: Int, val to: Int) : PlaylistEvent
     data class Play(val playlistId: Long, val shuffle: Boolean) : PlaylistEvent
     data object ClearSnackbar : PlaylistEvent
     data object ToggleView : PlaylistEvent
-    data class RemoveDuplicates(val playlistId: Long) : PlaylistEvent
-    data class SortSongs(val playlistId: Long) : PlaylistEvent
     data class SetArtwork(val playlistId: Long, val uri: String) : PlaylistEvent
+    /** Playlist-list sort (the Playlists screen sheet). */
     data class SortKeySelected(val key: String) : PlaylistEvent
     data class SortDirectionSelected(val ascending: Boolean) : PlaylistEvent
+    /** Song sort inside the selected playlist (Playlist Details sheet). */
+    data class SongSortKeySelected(val key: String) : PlaylistEvent
+    data class SongSortDirectionSelected(val ascending: Boolean) : PlaylistEvent
 }
 
 class PlaylistViewModel(
     private val repository: PlaylistRepository,
     private val musicRepository: MusicRepository,
     private val sortPreferences: SortPreferences,
-    private val onPlay: (List<Song>, Int, QueueSource) -> Unit,
+    /** [shuffle] is forwarded to the player so its shuffle state matches the queue. */
+    private val onPlay: (List<Song>, Int, Boolean, QueueSource) -> Unit,
     private val alreadyInPlaylistMessage: String,
 ) : ViewModel() {
 
@@ -74,10 +79,11 @@ class PlaylistViewModel(
     val uiState: StateFlow<PlaylistUiState> = _uiState.asStateFlow()
 
     private var currentSongs: StateFlow<List<PlaylistSong>>? = null
-    private var songsJob: kotlinx.coroutines.Job? = null
+    private var songsJob: Job? = null
+    private var songSortJob: Job? = null
 
     /** One collector per playlist keeps list/grid artwork live without using global songs. */
-    private val playlistArtworkJobs = mutableMapOf<Long, kotlinx.coroutines.Job>()
+    private val playlistArtworkJobs = mutableMapOf<Long, Job>()
     private val playlistItems = mutableMapOf<Long, List<PlaylistSong>>()
 
     init {
@@ -135,10 +141,22 @@ class PlaylistViewModel(
     private fun applyPlaylistSort(state: PlaylistUiState): PlaylistUiState =
         state.copy(playlists = PlaylistSort.sort(state.playlists, state.playlistSort))
 
+    /** Re-derives the displayed song order from stored items plus the active song sort. */
+    private fun applySongSort(state: PlaylistUiState): PlaylistUiState = state.copy(
+        songs = PlaylistSort.sortSongs(state.songs, state.songSort, musicRepository::findSong),
+    )
+
     private fun updatePlaylistSort(transform: (SortChoice) -> SortChoice) {
         val choice = transform(_uiState.value.playlistSort)
         _uiState.update { applyPlaylistSort(it.copy(playlistSort = choice)) }
         viewModelScope.launch { sortPreferences.savePlaylist(choice) }
+    }
+
+    private fun updateSongSort(transform: (SortChoice) -> SortChoice) {
+        val playlistId = _uiState.value.selectedId ?: return
+        val choice = transform(_uiState.value.songSort)
+        _uiState.update { applySongSort(it.copy(songSort = choice)) }
+        viewModelScope.launch { sortPreferences.savePlaylistSongs(playlistId, choice) }
     }
 
     fun onEvent(event: PlaylistEvent) {
@@ -186,6 +204,8 @@ class PlaylistViewModel(
             PlaylistEvent.Back -> {
                 songsJob?.cancel()
                 songsJob = null
+                songSortJob?.cancel()
+                songSortJob = null
                 currentSongs = null
                 _uiState.update {
                     it.copy(selectedId = null, songs = emptyList(), editingId = null)
@@ -193,14 +213,15 @@ class PlaylistViewModel(
             }
 
             is PlaylistEvent.AddSong -> add(event.playlistId, listOf(event.song))
-            is PlaylistEvent.AddAll -> add(event.playlistId, event.songs)
 
             is PlaylistEvent.RemoveItem -> viewModelScope.launch {
                 repository.removeItem(event.playlistId, event.itemId)
             }
 
             is PlaylistEvent.MoveItem -> viewModelScope.launch {
-                val ids = _uiState.value.songs.map { it.itemId }.toMutableList()
+                // Indices arrive from the displayed list; drag/move are only
+                // enabled in custom order, where display order == stored order.
+                val ids = repository.songs(event.playlistId).value.map { it.itemId }.toMutableList()
                 if (event.from in ids.indices && event.to in ids.indices) {
                     val moved = ids.removeAt(event.from)
                     ids.add(event.to, moved)
@@ -209,11 +230,18 @@ class PlaylistViewModel(
             }
 
             is PlaylistEvent.Play -> viewModelScope.launch {
-                val queue = repository.songs(event.playlistId).value
-                    .filter { it.available }
+                val stored = if (_uiState.value.selectedId == event.playlistId) {
+                    _uiState.value.songs
+                } else {
+                    repository.songs(event.playlistId).value
+                }
+                val queue = stored.filter { it.available }
                     .mapNotNull { musicRepository.findSong(it.songId) }
+                if (queue.isEmpty()) return@launch
+                // Preserve the displayed (current sort) order for Play All; shuffle
+                // the same list for Shuffle All and turn player shuffle state on.
                 val ordered = if (event.shuffle) queue.shuffled() else queue
-                if (ordered.isNotEmpty()) onPlay(ordered, 0, QueueSource.PLAYLIST)
+                onPlay(ordered, 0, event.shuffle, QueueSource.PLAYLIST)
             }
 
             PlaylistEvent.ClearSnackbar -> _uiState.update { it.copy(snackbar = null) }
@@ -222,34 +250,35 @@ class PlaylistViewModel(
                 _uiState.update { it.copy(gridView = gridView) }
                 viewModelScope.launch { sortPreferences.savePlaylistViewMode(gridView) }
             }
-            is PlaylistEvent.RemoveDuplicates -> viewModelScope.launch {
-                val items = repository.songs(event.playlistId).value
-                val seen = linkedSetOf<Long>()
-                items.forEach { item ->
-                    if (!seen.add(item.songId)) {
-                        repository.removeItem(event.playlistId, item.itemId)
-                    }
-                }
-            }
-            is PlaylistEvent.SortSongs -> viewModelScope.launch {
-                val sorted = repository.songs(event.playlistId).value.sortedBy { it.title.lowercase() }
-                repository.reorder(event.playlistId, sorted.map { it.itemId })
-            }
             is PlaylistEvent.SetArtwork -> viewModelScope.launch {
                 repository.setArtwork(event.playlistId, event.uri)
             }
             is PlaylistEvent.SortKeySelected -> updatePlaylistSort { it.copy(key = event.key) }
             is PlaylistEvent.SortDirectionSelected ->
                 updatePlaylistSort { it.copy(ascending = event.ascending) }
+            is PlaylistEvent.SongSortKeySelected -> updateSongSort { it.copy(key = event.key) }
+            is PlaylistEvent.SongSortDirectionSelected ->
+                updateSongSort { it.copy(ascending = event.ascending) }
         }
     }
 
     private fun open(id: Long) {
         songsJob?.cancel()
+        songSortJob?.cancel()
         currentSongs = repository.songs(id)
         _uiState.update { it.copy(selectedId = id) }
+        songSortJob = viewModelScope.launch {
+            sortPreferences.observePlaylistSongs(id).collect { choice ->
+                _uiState.update { state ->
+                    if (state.selectedId == id) applySongSort(state.copy(songSort = choice))
+                    else state
+                }
+            }
+        }
         songsJob = viewModelScope.launch {
-            currentSongs?.collect { songs -> _uiState.update { it.copy(songs = songs) } }
+            currentSongs?.collect { songs ->
+                _uiState.update { applySongSort(it.copy(songs = songs)) }
+            }
         }
     }
 
@@ -263,6 +292,8 @@ class PlaylistViewModel(
     }
 
     override fun onCleared() {
+        songsJob?.cancel()
+        songSortJob?.cancel()
         playlistArtworkJobs.values.forEach { it.cancel() }
         playlistArtworkJobs.clear()
         super.onCleared()

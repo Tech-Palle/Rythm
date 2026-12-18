@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,12 +40,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,7 +62,7 @@ import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
-import kotlin.math.roundToInt
+import com.techpalle.rythm.ui.theme.screenPalette
 
 private val EditPlaylistRowHeight = 64.dp
 
@@ -72,9 +76,6 @@ fun EditPlaylistScreen(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val rowHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) {
-        EditPlaylistRowHeight.toPx()
-    }
     var name by remember(playlist.id) { mutableStateOf(playlist.name) }
     var description by remember(playlist.id) { mutableStateOf(playlist.description) }
     var artworkUri by remember(playlist.id) { mutableStateOf(playlist.artworkUri) }
@@ -82,6 +83,24 @@ fun EditPlaylistScreen(
     var originalItems by remember(playlist.id) { mutableStateOf<List<PlaylistSong>>(emptyList()) }
     var initialized by remember(playlist.id) { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+
+    val listState = rememberLazyListState()
+    val defaultStridePx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (EditPlaylistRowHeight + 20.dp).toPx()
+    }
+    val reorder = remember(listState, defaultStridePx) {
+        EditReorderState(listState, defaultStridePx)
+    }
+    reorder.itemCount = items.size
+    reorder.onMove = { from, to ->
+        if (from != to) items = PlaylistEditLogic.move(items, from, to)
+    }
+    EditReorderAutoScroll(
+        reorder = reorder,
+        listState = listState,
+        edgePx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() },
+        maxSpeedPx = with(androidx.compose.ui.platform.LocalDensity.current) { 480.dp.toPx() },
+    )
 
     LaunchedEffect(playlist.id, songs) {
         if (!initialized && (songs.isNotEmpty() || playlist.songCount == 0)) {
@@ -114,7 +133,7 @@ fun EditPlaylistScreen(
     Column(
         modifier
             .fillMaxSize()
-            .background(StitchPalette.background),
+            .background(screenPalette().background),
     ) {
         Row(
             Modifier
@@ -126,15 +145,15 @@ fun EditPlaylistScreen(
                 Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(StitchPalette.surface)
-                    .border(1.dp, StitchPalette.glassBorder, CircleShape)
+                    .background(screenPalette().surface)
+                    .border(1.dp, screenPalette().glassBorder, CircleShape)
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
                     contentDescription = stringResource(R.string.cancel_edit),
-                    tint = StitchPalette.primaryText,
+                    tint = screenPalette().primaryText,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -142,7 +161,7 @@ fun EditPlaylistScreen(
             Text(
                 text = stringResource(R.string.edit_playlist),
                 style = StitchType.screenTitle,
-                color = StitchPalette.primaryText,
+                color = screenPalette().primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -161,9 +180,14 @@ fun EditPlaylistScreen(
         }
 
         LazyColumn(
-            Modifier
+            state = listState,
+            modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .onGloballyPositioned { coordinates ->
+                    reorder.listTopPx = coordinates.positionInRoot().y
+                    reorder.listHeightPx = coordinates.size.height.toFloat()
+                },
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
@@ -192,10 +216,10 @@ fun EditPlaylistScreen(
                             Text(
                                 stringResource(R.string.playlist_name),
                                 style = StitchType.label,
-                                color = StitchPalette.secondaryText,
+                                color = screenPalette().secondaryText,
                             )
                         },
-                        textStyle = StitchType.body.copy(color = StitchPalette.primaryText),
+                        textStyle = StitchType.body.copy(color = screenPalette().primaryText),
                         colors = stitchEditFieldColors(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -207,17 +231,17 @@ fun EditPlaylistScreen(
                             Text(
                                 stringResource(R.string.playlist_description),
                                 style = StitchType.label,
-                                color = StitchPalette.secondaryText,
+                                color = screenPalette().secondaryText,
                             )
                         },
                         placeholder = {
                             Text(
                                 stringResource(R.string.playlist_description_placeholder),
                                 style = StitchType.body,
-                                color = StitchPalette.mutedText,
+                                color = screenPalette().mutedText,
                             )
                         },
-                        textStyle = StitchType.body.copy(color = StitchPalette.primaryText),
+                        textStyle = StitchType.body.copy(color = screenPalette().primaryText),
                         colors = stitchEditFieldColors(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -233,13 +257,13 @@ fun EditPlaylistScreen(
                     Text(
                         text = stringResource(R.string.playlist_tracks),
                         style = StitchType.sectionTitle,
-                        color = StitchPalette.primaryText,
+                        color = screenPalette().primaryText,
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
                         text = stringResource(R.string.edit_playlist_count, items.size),
                         style = StitchType.meta,
-                        color = StitchPalette.secondaryText,
+                        color = screenPalette().secondaryText,
                     )
                 }
             }
@@ -249,7 +273,7 @@ fun EditPlaylistScreen(
                     Text(
                         text = stringResource(R.string.loading),
                         style = StitchType.body,
-                        color = StitchPalette.secondaryText,
+                        color = screenPalette().secondaryText,
                     )
                 }
             }
@@ -258,20 +282,21 @@ fun EditPlaylistScreen(
                 items = items,
                 key = { _, item -> item.itemId },
             ) { index, item ->
-                EditPlaylistRow(
+                EditReorderRow(
                     item = item,
-                    song = songById(item.songId),
-                    rowHeightPx = rowHeightPx,
-                    onMove = { steps ->
-                        val target = (index + steps).coerceIn(0, items.lastIndex)
-                        if (target != index) {
-                            items = PlaylistEditLogic.move(items, index, target)
-                        }
-                    },
-                    onRemove = {
-                        items = PlaylistEditLogic.remove(items, item.itemId)
-                    },
-                )
+                    position = index,
+                    reorder = reorder,
+                ) {
+                    EditPlaylistRow(
+                        item = item,
+                        song = songById(item.songId),
+                        reorder = reorder,
+                        position = index,
+                        onRemove = {
+                            items = PlaylistEditLogic.remove(items, item.itemId)
+                        },
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
             }
 
@@ -280,7 +305,7 @@ fun EditPlaylistScreen(
                     Text(
                         text = stringResource(R.string.edit_playlist_empty),
                         style = StitchType.body,
-                        color = StitchPalette.secondaryText,
+                        color = screenPalette().secondaryText,
                         modifier = Modifier.padding(vertical = 16.dp),
                     )
                 }
@@ -292,10 +317,10 @@ fun EditPlaylistScreen(
                         .fillMaxWidth()
                         .height(56.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(StitchPalette.danger.copy(alpha = 0.14f))
+                        .background(screenPalette().danger.copy(alpha = 0.14f))
                         .border(
                             1.dp,
-                            StitchPalette.danger.copy(alpha = 0.5f),
+                            screenPalette().danger.copy(alpha = 0.5f),
                             RoundedCornerShape(12.dp),
                         )
                         .clickable { showDeleteDialog = true },
@@ -304,7 +329,7 @@ fun EditPlaylistScreen(
                     Text(
                         text = stringResource(R.string.delete_playlist),
                         style = StitchType.label,
-                        color = StitchPalette.danger,
+                        color = screenPalette().danger,
                     )
                 }
             }
@@ -314,19 +339,19 @@ fun EditPlaylistScreen(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            containerColor = StitchPalette.surface,
+            containerColor = screenPalette().surface,
             title = {
                 Text(
                     stringResource(R.string.delete_playlist_confirm_title),
                     style = StitchType.sectionTitle,
-                    color = StitchPalette.primaryText,
+                    color = screenPalette().primaryText,
                 )
             },
             text = {
                 Text(
                     stringResource(R.string.delete_playlist_confirm_body),
                     style = StitchType.body,
-                    color = StitchPalette.secondaryText,
+                    color = screenPalette().secondaryText,
                 )
             },
             confirmButton = {
@@ -334,12 +359,12 @@ fun EditPlaylistScreen(
                     showDeleteDialog = false
                     onDelete()
                 }) {
-                    Text(stringResource(R.string.delete), color = StitchPalette.danger)
+                    Text(stringResource(R.string.delete), color = screenPalette().danger)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) {
-                    Text(stringResource(R.string.cancel), color = StitchPalette.secondaryText)
+                    Text(stringResource(R.string.cancel), color = screenPalette().secondaryText)
                 }
             },
         )
@@ -356,10 +381,10 @@ private fun StitchSavePill(
         Modifier
             .height(44.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(if (enabled) StitchPalette.accent else StitchPalette.surface)
+            .background(if (enabled) screenPalette().accent else screenPalette().surface)
             .border(
                 1.dp,
-                if (enabled) StitchPalette.accent else StitchPalette.glassBorder,
+                if (enabled) screenPalette().accent else screenPalette().glassBorder,
                 RoundedCornerShape(999.dp),
             )
             .clickable(enabled = enabled, onClick = onClick)
@@ -369,7 +394,7 @@ private fun StitchSavePill(
         Text(
             text = stringResource(R.string.save),
             style = StitchType.label,
-            color = if (enabled) StitchPalette.onAccent else StitchPalette.mutedText,
+            color = if (enabled) screenPalette().onAccent else screenPalette().mutedText,
             maxLines = 1,
         )
     }
@@ -393,8 +418,8 @@ private fun EditIdentity(
                 Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(StitchPalette.surfaceHigh)
-                    .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(16.dp)),
+                    .background(screenPalette().surfaceHigh)
+                    .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(16.dp)),
             ) {
                 if (artworkUri != null) {
                     SongArtwork(
@@ -416,15 +441,15 @@ private fun EditIdentity(
                     .offset(x = 6.dp, y = 6.dp)
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(StitchPalette.accent)
-                    .border(1.dp, StitchPalette.onAccent, CircleShape)
+                    .background(screenPalette().accent)
+                    .border(1.dp, screenPalette().onAccent, CircleShape)
                     .clickable(onClick = onPickArtwork),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Filled.PhotoCamera,
                     contentDescription = stringResource(R.string.change_playlist_cover),
-                    tint = StitchPalette.onAccent,
+                    tint = screenPalette().onAccent,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -460,26 +485,26 @@ private fun PlaylistCollage(
 private fun EditPlaylistRow(
     item: PlaylistSong,
     song: Song?,
-    rowHeightPx: Float,
-    onMove: (steps: Int) -> Unit,
+    reorder: EditReorderState,
+    position: Int,
     onRemove: () -> Unit,
 ) {
-    var dragOffset by remember(item.itemId) { mutableStateOf(0f) }
-    val dragModifier = Modifier.pointerInput(item.itemId) {
-        detectVerticalDragGestures(
-            onDragStart = { },
-            onDragEnd = {
-                val steps = (dragOffset / rowHeightPx).roundToInt()
-                dragOffset = 0f
-                if (steps != 0) onMove(steps)
-            },
-            onDragCancel = { dragOffset = 0f },
-            onVerticalDrag = { change, dragAmount ->
-                change.consume()
-                dragOffset += dragAmount
-            },
-        )
-    }
+    val handleRootY = remember(item.itemId) { mutableFloatStateOf(0f) }
+    val dragModifier = Modifier
+        .onGloballyPositioned { handleRootY.value = it.positionInRoot().y }
+        .pointerInput(item.itemId) {
+            detectVerticalDragGestures(
+                onDragStart = { startPoint ->
+                    reorder.start(item.itemId, position, handleRootY.value + startPoint.y)
+                },
+                onDragEnd = { reorder.finish() },
+                onDragCancel = { reorder.cancel() },
+                onVerticalDrag = { change, _ ->
+                    change.consume()
+                    reorder.update(handleRootY.value + change.position.y)
+                },
+            )
+        }
 
     Row(
         Modifier
@@ -498,7 +523,7 @@ private fun EditPlaylistRow(
             Icon(
                 imageVector = Icons.Filled.DragHandle,
                 contentDescription = stringResource(R.string.reorder_row, item.title),
-                tint = StitchPalette.secondaryText,
+                tint = screenPalette().secondaryText,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -507,7 +532,7 @@ private fun EditPlaylistRow(
             Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(StitchPalette.surfaceHigh),
+                .background(screenPalette().surfaceHigh),
         ) {
             SongArtwork(
                 artworkUri = song?.artworkUri,
@@ -520,7 +545,7 @@ private fun EditPlaylistRow(
             Text(
                 text = item.title,
                 style = StitchType.rowTitle,
-                color = StitchPalette.primaryText,
+                color = screenPalette().primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -531,7 +556,7 @@ private fun EditPlaylistRow(
                     append(formatDuration(item.durationMs))
                 },
                 style = StitchType.meta,
-                color = StitchPalette.secondaryText,
+                color = screenPalette().secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -541,15 +566,15 @@ private fun EditPlaylistRow(
             Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(StitchPalette.surfaceHigh)
-                .border(1.dp, StitchPalette.glassBorder, CircleShape)
+                .background(screenPalette().surfaceHigh)
+                .border(1.dp, screenPalette().glassBorder, CircleShape)
                 .clickable(onClick = onRemove),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Filled.Remove,
                 contentDescription = stringResource(R.string.remove_from_playlist),
-                tint = StitchPalette.danger,
+                tint = screenPalette().danger,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -558,15 +583,15 @@ private fun EditPlaylistRow(
 
 @Composable
 private fun stitchEditFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = StitchPalette.primaryText,
-    unfocusedTextColor = StitchPalette.primaryText,
-    disabledTextColor = StitchPalette.mutedText,
-    focusedContainerColor = StitchPalette.surfaceHigh,
-    unfocusedContainerColor = StitchPalette.surfaceHigh,
-    disabledContainerColor = StitchPalette.surface,
-    focusedLabelColor = StitchPalette.accent,
-    unfocusedLabelColor = StitchPalette.secondaryText,
-    focusedPlaceholderColor = StitchPalette.mutedText,
-    unfocusedPlaceholderColor = StitchPalette.mutedText,
-    cursorColor = StitchPalette.accent,
+    focusedTextColor = screenPalette().primaryText,
+    unfocusedTextColor = screenPalette().primaryText,
+    disabledTextColor = screenPalette().mutedText,
+    focusedContainerColor = screenPalette().surfaceHigh,
+    unfocusedContainerColor = screenPalette().surfaceHigh,
+    disabledContainerColor = screenPalette().surface,
+    focusedLabelColor = screenPalette().accent,
+    unfocusedLabelColor = screenPalette().secondaryText,
+    focusedPlaceholderColor = screenPalette().mutedText,
+    unfocusedPlaceholderColor = screenPalette().mutedText,
+    cursorColor = screenPalette().accent,
 )

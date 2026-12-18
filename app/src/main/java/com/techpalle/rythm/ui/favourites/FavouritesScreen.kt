@@ -61,6 +61,7 @@ import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
+import com.techpalle.rythm.ui.theme.screenPalette
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,14 +114,14 @@ fun FavouritesScreen(
     val summary = "$countText · ${formatDuration(state.songs.sumOf { it.durationMs })}"
 
     Scaffold(
-        containerColor = StitchPalette.background,
+        containerColor = screenPalette().background,
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
                 Snackbar(
                     snackbarData = data,
-                    containerColor = StitchPalette.surfaceHigh,
-                    contentColor = StitchPalette.primaryText,
-                    actionColor = StitchPalette.accent,
+                    containerColor = screenPalette().surfaceHigh,
+                    contentColor = screenPalette().primaryText,
+                    actionColor = screenPalette().accent,
                 )
             }
         },
@@ -128,11 +129,11 @@ fun FavouritesScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(StitchPalette.background)
+                .background(screenPalette().background)
                 .padding(padding),
         ) {
             FavouritesHeader()
-            HorizontalDivider(color = StitchPalette.divider)
+            HorizontalDivider(color = screenPalette().divider)
             StitchCountActions(
                 countText = summary,
                 onPlay = {
@@ -158,7 +159,7 @@ fun FavouritesScreen(
                     Text(
                         text = stringResource(R.string.favourites_empty_body),
                         style = StitchType.body,
-                        color = StitchPalette.secondaryText,
+                        color = screenPalette().secondaryText,
                     )
                 }
             } else {
@@ -273,8 +274,8 @@ private fun FavouritesHeader(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(StitchPalette.surface)
-                .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(10.dp)),
+                .background(screenPalette().surface)
+                .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Row(
@@ -286,7 +287,7 @@ private fun FavouritesHeader(modifier: Modifier = Modifier) {
                         modifier = Modifier
                             .size(width = 3.dp, height = barHeight)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(StitchPalette.accent),
+                            .background(screenPalette().accent),
                     )
                 }
             }
@@ -295,7 +296,7 @@ private fun FavouritesHeader(modifier: Modifier = Modifier) {
         Text(
             text = stringResource(R.string.favourites_title),
             style = StitchType.screenTitle,
-            color = StitchPalette.primaryText,
+            color = screenPalette().primaryText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -319,7 +320,7 @@ private fun StitchSortSheet(
         Text(
             text = stringResource(R.string.sort),
             style = StitchType.sectionTitle,
-            color = StitchPalette.primaryText,
+            color = screenPalette().primaryText,
         )
         Spacer(Modifier.height(4.dp))
         options.forEach { option ->
@@ -340,7 +341,7 @@ private fun StitchSortSheet(
                         Icon(
                             Icons.Filled.Check,
                             contentDescription = null,
-                            tint = StitchPalette.accent,
+                            tint = screenPalette().accent,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -349,7 +350,7 @@ private fun StitchSortSheet(
                 Text(
                     text = stringResource(option.labelRes),
                     style = StitchType.body,
-                    color = if (selected) StitchPalette.accent else StitchPalette.primaryText,
+                    color = if (selected) screenPalette().accent else screenPalette().primaryText,
                 )
             }
         }
@@ -357,7 +358,7 @@ private fun StitchSortSheet(
         StitchActionRow(
             icon = Icons.Filled.KeyboardArrowUp,
             label = stringResource(R.string.ascending),
-            tint = if (ascending) StitchPalette.accent else StitchPalette.primaryText,
+            tint = if (ascending) screenPalette().accent else screenPalette().primaryText,
             onClick = {
                 onDismiss()
                 onSelectDirection(true)
@@ -366,7 +367,7 @@ private fun StitchSortSheet(
         StitchActionRow(
             icon = Icons.Filled.KeyboardArrowDown,
             label = stringResource(R.string.descending),
-            tint = if (!ascending) StitchPalette.accent else StitchPalette.primaryText,
+            tint = if (!ascending) screenPalette().accent else screenPalette().primaryText,
             onClick = {
                 onDismiss()
                 onSelectDirection(false)
