@@ -1,16 +1,18 @@
 package com.techpalle.rythm.ui.playlists
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,29 +27,36 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -59,7 +68,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,8 +77,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,6 +93,7 @@ import com.techpalle.rythm.domain.model.PlaylistSong
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.components.SongActionDialogs
+import com.techpalle.rythm.ui.components.SongRowOverflow
 import com.techpalle.rythm.ui.components.StitchBackButton
 import com.techpalle.rythm.ui.components.StitchSortOption
 import com.techpalle.rythm.ui.components.StitchSortSheet
@@ -93,8 +105,11 @@ import com.techpalle.rythm.ui.components.StitchSongRow
 import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
+import com.techpalle.rythm.ui.player.UpNextReorderLogic
+import com.techpalle.rythm.ui.theme.RythmMotion
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
+import com.techpalle.rythm.ui.theme.screenPalette
 import kotlin.math.roundToInt
 
 /** Overflow handlers mirrored from SongRow so every playlist song action stays reachable. */
@@ -150,10 +165,11 @@ fun PlaylistScreen(
         }
     }
 
-    if (state.selectedId != null) BackHandler { onEvent(PlaylistEvent.Back) }
+    // Back is handled by NavHost when Playlist Details is a real destination.
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
+    var showSongSortSheet by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
     var deletePlaylistCandidate by remember { mutableStateOf<Playlist?>(null) }
     var detailsSong by remember { mutableStateOf<Song?>(null) }
@@ -186,7 +202,7 @@ fun PlaylistScreen(
     // NavHost already sits inside RythmNavHost's Scaffold padding. Applying another
     // Scaffold here consumed the status-bar/nav-bar insets twice and left an
     // unwanted gap above the header, so this screen uses a plain Box instead.
-    Box(Modifier.fillMaxSize().background(StitchPalette.background)) {
+    Box(Modifier.fillMaxSize().background(screenPalette().background)) {
         if (editingId != null && editingPlaylist != null) {
             EditPlaylistScreen(
                 playlist = editingPlaylist,
@@ -232,6 +248,7 @@ fun PlaylistScreen(
                         onSongClick = onSongClick,
                         handlers = songHandlers,
                         onSetArtwork = { artworkLauncher.launch(PickVisualMediaRequest()) },
+                        onSortSongs = { showSongSortSheet = true },
                         currentSongId = currentSongId,
                         modifier = Modifier.weight(1f),
                     )
@@ -270,6 +287,30 @@ fun PlaylistScreen(
         )
     }
 
+    if (showSongSortSheet && state.selectedId != null) {
+        StitchSortSheet(
+            title = stringResource(R.string.sort_songs),
+            countText = countLabel(
+                state.songs.size,
+                R.string.song_count_one,
+                R.string.song_count_other,
+            ),
+            ascending = state.songSort.ascending,
+            options = playlistSongSortSheetOptions(),
+            selectedKey = state.songSort.key,
+            onAscendingChange = { ascending ->
+                onEvent(PlaylistEvent.SongSortDirectionSelected(ascending))
+                showSongSortSheet = false
+            },
+            onSelect = { key ->
+                onEvent(PlaylistEvent.SongSortKeySelected(key))
+                showSongSortSheet = false
+            },
+            onCancel = { showSongSortSheet = false },
+            onApply = { showSongSortSheet = false },
+        )
+    }
+
     if (showCreateDialog) {
         NameDialog(
             title = stringResource(R.string.create_playlist),
@@ -295,19 +336,19 @@ fun PlaylistScreen(
     deletePlaylistCandidate?.let { playlist ->
         AlertDialog(
             onDismissRequest = { deletePlaylistCandidate = null },
-            containerColor = StitchPalette.surface,
+            containerColor = screenPalette().surface,
             title = {
                 Text(
                     stringResource(R.string.delete_playlist_confirm_title),
                     style = StitchType.sectionTitle,
-                    color = StitchPalette.primaryText,
+                    color = screenPalette().primaryText,
                 )
             },
             text = {
                 Text(
                     stringResource(R.string.delete_playlist_confirm_body),
                     style = StitchType.body,
-                    color = StitchPalette.secondaryText,
+                    color = screenPalette().secondaryText,
                 )
             },
             confirmButton = {
@@ -317,7 +358,7 @@ fun PlaylistScreen(
                 }) {
                     Text(
                         stringResource(R.string.delete),
-                        color = StitchPalette.danger,
+                        color = screenPalette().danger,
                     )
                 }
             },
@@ -325,7 +366,7 @@ fun PlaylistScreen(
                 TextButton(onClick = { deletePlaylistCandidate = null }) {
                     Text(
                         stringResource(R.string.cancel),
-                        color = StitchPalette.secondaryText,
+                        color = screenPalette().secondaryText,
                     )
                 }
             },
@@ -361,17 +402,17 @@ private fun StitchPlaylistsHeader(onAdd: () -> Unit) {
             Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(StitchPalette.surface)
-                .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(12.dp)),
+                .background(screenPalette().surface)
+                .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            WaveformMark(color = StitchPalette.accent)
+            WaveformMark(color = screenPalette().accent)
         }
         Spacer(Modifier.width(12.dp))
         Text(
             text = stringResource(R.string.playlists_title),
             style = StitchType.screenTitle,
-            color = StitchPalette.primaryText,
+            color = screenPalette().primaryText,
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
@@ -379,14 +420,14 @@ private fun StitchPlaylistsHeader(onAdd: () -> Unit) {
             Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(StitchPalette.accent)
+                .background(screenPalette().accent)
                 .clickable(onClick = onAdd),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Filled.Add,
                 contentDescription = stringResource(R.string.create_playlist),
-                tint = StitchPalette.onAccent,
+                tint = screenPalette().onAccent,
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -437,7 +478,7 @@ private fun PlaylistCountRow(
                 R.string.playlist_count_other,
             ),
             style = StitchType.body,
-            color = StitchPalette.secondaryText,
+            color = screenPalette().secondaryText,
             modifier = Modifier.weight(1f),
         )
         IconButton(
@@ -445,8 +486,8 @@ private fun PlaylistCountRow(
             modifier = Modifier
                 .size(48.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(StitchPalette.surface)
-                .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(999.dp)),
+                .background(screenPalette().surface)
+                .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(999.dp)),
         ) {
             Crossfade(
                 targetState = state.gridView,
@@ -459,7 +500,7 @@ private fun PlaylistCountRow(
                         if (gridView) R.string.switch_to_list_view
                         else R.string.switch_to_grid_view,
                     ),
-                    tint = StitchPalette.primaryText,
+                    tint = screenPalette().primaryText,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -469,15 +510,15 @@ private fun PlaylistCountRow(
             Modifier
                 .size(48.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(StitchPalette.surface)
-                .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(999.dp))
+                .background(screenPalette().surface)
+                .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(999.dp))
                 .clickable(onClick = onSort),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Sort,
                 contentDescription = stringResource(R.string.sort),
-                tint = StitchPalette.primaryText,
+                tint = screenPalette().primaryText,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -543,12 +584,12 @@ private fun PlaylistCard(
     onDelete: (Playlist) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val openDetails = { onEvent(PlaylistEvent.Open(playlist.id)) }
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(StitchPalette.surface)
-            .clickable { onEvent(PlaylistEvent.Open(playlist.id)) }
+            .background(screenPalette().surface)
             .padding(10.dp),
     ) {
         Box(
@@ -556,37 +597,44 @@ private fun PlaylistCard(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(12.dp))
-                .background(StitchPalette.surfaceHigh),
+                .background(screenPalette().surfaceHigh),
         ) {
             PlaylistArtwork(
                 uri = playlist.artworkUri,
                 collageUris = collageUris,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(onClick = openDetails),
             )
-            Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
-                StitchPlayFab(onClick = { onEvent(PlaylistEvent.Play(playlist.id, false)) })
+            // Play button: self-contained click (does not open details), reuses
+            // the same Play All event/logic as Playlist Details.
+            Box(Modifier.align(Alignment.BottomEnd).padding(4.dp)) {
+                StitchPlayFab(
+                    onClick = { onEvent(PlaylistEvent.Play(playlist.id, false)) },
+                    enabled = playlist.songCount > 0,
+                )
             }
             Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) {
                 Box(
                     Modifier
                         .size(30.dp)
                         .clip(CircleShape)
-                        .background(StitchPalette.glassFill.copy(alpha = 0.85f))
-                        .border(1.dp, StitchPalette.glassBorder, CircleShape)
+                        .background(screenPalette().glassFill.copy(alpha = 0.85f))
+                        .border(1.dp, screenPalette().glassBorder, CircleShape)
                         .clickable { expanded = true },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
                         contentDescription = stringResource(R.string.rename),
-                        tint = StitchPalette.primaryText,
+                        tint = screenPalette().primaryText,
                         modifier = Modifier.size(16.dp),
                     )
                 }
                 DropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
-                    containerColor = StitchPalette.surface,
+                    containerColor = screenPalette().surface,
                 ) {
                     DropdownMenuItem(
                         onClick = {
@@ -597,7 +645,7 @@ private fun PlaylistCard(
                             Text(
                                 stringResource(R.string.rename),
                                 style = StitchType.body,
-                                color = StitchPalette.primaryText,
+                                color = screenPalette().primaryText,
                             )
                         },
                     )
@@ -610,7 +658,7 @@ private fun PlaylistCard(
                             Text(
                                 stringResource(R.string.delete),
                                 style = StitchType.body,
-                                color = StitchPalette.danger,
+                                color = screenPalette().danger,
                             )
                         },
                     )
@@ -618,25 +666,27 @@ private fun PlaylistCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = playlist.name,
-            style = StitchType.rowTitle,
-            color = StitchPalette.primaryText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(2.dp))
-        Row {
+        Column(Modifier.fillMaxWidth().clickable(onClick = openDetails)) {
             Text(
-                text = stringResource(R.string.songs_count, playlist.songCount),
-                style = StitchType.meta,
-                color = StitchPalette.accent,
+                text = playlist.name,
+                style = StitchType.rowTitle,
+                color = screenPalette().primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = " · " + formatDuration(playlist.totalDurationMs),
-                style = StitchType.meta,
-                color = StitchPalette.secondaryText,
-            )
+            Spacer(Modifier.height(2.dp))
+            Row {
+                Text(
+                    text = stringResource(R.string.songs_count, playlist.songCount),
+                    style = StitchType.meta,
+                    color = screenPalette().accent,
+                )
+                Text(
+                    text = " · " + formatDuration(playlist.totalDurationMs),
+                    style = StitchType.meta,
+                    color = screenPalette().secondaryText,
+                )
+            }
         }
     }
 }
@@ -660,7 +710,7 @@ private fun PlaylistRow(
             Modifier
                 .size(56.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(StitchPalette.surfaceHigh),
+                .background(screenPalette().surfaceHigh),
         ) {
             PlaylistArtwork(
                 uri = playlist.artworkUri,
@@ -673,7 +723,7 @@ private fun PlaylistRow(
             Text(
                 text = playlist.name,
                 style = StitchType.rowTitle,
-                color = StitchPalette.primaryText,
+                color = screenPalette().primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -681,12 +731,12 @@ private fun PlaylistRow(
                 Text(
                     text = stringResource(R.string.songs_count, playlist.songCount),
                     style = StitchType.meta,
-                    color = StitchPalette.accent,
+                    color = screenPalette().accent,
                 )
                 Text(
                     text = " · " + formatDuration(playlist.totalDurationMs),
                     style = StitchType.meta,
-                    color = StitchPalette.secondaryText,
+                    color = screenPalette().secondaryText,
                 )
             }
         }
@@ -698,13 +748,13 @@ private fun PlaylistRow(
                 Icon(
                     imageVector = Icons.Filled.MoreVert,
                     contentDescription = stringResource(R.string.playlist_options),
-                    tint = StitchPalette.secondaryText,
+                    tint = screenPalette().secondaryText,
                 )
             }
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                containerColor = StitchPalette.surface,
+                containerColor = screenPalette().surface,
             ) {
                 DropdownMenuItem(
                     onClick = {
@@ -715,14 +765,14 @@ private fun PlaylistRow(
                         Icon(
                             imageVector = Icons.Filled.Edit,
                             contentDescription = null,
-                            tint = StitchPalette.secondaryText,
+                            tint = screenPalette().secondaryText,
                         )
                     },
                     text = {
                         Text(
                             stringResource(R.string.edit_playlist),
                             style = StitchType.body,
-                            color = StitchPalette.primaryText,
+                            color = screenPalette().primaryText,
                         )
                     },
                 )
@@ -735,14 +785,14 @@ private fun PlaylistRow(
                         Icon(
                             imageVector = Icons.Filled.Delete,
                             contentDescription = null,
-                            tint = StitchPalette.danger,
+                            tint = screenPalette().danger,
                         )
                     },
                     text = {
                         Text(
                             stringResource(R.string.delete),
                             style = StitchType.body,
-                            color = StitchPalette.danger,
+                            color = screenPalette().danger,
                         )
                     },
                 )
@@ -808,212 +858,182 @@ private fun PlaylistDetail(
     onSongClick: (Song, List<Song>) -> Unit,
     handlers: PlaylistSongHandlers,
     onSetArtwork: () -> Unit,
+    onSortSongs: () -> Unit,
     currentSongId: Long?,
     modifier: Modifier = Modifier,
 ) {
     val id = state.selectedId ?: return
+    // Songs are already in the active sort order in state. Playing a tapped song
+    // or Play All therefore always follows exactly what the user sees.
     val queueSongs = state.songs.filter { it.available }.mapNotNull { songById(it.songId) }
     val playlist = state.playlists.firstOrNull { it.id == id }
     var menuExpanded by remember { mutableStateOf(false) }
 
-    Column(
+    val listState = rememberLazyListState()
+
+    // Transparent header floats over the hero inside the list.
+    Box(
         modifier
             .fillMaxWidth()
-            .background(StitchPalette.background),
+            .background(screenPalette().background),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StitchBackButton(onClick = { onEvent(PlaylistEvent.Back) })
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(StitchPalette.surface)
-                    .border(1.dp, StitchPalette.glassBorder, CircleShape)
-                    .clickable { onEvent(PlaylistEvent.EnterEdit(id)) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Edit,
-                    contentDescription = stringResource(R.string.edit_playlist),
-                    tint = StitchPalette.primaryText,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Box {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(StitchPalette.surface)
-                        .border(1.dp, StitchPalette.glassBorder, CircleShape)
-                        .clickable { menuExpanded = true },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.MoreVert,
-                        contentDescription = stringResource(R.string.sort_songs),
-                        tint = StitchPalette.primaryText,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    containerColor = StitchPalette.surface,
-                ) {
-                    DropdownMenuItem(
-                        onClick = {
-                            menuExpanded = false
-                            onEvent(PlaylistEvent.SortSongs(id))
-                        },
-                        text = {
-                            Text(
-                                stringResource(R.string.sort_songs),
-                                style = StitchType.body,
-                                color = StitchPalette.primaryText,
-                            )
-                        },
-                    )
-                    DropdownMenuItem(
-                        onClick = {
-                            menuExpanded = false
-                            onEvent(PlaylistEvent.RemoveDuplicates(id))
-                        },
-                        text = {
-                            Text(
-                                stringResource(R.string.remove_duplicates),
-                                style = StitchType.body,
-                                color = StitchPalette.primaryText,
-                            )
-                        },
-                    )
-                    DropdownMenuItem(
-                        onClick = {
-                            menuExpanded = false
-                            onSetArtwork()
-                        },
-                        text = {
-                            Text(
-                                stringResource(R.string.set_artwork),
-                                style = StitchType.body,
-                                color = StitchPalette.primaryText,
-                            )
-                        },
-                    )
-                }
-            }
-        }
-
         LazyColumn(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize(),
             contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
         ) {
-            item {
+            item(key = "hero") {
                 val collageUris = playlistCollageUris(state.songs, songById)
                 PlaylistHero(
                     artworkUri = playlist?.artworkUri,
                     collageUris = collageUris,
                     title = playlist?.name ?: "",
-                    countText = countLabel(
-                        state.songs.size,
-                        R.string.song_count_one,
-                        R.string.song_count_other,
-                    ),
+                    songCount = state.songs.size,
                     totalDurationMs = playlist?.totalDurationMs ?: 0L,
+                    onBack = { onEvent(PlaylistEvent.Back) },
+                    onMenu = { menuExpanded = true },
                 )
             }
-            item { Spacer(Modifier.height(8.dp)) }
-            item {
-                StitchPlayShuffleRow(
-                    onPlay = {
-                        if (queueSongs.isNotEmpty()) onEvent(PlaylistEvent.Play(id, false))
-                    },
-                    onShuffle = {
-                        if (queueSongs.isNotEmpty()) onEvent(PlaylistEvent.Play(id, true))
-                    },
+            item(key = "actions") {
+                val hasSongs = queueSongs.isNotEmpty()
+                PlaylistDetailActions(
+                    enabled = hasSongs,
+                    onPlayAll = { onEvent(PlaylistEvent.Play(id, false)) },
+                    onShuffle = { onEvent(PlaylistEvent.Play(id, true)) },
                 )
-            }
-            item { Spacer(Modifier.height(8.dp)) }
-            item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                    StitchPill(
-                        label = stringResource(R.string.add_all_library_songs),
-                        filled = false,
-                        onClick = { onEvent(PlaylistEvent.AddAll(id, state.allSongs)) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
             }
 
             if (state.songs.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.playlist_empty),
-                        style = StitchType.body,
-                        color = StitchPalette.secondaryText,
-                        modifier = Modifier.padding(20.dp),
-                    )
+                item(key = "empty") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.playlist_empty),
+                            style = StitchType.body,
+                            color = screenPalette().secondaryText,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.playlist_empty_actions_hint),
+                            style = StitchType.meta,
+                            color = screenPalette().mutedText,
+                        )
+                    }
                 }
             } else {
-                item { Spacer(Modifier.height(16.dp)) }
-                item {
-                    StitchSectionHeader(
-                        title = stringResource(R.string.playlist_tracks),
-                        count = state.songs.size,
+                itemsIndexed(state.songs, key = { _, item -> item.itemId }) { index, item ->
+                    val resolved = if (item.available) songById(item.songId) else null
+                    PlaylistDetailSongRow(
+                        song = resolved ?: snapshotSong(item),
+                        item = item,
+                        index = index + 1,
+                        isCurrent = resolved?.id == currentSongId,
+                        available = resolved != null,
+                        handlers = handlers,
+                        onClick = { if (resolved != null) onSongClick(resolved, queueSongs) },
+                        onRemove = { onEvent(PlaylistEvent.RemoveItem(id, item.itemId)) },
+                        modifier = Modifier.animateItem(fadeInSpec = tween(180), fadeOutSpec = tween(120)),
                     )
                 }
-                item { Spacer(Modifier.height(8.dp)) }
-
-                if (state.gridView) {
-                    itemsIndexed(state.songs, key = { _, item -> item.itemId }) { _, item ->
-                        PlaylistSongGridItem(
-                            item = item,
-                            playlistId = id,
-                            onEvent = onEvent,
-                        )
-                    }
-                } else {
-                    itemsIndexed(state.songs, key = { _, item -> item.itemId }) { index, item ->
-                        val resolved = if (item.available) songById(item.songId) else null
-                        PlaylistDetailSongRow(
-                            song = resolved ?: snapshotSong(item),
-                            item = item,
-                            index = index + 1,
-                            isCurrent = resolved?.id == currentSongId,
-                            available = resolved != null,
-                            handlers = handlers,
-                            onClick = { if (resolved != null) onSongClick(resolved, queueSongs) },
-                            onRemove = { onEvent(PlaylistEvent.RemoveItem(id, item.itemId)) },
-                            onMoveUp = if (index > 0) {
-                                { onEvent(PlaylistEvent.MoveItem(id, index, index - 1)) }
-                            } else {
-                                null
-                            },
-                            onMoveDown = if (index < state.songs.size - 1) {
-                                { onEvent(PlaylistEvent.MoveItem(id, index, index + 1)) }
-                            } else {
-                                null
-                            },
-                            onDragReorder = { steps ->
-                                val target = PlaylistEditLogic.dragTarget(index, steps, state.songs.size)
-                                if (target != index) {
-                                    onEvent(PlaylistEvent.MoveItem(id, index, target))
-                                }
-                            },
-                        )
-                        Spacer(Modifier.height(4.dp))
-                    }
-                }
             }
+        }
+
+        // Menu anchored to hero top-end (transparent header).
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 20.dp)) {
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+                containerColor = screenPalette().surface,
+            ) {
+                DropdownMenuItem(
+                    onClick = {
+                        menuExpanded = false
+                        onEvent(PlaylistEvent.EnterEdit(id))
+                    },
+                    text = {
+                        Text(stringResource(R.string.edit_playlist), style = StitchType.body, color = screenPalette().primaryText)
+                    },
+                )
+                DropdownMenuItem(
+                    onClick = {
+                        menuExpanded = false
+                        onSortSongs()
+                    },
+                    text = {
+                        Text(stringResource(R.string.sort_songs), style = StitchType.body, color = screenPalette().primaryText)
+                    },
+                )
+                DropdownMenuItem(
+                    onClick = {
+                        menuExpanded = false
+                        onSetArtwork()
+                    },
+                    text = {
+                        Text(stringResource(R.string.set_artwork), style = StitchType.body, color = screenPalette().primaryText)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistDetailActions(
+    enabled: Boolean,
+    onPlayAll: () -> Unit,
+    onShuffle: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Saffron filled Play All button, black label/icon.
+        Box(
+            Modifier
+                .weight(1f)
+                .height(52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (enabled) screenPalette().accent else screenPalette().surfaceHigh)
+                .then(if (enabled) Modifier.clickable(onClick = onPlayAll) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    tint = if (enabled) screenPalette().onAccent else screenPalette().mutedText,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.play_all),
+                    style = StitchType.label,
+                    color = if (enabled) screenPalette().onAccent else screenPalette().mutedText,
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        // Icon-only shuffle, secondary surface.
+        Box(
+            Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(screenPalette().surfaceHigh)
+                .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(14.dp))
+                .then(if (enabled) Modifier.clickable(onClick = onShuffle) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Shuffle,
+                contentDescription = stringResource(R.string.shuffle),
+                tint = if (enabled) screenPalette().primaryText else screenPalette().mutedText,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }
@@ -1023,50 +1043,193 @@ private fun PlaylistHero(
     artworkUri: String?,
     collageUris: List<String?>,
     title: String,
-    countText: String,
+    songCount: Int,
     totalDurationMs: Long,
+    onBack: () -> Unit,
+    onMenu: () -> Unit,
 ) {
-    Column(
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val heroHeight = screenHeight * 0.33f
+    Box(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .height(heroHeight)
+            .background(screenPalette().surfaceHigh),
     ) {
-        Box(
-            Modifier
-                .size(180.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(StitchPalette.surfaceHigh)
-                .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(16.dp)),
-        ) {
+        if (artworkUri != null) {
             PlaylistArtwork(
                 uri = artworkUri,
-                collageUris = collageUris,
+                collageUris = emptyList(),
                 modifier = Modifier.fillMaxSize(),
             )
+        } else if (collageUris.isNotEmpty()) {
+            PlaylistArtworkCarousel(
+                uris = collageUris,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            // Empty playlist: default artwork, no animation.
+            PlaylistArtwork(uri = null, collageUris = emptyList(), modifier = Modifier.fillMaxSize())
         }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = title,
-            style = StitchType.detailTitle,
-            color = StitchPalette.primaryText,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+
+        // Bottom gradient blends hero into the screen background.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            screenPalette().background.copy(alpha = 0.15f),
+                            screenPalette().background.copy(alpha = 0.92f),
+                            screenPalette().background,
+                        ),
+                    ),
+                ),
         )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "$countText · ${formatDuration(totalDurationMs)}",
-            style = StitchType.body,
-            color = StitchPalette.secondaryText,
-        )
+
+        // Transparent header floats over hero.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .align(Alignment.TopCenter),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HeroCircleButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.back),
+                    tint = screenPalette().primaryText,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            HeroCircleButton(onClick = onMenu) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = stringResource(R.string.playlist_options),
+                    tint = screenPalette().primaryText,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+        ) {
+            Text(
+                text = title,
+                style = StitchType.detailTitle,
+                color = screenPalette().primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "${
+                    countLabel(songCount, R.string.song_count_one, R.string.song_count_other)
+                } · ${formatDuration(totalDurationMs)}",
+                style = StitchType.body,
+                color = screenPalette().secondaryText,
+                maxLines = 1,
+            )
+        }
     }
 }
 
+@Composable
+private fun HeroCircleButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(screenPalette().glassFill.copy(alpha = 0.45f))
+            .border(1.dp, screenPalette().glassBorder.copy(alpha = 0.7f), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+        content = { content() },
+    )
+}
+
 /**
- * Numbered Stitch song row with a drag handle for reordering. The overflow menu mirrors
- * SongRow's actions (plus remove-from-playlist and move up/down) and routes details/delete
- * through [PlaylistSongHandlers], which the parent's SongActionDialogs hosts.
+ * Slow diagonal (north-east) drifting artwork tile grid for playlists with no
+ * custom artwork. Offset is driven by an infinite transition and applied via
+ * graphicsLayer (no recomposition per frame). Pauses when the screen is not
+ * visible via [rememberInfiniteTransition] lifecycle.
+ *
+ * The grid is symmetrically padded (leading/trailing) and clipped to the padded
+ * area so tiles never spill into the side margins while the drift stays seamless.
  */
+@Composable
+private fun PlaylistArtworkCarousel(uris: List<String?>, modifier: Modifier = Modifier) {
+    val items = remember(uris) {
+        val base = if (uris.isEmpty()) listOf<String?>(null) else uris.distinct().ifEmpty { listOf(null) }
+        buildList {
+            var i = 0
+            while (size < 36) {
+                add(base[i % base.size])
+                i++
+            }
+        }
+    }
+    val transition = rememberInfiniteTransition(label = "playlistCarousel")
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 24000, easing = LinearEasing),
+        ),
+        label = "carouselProgress",
+    )
+    val horizontalPadding = 20.dp
+    val gap = 8.dp
+    val cols = 4
+    Box(modifier.clip(RectangleShape)) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val available = maxWidth - horizontalPadding * 2
+            val tile = ((available - gap * (cols - 1)) / cols).coerceAtLeast(56.dp)
+            val tilePx = with(LocalDensity.current) { (tile + gap).toPx() }
+            val offsetPx = -(progress * tilePx)
+            val rows = 10
+            // Clip the drifting grid to the padded content area (no spill into margins).
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = horizontalPadding)
+                    .clip(RoundedCornerShape(16.dp))
+            ) {
+                Column(
+                    Modifier.graphicsLayer {
+                        // Continuous vertical drift (upward), seamless modulo loop.
+                        translationY = offsetPx
+                    },
+                ) {
+                    for (r in 0 until rows) {
+                        Row {
+                            for (c in 0 until cols) {
+                                val art = items[(r * cols + c) % items.size]
+                                SongArtwork(
+                                    artworkUri = art,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .padding(end = if (c == cols - 1) 0.dp else gap, bottom = gap)
+                                        .size(tile)
+                                        .clip(RoundedCornerShape(12.dp)),
+                                )
+                            }
+                        }
+                    }
+                }
+                // Subtle dark scrim for text readability over mixed artwork.
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
+            }
+        }
+    }
+}
+
 @Composable
 private fun PlaylistDetailSongRow(
     song: Song,
@@ -1077,220 +1240,41 @@ private fun PlaylistDetailSongRow(
     handlers: PlaylistSongHandlers,
     onClick: () -> Unit,
     onRemove: () -> Unit,
-    onMoveUp: (() -> Unit)?,
-    onMoveDown: (() -> Unit)?,
-    onDragReorder: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    var dragOffset by remember(item.itemId) { mutableFloatStateOf(0f) }
     val isFavourite = song.id in handlers.favouriteIds
-    val dragModifier = Modifier.pointerInput(item.itemId) {
-        detectVerticalDragGestures(
-            onDragStart = {},
-            onDragEnd = {
-                val steps = (dragOffset / 64f).roundToInt()
-                dragOffset = 0f
-                if (steps != 0) onDragReorder(steps)
-            },
-            onDragCancel = { dragOffset = 0f },
-            onVerticalDrag = { change, amount ->
-                change.consume()
-                dragOffset += amount
-            },
-        )
-    }
-
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(StitchPalette.surface)
-                .then(dragModifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.DragHandle,
-                contentDescription = stringResource(R.string.reorder_row, song.title),
-                tint = StitchPalette.secondaryText,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Spacer(Modifier.width(4.dp))
-        Box(Modifier.weight(1f)) {
-            StitchSongRow(
+    StitchSongRow(
+        song = song,
+        isPlaying = isCurrent,
+        index = index,
+        showFavourite = false,
+        isFavourite = isFavourite,
+        modifier = modifier,
+        moreButton = {
+            SongRowOverflow(
                 song = song,
-                isPlaying = isCurrent,
-                index = index,
-                showFavourite = available,
+                onPlayNext = handlers.onPlayNext,
+                onGoToAlbum = handlers.onGoToAlbum,
+                onGoToArtist = handlers.onGoToArtist,
+                onAddToPlaylist = handlers.onAddToPlaylist,
+                onDetails = handlers.onDetails,
+                onShare = handlers.onShare,
+                onDelete = handlers.onDelete,
+                onRemoveFromPlaylist = { onRemove() },
                 isFavourite = isFavourite,
-                onPlay = onClick,
-                onFavourite = { handlers.onToggleFavourite(song) },
-                onMore = { expanded = true },
+                onToggleFavourite = if (available) handlers.onToggleFavourite else null,
+                playlistSong = item,
+                onMoveUp = null,
+                onMoveDown = null,
+                tint = screenPalette().secondaryText,
             )
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                containerColor = StitchPalette.surface,
-            ) {
-                fun act(block: () -> Unit) {
-                    expanded = false
-                    block()
-                }
-                DropdownMenuItem(
-                    onClick = { act { handlers.onPlayNext(song) } },
-                    text = {
-                        Text(
-                            stringResource(R.string.play_next),
-                            style = StitchType.body,
-                            color = StitchPalette.primaryText,
-                        )
-                    },
-                )
-                DropdownMenuItem(
-                    onClick = {
-                        act {
-                            handlers.onGoToAlbum(
-                                Album(
-                                    id = song.albumId,
-                                    title = song.album,
-                                    artist = song.artist,
-                                    songCount = 0,
-                                    artworkUri = song.artworkUri,
-                                ),
-                            )
-                        }
-                    },
-                    text = {
-                        Text(
-                            stringResource(R.string.go_to_album),
-                            style = StitchType.body,
-                            color = StitchPalette.primaryText,
-                        )
-                    },
-                )
-                DropdownMenuItem(
-                    onClick = {
-                        act {
-                            handlers.onGoToArtist(
-                                Artist(
-                                    id = song.artistId,
-                                    name = song.artist,
-                                    albumCount = 0,
-                                    songCount = 0,
-                                ),
-                            )
-                        }
-                    },
-                    text = {
-                        Text(
-                            stringResource(R.string.go_to_artist),
-                            style = StitchType.body,
-                            color = StitchPalette.primaryText,
-                        )
-                    },
-                )
-                DropdownMenuItem(
-                    onClick = { act { handlers.onAddToPlaylist(song) } },
-                    text = {
-                        Text(
-                            stringResource(R.string.add_to_playlist),
-                            style = StitchType.body,
-                            color = StitchPalette.primaryText,
-                        )
-                    },
-                )
-                if (available) {
-                    DropdownMenuItem(
-                        onClick = { act { handlers.onToggleFavourite(song) } },
-                        text = {
-                            Text(
-                                stringResource(
-                                    if (isFavourite) R.string.remove_from_favourites
-                                    else R.string.add_to_favourites,
-                                ),
-                                style = StitchType.body,
-                                color = StitchPalette.primaryText,
-                            )
-                        },
-                    )
-                }
-                DropdownMenuItem(
-                    onClick = { act { handlers.onDetails(song) } },
-                    text = {
-                        Text(
-                            stringResource(R.string.details),
-                            style = StitchType.body,
-                            color = StitchPalette.primaryText,
-                        )
-                    },
-                )
-                DropdownMenuItem(
-                    onClick = { act { handlers.onShare(song) } },
-                    text = {
-                        Text(
-                            stringResource(R.string.share),
-                            style = StitchType.body,
-                            color = StitchPalette.primaryText,
-                        )
-                    },
-                )
-                HorizontalDivider(color = StitchPalette.divider)
-                DropdownMenuItem(
-                    onClick = { act(onRemove) },
-                    text = {
-                        Text(
-                            stringResource(R.string.remove_from_playlist),
-                            style = StitchType.body,
-                            color = StitchPalette.primaryText,
-                        )
-                    },
-                )
-                if (onMoveUp != null) {
-                    DropdownMenuItem(
-                        onClick = { act(onMoveUp) },
-                        text = {
-                            Text(
-                                stringResource(R.string.move_up),
-                                style = StitchType.body,
-                                color = StitchPalette.primaryText,
-                            )
-                        },
-                    )
-                }
-                if (onMoveDown != null) {
-                    DropdownMenuItem(
-                        onClick = { act(onMoveDown) },
-                        text = {
-                            Text(
-                                stringResource(R.string.move_down),
-                                style = StitchType.body,
-                                color = StitchPalette.primaryText,
-                            )
-                        },
-                    )
-                }
-                DropdownMenuItem(
-                    onClick = { act { handlers.onDelete(song) } },
-                    text = {
-                        Text(
-                            stringResource(R.string.delete),
-                            style = StitchType.body,
-                            color = StitchPalette.danger,
-                        )
-                    },
-                )
-            }
-        }
-    }
+        },
+        onPlay = onClick,
+        onFavourite = { handlers.onToggleFavourite(song) },
+        onMore = {},
+    )
 }
 
-/** Fallback row model for unavailable items, built from the stored snapshot. */
 private fun snapshotSong(item: PlaylistSong): Song = Song(
     id = item.songId,
     title = item.title,
@@ -1337,51 +1321,80 @@ private fun playlistSortSheetOptions(): List<StitchSortOption> = listOf(
 )
 
 @Composable
+private fun playlistSongSortSheetOptions(): List<StitchSortOption> = listOf(
+    StitchSortOption(
+        PlaylistSort.KEY_CUSTOM_ORDER,
+        stringResource(R.string.sort_by_custom_order),
+        Icons.AutoMirrored.Filled.List,
+    ),
+    StitchSortOption(
+        LibrarySort.KEY_TITLE,
+        stringResource(R.string.sort_by_title),
+        Icons.Filled.SortByAlpha,
+    ),
+    StitchSortOption(
+        LibrarySort.KEY_ARTIST,
+        stringResource(R.string.sort_by_artist),
+        Icons.Filled.Person,
+    ),
+    StitchSortOption(
+        LibrarySort.KEY_ALBUM,
+        stringResource(R.string.sort_by_album),
+        Icons.Filled.Album,
+    ),
+    StitchSortOption(
+        LibrarySort.KEY_DATE_ADDED,
+        stringResource(R.string.sort_by_date_added),
+        Icons.Filled.CalendarToday,
+    ),
+    StitchSortOption(
+        LibrarySort.KEY_DURATION,
+        stringResource(R.string.sort_by_duration),
+        Icons.Filled.Schedule,
+    ),
+)
+
+@Composable
 private fun PlaylistSongGridItem(
     item: PlaylistSong,
-    playlistId: Long,
-    onEvent: (PlaylistEvent) -> Unit,
+    song: Song,
+    isCurrent: Boolean,
+    isFavourite: Boolean,
+    handlers: PlaylistSongHandlers,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(StitchPalette.surface)
-            .padding(10.dp),
-    ) {
-        Text(
-            text = if (item.available) item.title else stringResource(R.string.unavailable_song),
-            style = StitchType.rowTitle,
-            color = StitchPalette.primaryText,
-            maxLines = 2,
-        )
-        Text(
-            text = if (item.available) item.artist else stringResource(R.string.unavailable_song),
-            style = StitchType.meta,
-            color = StitchPalette.secondaryText,
-        )
-        Text(
-            text = formatDuration(item.durationMs),
-            style = StitchType.meta,
-            color = StitchPalette.secondaryText,
-        )
-        Spacer(Modifier.height(4.dp))
-        Box(
-            Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(StitchPalette.surfaceHigh)
-                .clickable { onEvent(PlaylistEvent.RemoveItem(playlistId, item.itemId)) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Delete,
-                contentDescription = stringResource(R.string.remove_from_playlist),
-                tint = StitchPalette.danger,
-                modifier = Modifier.size(18.dp),
+    // Same Stitch cell (thumbnail, title/artist/duration, 48dp overflow) used
+    // by Library detail rows, so grid and list views stay visually consistent.
+    // No inline delete icon: removal lives in the shared song options sheet.
+    StitchSongRow(
+        song = song,
+        isPlaying = isCurrent,
+        showFavourite = false,
+        isFavourite = isFavourite,
+        moreButton = {
+            SongRowOverflow(
+                song = song,
+                onPlayNext = handlers.onPlayNext,
+                onGoToAlbum = handlers.onGoToAlbum,
+                onGoToArtist = handlers.onGoToArtist,
+                onAddToPlaylist = handlers.onAddToPlaylist,
+                onDetails = handlers.onDetails,
+                onShare = handlers.onShare,
+                onDelete = handlers.onDelete,
+                onRemoveFromPlaylist = { onRemove() },
+                isFavourite = isFavourite,
+                onToggleFavourite = if (item.available) handlers.onToggleFavourite else null,
+                playlistSong = item,
+                onMoveUp = null,
+                onMoveDown = null,
+                tint = screenPalette().secondaryText,
             )
-        }
-    }
+        },
+        onPlay = onClick,
+        onFavourite = { handlers.onToggleFavourite(song) },
+        onMore = {},
+    )
 }
 
 @Composable
@@ -1394,12 +1407,12 @@ private fun NameDialog(
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = StitchPalette.surface,
+        containerColor = screenPalette().surface,
         title = {
             Text(
                 title,
                 style = StitchType.sectionTitle,
-                color = StitchPalette.primaryText,
+                color = screenPalette().primaryText,
             )
         },
         text = {
@@ -1410,22 +1423,22 @@ private fun NameDialog(
                     Text(
                         stringResource(R.string.playlist_name),
                         style = StitchType.label,
-                        color = StitchPalette.secondaryText,
+                        color = screenPalette().secondaryText,
                     )
                 },
-                textStyle = StitchType.body.copy(color = StitchPalette.primaryText),
+                textStyle = StitchType.body.copy(color = screenPalette().primaryText),
                 colors = stitchPlaylistFieldColors(),
                 singleLine = true,
             )
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(text) }) {
-                Text(stringResource(R.string.create), color = StitchPalette.accent)
+                Text(stringResource(R.string.create), color = screenPalette().accent)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel), color = StitchPalette.secondaryText)
+                Text(stringResource(R.string.cancel), color = screenPalette().secondaryText)
             }
         },
     )
@@ -1433,15 +1446,15 @@ private fun NameDialog(
 
 @Composable
 private fun stitchPlaylistFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = StitchPalette.primaryText,
-    unfocusedTextColor = StitchPalette.primaryText,
-    disabledTextColor = StitchPalette.mutedText,
-    focusedContainerColor = StitchPalette.surfaceHigh,
-    unfocusedContainerColor = StitchPalette.surfaceHigh,
-    disabledContainerColor = StitchPalette.surface,
-    focusedLabelColor = StitchPalette.accent,
-    unfocusedLabelColor = StitchPalette.secondaryText,
-    focusedPlaceholderColor = StitchPalette.mutedText,
-    unfocusedPlaceholderColor = StitchPalette.mutedText,
-    cursorColor = StitchPalette.accent,
+    focusedTextColor = screenPalette().primaryText,
+    unfocusedTextColor = screenPalette().primaryText,
+    disabledTextColor = screenPalette().mutedText,
+    focusedContainerColor = screenPalette().surfaceHigh,
+    unfocusedContainerColor = screenPalette().surfaceHigh,
+    disabledContainerColor = screenPalette().surface,
+    focusedLabelColor = screenPalette().accent,
+    unfocusedLabelColor = screenPalette().secondaryText,
+    focusedPlaceholderColor = screenPalette().mutedText,
+    unfocusedPlaceholderColor = screenPalette().mutedText,
+    cursorColor = screenPalette().accent,
 )

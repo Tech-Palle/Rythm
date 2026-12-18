@@ -63,17 +63,17 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-data class BottomNavItem(
-    val route: String,
+data class BottomNavItem<T : Any>(
+    val route: T,
     val labelRes: Int,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
 )
 
 @Composable
-fun GlassBottomNav(
-    items: List<BottomNavItem>,
-    selectedRoute: String?,
-    onSelect: (String) -> Unit,
+fun <T : Any> GlassBottomNav(
+    items: List<BottomNavItem<T>>,
+    selectedRoute: T?,
+    onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = libraryPalette()
@@ -128,14 +128,16 @@ fun GlassBottomNav(
     }
 
     fun selectTab(index: Int, from: Float) {
-        val decision = resolveTabNavigation(
+        val routes = items.map { it.route }
+        val startRoute = routes.firstOrNull() ?: return
+        val action = resolveTabNavigation(
             targetIndex = index,
             currentIndex = targetIndex,
-            routes = items.map { it.route },
-            startRoute = items.firstOrNull()?.route.orEmpty(),
+            routes = routes,
+            startRoute = startRoute,
         )
-        if (decision.route != null && decision.action != TabNavAction.NONE) {
-            onSelect(decision.route)
+        if (action != TabNavAction.NONE && index in routes.indices) {
+            onSelect(routes[index])
         }
         animatePillTo(index, from)
     }
@@ -207,12 +209,14 @@ fun GlassBottomNav(
                         val upX = down.position.x + totalDragPx
                         val current = latestTargetIndex
                         val routes = latestItems.map { it.route }
-                        val startRoute = routes.firstOrNull().orEmpty()
+                        val startRoute = routes.firstOrNull()
                         if (moved && dragging) {
                             val settle = settleTabIndex(pillIndex.value, velocity, tabW, lastIndex)
                             dragging = false
-                            val decision = resolveTabNavigation(settle, current, routes, startRoute)
-                            if (decision.route != null && decision.action != TabNavAction.NONE) latestOnSelect(decision.route)
+                            if (startRoute != null) {
+                                val action = resolveTabNavigation(settle, current, routes, startRoute)
+                                if (action != TabNavAction.NONE && settle in routes.indices) latestOnSelect(routes[settle])
+                            }
                             animatePillTo(settle, pillIndex.value)
                         } else {
                             // tap
@@ -221,16 +225,18 @@ fun GlassBottomNav(
                                 scope.launch { pressScale.animateTo(1f, tween(100)) }
                             }
                             val tappedIndex = ((upX / tabW).toInt()).coerceIn(0, lastIndex)
-                            val decision = resolveTabNavigation(tappedIndex, current, routes, startRoute)
-                            if (decision.action != TabNavAction.NONE) {
-                                if (decision.route != null) latestOnSelect(decision.route)
-                                animatePillTo(tappedIndex, pillIndex.value)
-                            } else {
-                                // already selected: relax
-                                scope.launch {
-                                    pressScale.animateTo(1f, tween(100))
-                                    scaleX.animateTo(1f, springSpec())
-                                    scaleY.animateTo(1f, springSpec())
+                            if (startRoute != null) {
+                                val action = resolveTabNavigation(tappedIndex, current, routes, startRoute)
+                                if (action != TabNavAction.NONE) {
+                                    if (tappedIndex in routes.indices) latestOnSelect(routes[tappedIndex])
+                                    animatePillTo(tappedIndex, pillIndex.value)
+                                } else {
+                                    // already selected: relax
+                                    scope.launch {
+                                        pressScale.animateTo(1f, tween(100))
+                                        scaleX.animateTo(1f, springSpec())
+                                        scaleY.animateTo(1f, springSpec())
+                                    }
                                 }
                             }
                         }
@@ -285,10 +291,14 @@ fun GlassBottomNav(
                                 this.role = Role.Tab
                                 this.contentDescription = label
                                 onClick(label = label) {
-                                    val decision = resolveTabNavigation(index, targetIndex, items.map { it.route }, items.firstOrNull()?.route.orEmpty())
-                                    if (decision.action != TabNavAction.NONE) {
-                                        if (decision.route != null) onSelect(decision.route)
-                                        animatePillTo(index, pillIndex.value)
+                                    val routes = items.map { it.route }
+                                    val startRoute = routes.firstOrNull()
+                                    if (startRoute != null) {
+                                        val action = resolveTabNavigation(index, targetIndex, routes, startRoute)
+                                        if (action != TabNavAction.NONE) {
+                                            if (index in routes.indices) onSelect(routes[index])
+                                            animatePillTo(index, pillIndex.value)
+                                        }
                                     }
                                     true
                                 }

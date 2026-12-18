@@ -73,6 +73,19 @@ fun resolveTabNavigation(
     }
 }
 
+/** Route-agnostic overload for type-safe navigation routes. */
+fun <T : Any> resolveTabNavigation(
+    targetIndex: Int,
+    currentIndex: Int,
+    routes: List<T>,
+    startRoute: T,
+): TabNavAction {
+    if (targetIndex !in routes.indices) return TabNavAction.NONE
+    if (targetIndex == currentIndex) return TabNavAction.NONE
+    val route = routes[targetIndex]
+    return if (route == startRoute) TabNavAction.POP_TO_START else TabNavAction.NAVIGATE
+}
+
 /** Clamps a pill rect to inner bounds. All units are px. */
 data class PillRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     val width: Float get() = (right - left).coerceAtLeast(0f)
