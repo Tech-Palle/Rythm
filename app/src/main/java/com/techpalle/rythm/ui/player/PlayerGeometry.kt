@@ -77,7 +77,7 @@ fun cinemaPortraitLayout(
 }
 
 /**
- * The player at one point of the mini-card �+' full-player morph. Everything is in pixels;
+ * The player at one point of the mini-card -> full-player morph. Everything is in pixels;
  * [art] and [pageOffsetY] are relative to the sheet's own top-left corner.
  */
 data class PlayerFrame(
@@ -173,7 +173,7 @@ class PlayerGeometry(
             expandedArtLeft = leftInset + dp(LANDSCAPE_ART_START_DP)
             expandedArtWidth = expandedArtSize
             expandedArtHeight = expandedArtSize
-            expandedArtCorner = 16.dp
+            expandedArtCorner = LANDSCAPE_ART_CORNER_DP.dp
         } else {
             val layout = cinemaPortraitLayout(
                 rootWidthDp = rootWidth / density,
