@@ -173,7 +173,7 @@ class PlayerGeometry(
             expandedArtLeft = leftInset + dp(LANDSCAPE_ART_START_DP)
             expandedArtWidth = expandedArtSize
             expandedArtHeight = expandedArtSize
-            expandedArtCorner = LANDSCAPE_ART_CORNER_DP.dp
+            expandedArtCorner = 16.dp
         } else {
             val layout = cinemaPortraitLayout(
                 rootWidthDp = rootWidth / density,

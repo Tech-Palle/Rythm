@@ -218,6 +218,14 @@ object CinemaTokens {
         val UpNextPlayFill = Terracotta
         val UpNextPlayRing = Terracotta.copy(alpha = 0.30f)
         val UpNextGrabber = Muted.copy(alpha = 0.60f)
+
+        // Landscape "Cinema" screen accents (from now-playing-landscape-dark.html).
+        val LandscapeAccent = Color(0xFF68D6E2)
+        val LandscapeAccentGlow = Color(0xFF37AEB9)
+        val LandscapeOnSurface = Color(0xFFE8E1DF)
+        val LandscapeOnSurfaceVariant = Color(0xFFD9C2B6)
+        val LandscapeSurfaceDim = Color(0xFF151312)
+        val LandscapeTrack = Color(0xFF373433)
         val UpNextHeaderFill = Graphite.copy(alpha = 0.25f)
         val UpNextHeaderBorder = Ivory.copy(alpha = 0.20f)
         val UpNextHeaderHighlight = Ivory.copy(alpha = 0.22f)

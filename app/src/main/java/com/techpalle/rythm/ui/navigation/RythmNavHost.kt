@@ -1,6 +1,8 @@
 package com.techpalle.rythm.ui.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,16 +11,15 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
@@ -35,12 +36,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -98,14 +100,21 @@ private val TOP_LEVEL = listOf(
     TopLevel(FavouritesRoute, R.string.favourites_title, Icons.Filled.Favorite),
 )
 
+private const val NAV_ANIM_MS = 250
+private const val TAB_FADE_MS = 150
+
+private fun NavDestination.isTopLevel(): Boolean =
+    TOP_LEVEL.any { hasRoute(it.route::class) }
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =
+    initialState.destination.isTopLevel() && targetState.destination.isTopLevel()
+
 private fun NavHostController.navigateTopLevel(route: Any) {
-    // Guard against double-tap / re-entrant navigation.
     val current = currentBackStackEntry
     if (current != null && current.lifecycle.currentState != Lifecycle.State.RESUMED) return
+    if (current?.destination?.hasRoute(route::class) == true) return
     navigate(route) {
-        popUpTo(graph.findStartDestination().id) {
-            saveState = true
-        }
+        popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }
@@ -115,6 +124,13 @@ private fun NavHostController.navigateForward(route: Any) {
     val current = currentBackStackEntry
     if (current != null && current.lifecycle.currentState != Lifecycle.State.RESUMED) return
     navigate(route) { launchSingleTop = true }
+}
+
+private fun NavHostController.popBackStackSafely() {
+    val current = currentBackStackEntry ?: return
+    if (current.lifecycle.currentState != Lifecycle.State.RESUMED) return
+    if (previousBackStackEntry == null) return
+    popBackStack()
 }
 
 @Composable
@@ -148,8 +164,6 @@ fun RythmNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
 
-    val isTabRoot = TOP_LEVEL.any { item -> currentDestination?.hasRoute(item.route::class) == true }
-    // Hide the tab bar only on Playlist Details (easy to extend by adding routes here).
     val hideTabBarRoutes = listOf(
         PlaylistDetailRoute::class,
     )
@@ -168,11 +182,8 @@ fun RythmNavHost(
     var tabBarHeightPx by remember { mutableIntStateOf(0) }
     val tabBarHeightDp = with(density) { tabBarHeightPx.toDp() }
 
-    // Mini player height contribution (card + margins) used for content padding reservation.
     val miniInsetDp = miniPlayerInsetDp(miniVisible).dp
 
-    // Bottom offset for PlayerSheet mini card. Nav inset is applied once on the bottom Column.
-    // When tab bar is visible, mini sits above tab bar (+ nav inset already in column). 
     val targetMiniBottomDp = if (showTabBar) (tabBarHeightDp + navBarInset) else navBarInset
     val animatedMiniBottomDp by animateDpAsState(
         targetValue = targetMiniBottomDp,
@@ -197,25 +208,61 @@ fun RythmNavHost(
         navController.navigateForward(FolderDetailRoute(path))
     }
 
+    val handleLibraryRootEvent: (LibraryEvent) -> Unit = { event ->
+        when (event) {
+            is LibraryEvent.OpenAlbum -> openAlbumDetail(event.id)
+            is LibraryEvent.OpenArtist -> openArtistDetail(event.id)
+            is LibraryEvent.OpenGenre -> openGenreDetail(event.id)
+            is LibraryEvent.OpenFolder -> openFolderDetail(event.path)
+            else -> onLibraryEvent(event)
+        }
+    }
+
+    val handleLibraryDetailEvent: (LibraryEvent) -> Unit = { event ->
+        when (event) {
+            LibraryEvent.Back -> navController.popBackStackSafely()
+            is LibraryEvent.OpenAlbum -> openAlbumDetail(event.id)
+            is LibraryEvent.OpenArtist -> openArtistDetail(event.id)
+            is LibraryEvent.OpenGenre -> openGenreDetail(event.id)
+            is LibraryEvent.OpenFolder -> openFolderDetail(event.path)
+            else -> onLibraryEvent(event)
+        }
+    }
+
+    val playLibrarySong: (Song, List<Song>, QueueSource) -> Unit = { song, list, source ->
+        val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        onPlaySong(list, index, source)
+    }
+
+    val libraryDetail: @Composable () -> Unit = {
+        LibraryDetailScreen(
+            state = libraryState,
+            onEvent = handleLibraryDetailEvent,
+            onSongClick = playLibrarySong,
+            onAddToPlaylist = onAddToPlaylist,
+            onPlayNext = onPlayNextSong,
+            onShareSong = onShareSong,
+            onDeleteSong = onDeleteSong,
+            favouriteIds = favouriteIds,
+            onToggleFavourite = onToggleFavourite,
+            currentSongId = playerState.currentSong?.id,
+            isPlaying = playerState.isPlaying,
+        )
+    }
+
     CompositionLocalProvider(LocalLibraryScrollCollapse provides libraryCollapse) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             Scaffold(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                // Insets handled manually: top padding applied to NavHost, bottom owned by bottomBar.
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
-                    // Single bottom layout: reserve mini-player space, then tab bar (animated).
-                    // The PlayerSheet overlay draws the actual mini player at the same bottom offset.
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(androidx.compose.ui.graphics.Color.Transparent)
-                            // Apply system navigation bar inset exactly once, to the bottom-most element.
                             .padding(bottom = navBarInset),
                     ) {
                         if (miniVisible) {
-                            // Reserve space for the floating mini player (card + margins).
-                            // Mini player sits directly above the tab bar (or above nav inset when hidden).
                             Spacer(
                                 Modifier
                                     .fillMaxWidth()
@@ -244,9 +291,6 @@ fun RythmNavHost(
                 },
             ) { innerPadding ->
                 val bottomInset = innerPadding.calculateBottomPadding()
-                // Expose combined bottom inset for screens using LocalMiniPlayerInset.
-                // NavHost is not padded here; screens consume LocalMiniPlayerInset for list padding
-                // to avoid double-padding with Scaffold's bottomBar inset.
                 val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                 CompositionLocalProvider(LocalMiniPlayerInset provides bottomInset) {
                     NavHost(
@@ -254,38 +298,56 @@ fun RythmNavHost(
                         startDestination = LibraryRoute,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(top = topInset),
+                            .padding(top = topInset)
+                            .background(MaterialTheme.colorScheme.background),
+                        enterTransition = {
+                            if (isTabSwitch()) {
+                                fadeIn(tween(TAB_FADE_MS))
+                            } else {
+                                slideIntoContainer(
+                                    AnimatedContentTransitionScope.SlideDirection.Start,
+                                    animationSpec = tween(NAV_ANIM_MS),
+                                )
+                            }
+                        },
+                        exitTransition = {
+                            if (isTabSwitch()) {
+                                fadeOut(tween(TAB_FADE_MS))
+                            } else {
+                                slideOutOfContainer(
+                                    AnimatedContentTransitionScope.SlideDirection.Start,
+                                    animationSpec = tween(NAV_ANIM_MS),
+                                )
+                            }
+                        },
+                        popEnterTransition = {
+                            if (isTabSwitch()) {
+                                fadeIn(tween(TAB_FADE_MS))
+                            } else {
+                                slideIntoContainer(
+                                    AnimatedContentTransitionScope.SlideDirection.End,
+                                    animationSpec = tween(NAV_ANIM_MS),
+                                )
+                            }
+                        },
+                        popExitTransition = {
+                            if (isTabSwitch()) {
+                                fadeOut(tween(TAB_FADE_MS))
+                            } else {
+                                slideOutOfContainer(
+                                    AnimatedContentTransitionScope.SlideDirection.End,
+                                    animationSpec = tween(NAV_ANIM_MS),
+                                )
+                            }
+                        },
                     ) {
                         composable<LibraryRoute> {
                             LibraryScreen(
                                 state = libraryState,
                                 favouriteIds = favouriteIds,
                                 onToggleFavourite = onToggleFavourite,
-                                onEvent = { event ->
-                                    when (event) {
-                                        is LibraryEvent.OpenAlbum -> {
-                                            onLibraryEvent(event)
-                                            navController.navigateForward(AlbumDetailRoute(event.id))
-                                        }
-                                        is LibraryEvent.OpenArtist -> {
-                                            onLibraryEvent(event)
-                                            navController.navigateForward(ArtistDetailRoute(event.id))
-                                        }
-                                        is LibraryEvent.OpenGenre -> {
-                                            onLibraryEvent(event)
-                                            navController.navigateForward(GenreDetailRoute(event.id))
-                                        }
-                                        is LibraryEvent.OpenFolder -> {
-                                            onLibraryEvent(event)
-                                            navController.navigateForward(FolderDetailRoute(event.path))
-                                        }
-                                        else -> onLibraryEvent(event)
-                                    }
-                                },
-                                onSongClick = { song, list, source ->
-                                    val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                                    onPlaySong(list, index, source)
-                                },
+                                onEvent = handleLibraryRootEvent,
+                                onSongClick = playLibrarySong,
                                 onOpenSettings = onOpenSettings,
                                 onAddToPlaylist = onAddToPlaylist,
                                 onPlayAll = onPlayAll,
@@ -299,139 +361,37 @@ fun RythmNavHost(
                                 onSearchClick = { navController.navigateForward(SearchRoute) },
                             )
                         }
-                        composable<AlbumDetailRoute> { backStackEntry ->
-                            val route = backStackEntry.toRoute<AlbumDetailRoute>()
+                        composable<AlbumDetailRoute> { entry ->
+                            val route = entry.toRoute<AlbumDetailRoute>()
                             LaunchedEffect(route.id) { onLibraryEvent(LibraryEvent.OpenAlbum(route.id)) }
-                            LibraryDetailScreen(
-                                state = libraryState,
-                                onEvent = { event ->
-                                    when (event) {
-                                        LibraryEvent.Back -> { if (navController.previousBackStackEntry != null) navController.popBackStack() }
-                                        is LibraryEvent.OpenAlbum -> { onLibraryEvent(event); navController.navigateForward(AlbumDetailRoute(event.id)) }
-                                        is LibraryEvent.OpenArtist -> { onLibraryEvent(event); navController.navigateForward(ArtistDetailRoute(event.id)) }
-                                        is LibraryEvent.OpenGenre -> { onLibraryEvent(event); navController.navigateForward(GenreDetailRoute(event.id)) }
-                                        is LibraryEvent.OpenFolder -> { onLibraryEvent(event); navController.navigateForward(FolderDetailRoute(event.path)) }
-                                        else -> onLibraryEvent(event)
-                                    }
-                                },
-                                onSongClick = { song, list, source ->
-                                    val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                                    onPlaySong(list, index, source)
-                                },
-                                onAddToPlaylist = onAddToPlaylist,
-                                onPlayNext = onPlayNextSong,
-                                onShareSong = onShareSong,
-                                onDeleteSong = onDeleteSong,
-                                favouriteIds = favouriteIds,
-                                onToggleFavourite = onToggleFavourite,
-                                currentSongId = playerState.currentSong?.id,
-                                isPlaying = playerState.isPlaying,
-                            )
+                            libraryDetail()
                         }
-                        composable<ArtistDetailRoute> { backStackEntry ->
-                            val route = backStackEntry.toRoute<ArtistDetailRoute>()
+                        composable<ArtistDetailRoute> { entry ->
+                            val route = entry.toRoute<ArtistDetailRoute>()
                             LaunchedEffect(route.id) { onLibraryEvent(LibraryEvent.OpenArtist(route.id)) }
-                            LibraryDetailScreen(
-                                state = libraryState,
-                                onEvent = { event ->
-                                    when (event) {
-                                        LibraryEvent.Back -> { if (navController.previousBackStackEntry != null) navController.popBackStack() }
-                                        is LibraryEvent.OpenAlbum -> { onLibraryEvent(event); navController.navigateForward(AlbumDetailRoute(event.id)) }
-                                        is LibraryEvent.OpenArtist -> { onLibraryEvent(event); navController.navigateForward(ArtistDetailRoute(event.id)) }
-                                        is LibraryEvent.OpenGenre -> { onLibraryEvent(event); navController.navigateForward(GenreDetailRoute(event.id)) }
-                                        is LibraryEvent.OpenFolder -> { onLibraryEvent(event); navController.navigateForward(FolderDetailRoute(event.path)) }
-                                        else -> onLibraryEvent(event)
-                                    }
-                                },
-                                onSongClick = { song, list, source ->
-                                    val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                                    onPlaySong(list, index, source)
-                                },
-                                onAddToPlaylist = onAddToPlaylist,
-                                onPlayNext = onPlayNextSong,
-                                onShareSong = onShareSong,
-                                onDeleteSong = onDeleteSong,
-                                favouriteIds = favouriteIds,
-                                onToggleFavourite = onToggleFavourite,
-                                currentSongId = playerState.currentSong?.id,
-                                isPlaying = playerState.isPlaying,
-                            )
+                            libraryDetail()
                         }
-                        composable<GenreDetailRoute> { backStackEntry ->
-                            val route = backStackEntry.toRoute<GenreDetailRoute>()
+                        composable<GenreDetailRoute> { entry ->
+                            val route = entry.toRoute<GenreDetailRoute>()
                             LaunchedEffect(route.id) { onLibraryEvent(LibraryEvent.OpenGenre(route.id)) }
-                            LibraryDetailScreen(
-                                state = libraryState,
-                                onEvent = { event ->
-                                    when (event) {
-                                        LibraryEvent.Back -> { if (navController.previousBackStackEntry != null) navController.popBackStack() }
-                                        is LibraryEvent.OpenAlbum -> { onLibraryEvent(event); navController.navigateForward(AlbumDetailRoute(event.id)) }
-                                        is LibraryEvent.OpenArtist -> { onLibraryEvent(event); navController.navigateForward(ArtistDetailRoute(event.id)) }
-                                        is LibraryEvent.OpenGenre -> { onLibraryEvent(event); navController.navigateForward(GenreDetailRoute(event.id)) }
-                                        is LibraryEvent.OpenFolder -> { onLibraryEvent(event); navController.navigateForward(FolderDetailRoute(event.path)) }
-                                        else -> onLibraryEvent(event)
-                                    }
-                                },
-                                onSongClick = { song, list, source ->
-                                    val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                                    onPlaySong(list, index, source)
-                                },
-                                onAddToPlaylist = onAddToPlaylist,
-                                onPlayNext = onPlayNextSong,
-                                onShareSong = onShareSong,
-                                onDeleteSong = onDeleteSong,
-                                favouriteIds = favouriteIds,
-                                onToggleFavourite = onToggleFavourite,
-                                currentSongId = playerState.currentSong?.id,
-                                isPlaying = playerState.isPlaying,
-                            )
+                            libraryDetail()
                         }
-                        composable<FolderDetailRoute> { backStackEntry ->
-                            val route = backStackEntry.toRoute<FolderDetailRoute>()
+                        composable<FolderDetailRoute> { entry ->
+                            val route = entry.toRoute<FolderDetailRoute>()
                             LaunchedEffect(route.path) { onLibraryEvent(LibraryEvent.OpenFolder(route.path)) }
-                            LibraryDetailScreen(
-                                state = libraryState,
-                                onEvent = { event ->
-                                    when (event) {
-                                        LibraryEvent.Back -> { if (navController.previousBackStackEntry != null) navController.popBackStack() }
-                                        is LibraryEvent.OpenAlbum -> { onLibraryEvent(event); navController.navigateForward(AlbumDetailRoute(event.id)) }
-                                        is LibraryEvent.OpenArtist -> { onLibraryEvent(event); navController.navigateForward(ArtistDetailRoute(event.id)) }
-                                        is LibraryEvent.OpenGenre -> { onLibraryEvent(event); navController.navigateForward(GenreDetailRoute(event.id)) }
-                                        is LibraryEvent.OpenFolder -> { onLibraryEvent(event); navController.navigateForward(FolderDetailRoute(event.path)) }
-                                        else -> onLibraryEvent(event)
-                                    }
-                                },
-                                onSongClick = { song, list, source ->
-                                    val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                                    onPlaySong(list, index, source)
-                                },
-                                onAddToPlaylist = onAddToPlaylist,
-                                onPlayNext = onPlayNextSong,
-                                onShareSong = onShareSong,
-                                onDeleteSong = onDeleteSong,
-                                favouriteIds = favouriteIds,
-                                onToggleFavourite = onToggleFavourite,
-                                currentSongId = playerState.currentSong?.id,
-                                isPlaying = playerState.isPlaying,
-                            )
+                            libraryDetail()
                         }
+
                         composable<PlaylistsRoute> {
-                            // Ensure list mode when returning to Playlists tab.
-                            LaunchedEffect(Unit) {
-                                if (playlistState.selectedId != null) {
-                                    onPlaylistEvent(PlaylistEvent.Back)
-                                }
-                            }
                             PlaylistScreen(
                                 state = playlistState,
+                                detailId = null,
                                 favouriteIds = favouriteIds,
                                 onToggleFavourite = onToggleFavourite,
                                 onEvent = { event ->
                                     when (event) {
-                                        is PlaylistEvent.Open -> {
-                                            onPlaylistEvent(event)
+                                        is PlaylistEvent.Open ->
                                             navController.navigateForward(PlaylistDetailRoute(event.id))
-                                        }
                                         else -> onPlaylistEvent(event)
                                     }
                                 },
@@ -450,26 +410,18 @@ fun RythmNavHost(
                                 isPlaying = playerState.isPlaying,
                             )
                         }
-                        composable<PlaylistDetailRoute> { backStackEntry ->
-                            val route = backStackEntry.toRoute<PlaylistDetailRoute>()
+                        composable<PlaylistDetailRoute> { entry ->
+                            val route = entry.toRoute<PlaylistDetailRoute>()
                             LaunchedEffect(route.playlistId) {
                                 onPlaylistEvent(PlaylistEvent.Open(route.playlistId))
                             }
                             PlaylistScreen(
                                 state = playlistState,
+                                detailId = route.playlistId,
+                                onBack = { navController.popBackStackSafely() },
                                 favouriteIds = favouriteIds,
                                 onToggleFavourite = onToggleFavourite,
-                                onEvent = { event ->
-                                    when (event) {
-                                        PlaylistEvent.Back -> {
-                                            onPlaylistEvent(event)
-                                            if (navController.previousBackStackEntry != null) {
-                                                navController.popBackStack()
-                                            }
-                                        }
-                                        else -> onPlaylistEvent(event)
-                                    }
-                                },
+                                onEvent = onPlaylistEvent,
                                 songById = songById,
                                 onSongClick = { song, list ->
                                     val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
@@ -485,6 +437,7 @@ fun RythmNavHost(
                                 isPlaying = playerState.isPlaying,
                             )
                         }
+
                         composable<FavouritesRoute> {
                             FavouritesScreen(
                                 state = favouritesState,
@@ -511,7 +464,7 @@ fun RythmNavHost(
                                 favouriteIds = favouriteIds,
                                 onToggleFavourite = onToggleFavourite,
                                 onEvent = onSearchEvent,
-                                onBack = { if (navController.previousBackStackEntry != null) navController.popBackStack() },
+                                onBack = { navController.popBackStackSafely() },
                                 onSongClick = { song, list ->
                                     val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
                                     onPlaySong(list, index, QueueSource.SEARCH)
@@ -531,8 +484,6 @@ fun RythmNavHost(
                 }
             }
 
-            // Player sheet overlays the whole root. The mini card floats above the measured
-            // bottom bar area (tab bar + nav inset when visible, or nav inset only when hidden).
             val miniBottomBarHeightPx = with(density) { animatedMiniBottomDp.toPx() }
             PlayerSheet(
                 state = playerState,

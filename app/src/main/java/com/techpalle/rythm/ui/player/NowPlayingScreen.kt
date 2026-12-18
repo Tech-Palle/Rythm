@@ -102,6 +102,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -119,6 +120,7 @@ import com.techpalle.rythm.ui.components.ActionButtonLayout
 import com.techpalle.rythm.ui.components.PlayerActionButton
 import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.theme.CinemaTokens
+import com.techpalle.rythm.ui.theme.ManropeFamily
 import com.techpalle.rythm.ui.theme.NowPlayingTokens
 import com.techpalle.rythm.ui.theme.RythmMotion
 import com.techpalle.rythm.ui.theme.favouriteTint
@@ -1161,6 +1163,7 @@ private fun LandscapeNowPlaying(
     geometry: PlayerGeometry,
     window: TrackWindow,
 ) {
+    val song = state.currentSong ?: return
     val density = LocalDensity.current
     val coverSize = with(density) { geometry.expandedArtSize.toDp() }
     val statusTop = with(density) { geometry.statusTop.toDp() }
@@ -1168,76 +1171,38 @@ private fun LandscapeNowPlaying(
     val leftInset = with(density) { geometry.leftInset.toDp() }
     val rightInset = with(density) { geometry.rightInset.toDp() }
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    // Same Cinema visual language as portrait: dark obsidian base + subtle artwork-derived glow.
     val artworkColors = rememberPlayerArtworkColors(
-        songId = state.currentSong?.id ?: 0L,
-        artworkUri = state.currentSong?.artworkUri,
-        isDark = isDark,
+        songId = song.id,
+        artworkUri = song.artworkUri,
+        isDark = true,
         colorScheme = MaterialTheme.colorScheme,
     )
     val tint by animateColorAsState(
         targetValue = artworkColors.container,
         animationSpec = RythmMotion.artworkTintCrossfade,
-        label = "playerTint",
+        label = "landscapeTint",
     )
-    val accent by animateColorAsState(
-        targetValue = artworkColors.accent,
-        animationSpec = RythmMotion.artworkTintCrossfade,
-        label = "playerAccent",
-    )
-    val baseSurface = MaterialTheme.colorScheme.surface
-
-    val controls: @Composable (Alignment.Horizontal) -> Unit = { horizontalAlignment ->
-        PlayerControls(
-            state = state,
-            positionMs = positionMs,
-            onEvent = onEvent,
-            isFavourite = isFavourite,
-            onToggleFavourite = onToggleFavourite,
-            sleepTimerState = sleepTimerState,
-            onOpenUpNext = onOpenUpNext,
-            onOpenSleepTimer = onOpenSleepTimer,
-            horizontalAlignment = horizontalAlignment,
-            accent = accent,
-            isLandscape = true,
-        )
-    }
 
     Box(
         Modifier
             .fillMaxSize()
             .drawBehind {
-                drawRect(baseSurface)
-                val glowAlpha = if (isDark) 0.22f else 0.10f
+                drawRect(CinemaTokens.Obsidian)
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            tint.copy(alpha = glowAlpha),
-                            tint.copy(alpha = glowAlpha * 0.35f),
+                            tint.copy(alpha = 0.22f),
+                            tint.copy(alpha = 0.08f),
                             Color.Transparent,
                         ),
-                        center = Offset(size.width * 0.5f, size.height * 0.42f),
-                        radius = size.minDimension * 0.95f,
+                        center = Offset(size.width * 0.25f, size.height * 0.50f),
+                        radius = size.maxDimension * 0.80f,
                     ),
                 )
                 drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            tint.copy(alpha = glowAlpha * 0.85f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.22f, size.height * 0.52f),
-                        radius = size.maxDimension * 0.75f,
-                    ),
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            tint.copy(alpha = glowAlpha * 0.60f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.92f, size.height * 0.92f),
-                        radius = size.maxDimension * 0.65f,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, CinemaTokens.Obsidian.copy(alpha = 0.35f)),
                     ),
                 )
             },
@@ -1258,31 +1223,82 @@ private fun LandscapeNowPlaying(
                     .padding(top = LANDSCAPE_ART_TOP_MARGIN_DP.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // LEFT: artwork slot aligned to PlayerGeometry (shared artwork is drawn by PlayerSheet).
                 Spacer(Modifier.width(LANDSCAPE_ART_START_DP.dp))
-                ArtworkFrame(
-                    size = coverSize,
-                    cornerRadius = NowPlayingTokens.ArtworkLandscapeCornerRadius,
+                Box(
+                    modifier = Modifier
+                        .size(coverSize)
+                        .clip(RoundedCornerShape(16.dp)),
                 ) {
+                    // Frame only; actual image is the shared PlayerSheet artwork.
                     ArtworkSwipeArea(
-                        modifier = Modifier
-                            .width(coverSize)
-                            .fillMaxHeight(),
+                        modifier = Modifier.fillMaxSize(),
                         window = window,
                         onSwipeNext = { onEvent(PlayerEvent.Next) },
                         onSwipePrevious = { onEvent(PlayerEvent.Previous) },
                     )
                 }
+
+                Spacer(Modifier.width(28.dp))
+
+                // RIGHT: same Cinema elements as portrait. Scrollable on short screens.
                 Box(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .widthIn(max = 448.dp)
-                        .padding(start = 40.dp, end = 24.dp),
+                        .widthIn(max = 520.dp)
+                        .padding(end = 24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    controls(Alignment.Start)
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Box(Modifier.size(48.dp))
+                            AudioBadge(album = song.album)
+                            GlassIconButton(
+                                icon = Icons.Filled.Bedtime,
+                                contentDescription = stringResource(R.string.sleep_timer),
+                                onClick = onOpenSleepTimer,
+                                stateDescription = stringResource(
+                                    if (sleepTimerState != SleepTimerState.Off) R.string.sleep_timer_on else R.string.sleep_timer_off,
+                                ),
+                                showDot = sleepTimerState != SleepTimerState.Off,
+                            )
+                        }
+
+                        CinemaContent(
+                            song = song,
+                            state = state,
+                            positionMs = positionMs,
+                            onEvent = onEvent,
+                            isFavourite = isFavourite,
+                            onToggleFavourite = onToggleFavourite,
+                            compact = false,
+                            startPadding = 0.dp,
+                            endPadding = 0.dp,
+                        )
+
+                        Spacer(Modifier.height(20.dp))
+
+                        CinemaDock(
+                            nextTitle = window.next?.title,
+                            onOpenUpNext = onOpenUpNext,
+                            startPadding = 0.dp,
+                            endPadding = 0.dp,
+                            bottomInset = 0.dp,
+                        )
+                    }
                 }
             }
+
             CollapseKnob(
                 onClick = onCollapse,
                 isLandscape = true,

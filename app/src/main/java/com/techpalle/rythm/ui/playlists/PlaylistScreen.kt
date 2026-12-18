@@ -1,5 +1,6 @@
 package com.techpalle.rythm.ui.playlists
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -125,10 +126,20 @@ private data class PlaylistSongHandlers(
     val onToggleFavourite: (Song) -> Unit,
 )
 
+/**
+ * One composable, two destinations. The ROUTE decides what is drawn, never shared state:
+ *  - detailId == null  -> the playlists LIST (used by PlaylistsRoute)
+ *  - detailId != null  -> the DETAIL of that playlist (used by PlaylistDetailRoute)
+ *
+ * Going back from detail is only a NavController pop (onBack). We never mutate shared state
+ * on the way out, so the screen can't change its content while the back animation runs.
+ */
 @Composable
 fun PlaylistScreen(
     state: PlaylistUiState,
     onEvent: (PlaylistEvent) -> Unit,
+    detailId: Long? = null,
+    onBack: () -> Unit = {},
     songById: (Long) -> Song? = { null },
     onSongClick: (Song, List<Song>) -> Unit = { _, _ -> },
     onGoToAlbum: (Album) -> Unit = {},
@@ -165,8 +176,6 @@ fun PlaylistScreen(
         }
     }
 
-    // Back is handled by NavHost when Playlist Details is a real destination.
-
     var showCreateDialog by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
     var showSongSortSheet by remember { mutableStateOf(false) }
@@ -177,13 +186,16 @@ fun PlaylistScreen(
 
     val editingId = state.editingId
     val editingPlaylist = state.playlists.firstOrNull { it.id == editingId }
+    val isEditingInList = detailId == null && editingId != null && editingPlaylist != null
+
+    // Legit in-screen state to dismiss first: system back closes the editor before leaving the tab.
+    BackHandler(enabled = isEditingInList) { onEvent(PlaylistEvent.ExitEdit) }
 
     val artworkLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
-        val id = state.selectedId
-        if (id != null && uri != null) {
-            onEvent(PlaylistEvent.SetArtwork(id, uri.toString()))
+        if (detailId != null && uri != null) {
+            onEvent(PlaylistEvent.SetArtwork(detailId, uri.toString()))
         }
     }
 
@@ -199,32 +211,30 @@ fun PlaylistScreen(
         onToggleFavourite = { song -> onToggleFavourite(song.id) },
     )
 
-    // NavHost already sits inside RythmNavHost's Scaffold padding. Applying another
-    // Scaffold here consumed the status-bar/nav-bar insets twice and left an
-    // unwanted gap above the header, so this screen uses a plain Box instead.
+    // NavHost already sits inside RythmNavHost's Scaffold padding, so this is a plain Box.
     Box(Modifier.fillMaxSize().background(screenPalette().background)) {
-        if (editingId != null && editingPlaylist != null) {
-            EditPlaylistScreen(
-                playlist = editingPlaylist,
-                songs = state.songs,
-                songById = songById,
-                onSave = { newName, newDescription, newArtwork, items ->
-                    onEvent(
-                        PlaylistEvent.SavePlaylist(
-                            editingId,
-                            newName,
-                            newDescription,
-                            newArtwork,
-                            items,
-                        ),
-                    )
-                },
-                onBack = { onEvent(PlaylistEvent.ExitEdit) },
-                onDelete = { onEvent(PlaylistEvent.Delete(editingId)) },
-            )
-        } else {
-            Column(Modifier.fillMaxSize()) {
-                if (state.selectedId == null) {
+        if (detailId == null) {
+            if (isEditingInList && editingId != null && editingPlaylist != null) {
+                EditPlaylistScreen(
+                    playlist = editingPlaylist,
+                    songs = state.songs,
+                    songById = songById,
+                    onSave = { newName, newDescription, newArtwork, items ->
+                        onEvent(
+                            PlaylistEvent.SavePlaylist(
+                                editingId,
+                                newName,
+                                newDescription,
+                                newArtwork,
+                                items,
+                            ),
+                        )
+                    },
+                    onBack = { onEvent(PlaylistEvent.ExitEdit) },
+                    onDelete = { onEvent(PlaylistEvent.Delete(editingId)) },
+                )
+            } else {
+                Column(Modifier.fillMaxSize()) {
                     StitchPlaylistsHeader { showCreateDialog = true }
                     PlaylistCountRow(
                         state = state,
@@ -240,20 +250,22 @@ fun PlaylistScreen(
                         onDeleteRequest = { deletePlaylistCandidate = it },
                         modifier = Modifier.weight(1f),
                     )
-                } else {
-                    PlaylistDetail(
-                        state = state,
-                        onEvent = onEvent,
-                        songById = songById,
-                        onSongClick = onSongClick,
-                        handlers = songHandlers,
-                        onSetArtwork = { artworkLauncher.launch(PickVisualMediaRequest()) },
-                        onSortSongs = { showSongSortSheet = true },
-                        currentSongId = currentSongId,
-                        modifier = Modifier.weight(1f),
-                    )
                 }
             }
+        } else {
+            PlaylistDetail(
+                playlistId = detailId,
+                state = state,
+                onBack = onBack,
+                onEvent = onEvent,
+                songById = songById,
+                onSongClick = onSongClick,
+                handlers = songHandlers,
+                onSetArtwork = { artworkLauncher.launch(PickVisualMediaRequest()) },
+                onSortSongs = { showSongSortSheet = true },
+                currentSongId = currentSongId,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
         SnackbarHost(
             snackbarHostState,
@@ -287,7 +299,7 @@ fun PlaylistScreen(
         )
     }
 
-    if (showSongSortSheet && state.selectedId != null) {
+    if (showSongSortSheet && detailId != null) {
         StitchSortSheet(
             title = stringResource(R.string.sort_songs),
             countText = countLabel(
@@ -852,7 +864,9 @@ private fun PlaylistCollage(
 
 @Composable
 private fun PlaylistDetail(
+    playlistId: Long,
     state: PlaylistUiState,
+    onBack: () -> Unit,
     onEvent: (PlaylistEvent) -> Unit,
     songById: (Long) -> Song?,
     onSongClick: (Song, List<Song>) -> Unit,
@@ -862,10 +876,14 @@ private fun PlaylistDetail(
     currentSongId: Long?,
     modifier: Modifier = Modifier,
 ) {
-    val id = state.selectedId ?: return
-    // Songs are already in the active sort order in state. Playing a tapped song
-    // or Play All therefore always follows exactly what the user sees.
-    val queueSongs = state.songs.filter { it.available }.mapNotNull { songById(it.songId) }
+    val id = playlistId
+    // The ViewModel loads songs for the last opened playlist. Only trust them when they
+    // belong to THIS route's playlist, so a stale list never flashes while loading.
+    val loaded = state.selectedId == id
+    val songs = if (loaded) state.songs else emptyList()
+    // Songs are already in the active sort order in state, so Play All and tapped-song
+    // playback always follow exactly what the user sees.
+    val queueSongs = songs.filter { it.available }.mapNotNull { songById(it.songId) }
     val playlist = state.playlists.firstOrNull { it.id == id }
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -884,14 +902,14 @@ private fun PlaylistDetail(
             contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
         ) {
             item(key = "hero") {
-                val collageUris = playlistCollageUris(state.songs, songById)
+                val collageUris = playlistCollageUris(songs, songById)
                 PlaylistHero(
                     artworkUri = playlist?.artworkUri,
                     collageUris = collageUris,
                     title = playlist?.name ?: "",
-                    songCount = state.songs.size,
+                    songCount = songs.size,
                     totalDurationMs = playlist?.totalDurationMs ?: 0L,
-                    onBack = { onEvent(PlaylistEvent.Back) },
+                    onBack = onBack,
                     onMenu = { menuExpanded = true },
                 )
             }
@@ -904,27 +922,29 @@ private fun PlaylistDetail(
                 )
             }
 
-            if (state.songs.isEmpty()) {
-                item(key = "empty") {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.playlist_empty),
-                            style = StitchType.body,
-                            color = screenPalette().secondaryText,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.playlist_empty_actions_hint),
-                            style = StitchType.meta,
-                            color = screenPalette().mutedText,
-                        )
+            if (songs.isEmpty()) {
+                if (loaded) {
+                    item(key = "empty") {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.playlist_empty),
+                                style = StitchType.body,
+                                color = screenPalette().secondaryText,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.playlist_empty_actions_hint),
+                                style = StitchType.meta,
+                                color = screenPalette().mutedText,
+                            )
+                        }
                     }
                 }
             } else {
-                itemsIndexed(state.songs, key = { _, item -> item.itemId }) { index, item ->
+                itemsIndexed(songs, key = { _, item -> item.itemId }) { index, item ->
                     val resolved = if (item.available) songById(item.songId) else null
                     PlaylistDetailSongRow(
                         song = resolved ?: snapshotSong(item),
@@ -948,15 +968,6 @@ private fun PlaylistDetail(
                 onDismissRequest = { menuExpanded = false },
                 containerColor = screenPalette().surface,
             ) {
-                DropdownMenuItem(
-                    onClick = {
-                        menuExpanded = false
-                        onEvent(PlaylistEvent.EnterEdit(id))
-                    },
-                    text = {
-                        Text(stringResource(R.string.edit_playlist), style = StitchType.body, color = screenPalette().primaryText)
-                    },
-                )
                 DropdownMenuItem(
                     onClick = {
                         menuExpanded = false
@@ -1155,13 +1166,10 @@ private fun HeroCircleButton(onClick: () -> Unit, content: @Composable () -> Uni
 }
 
 /**
- * Slow diagonal (north-east) drifting artwork tile grid for playlists with no
- * custom artwork. Offset is driven by an infinite transition and applied via
- * graphicsLayer (no recomposition per frame). Pauses when the screen is not
- * visible via [rememberInfiniteTransition] lifecycle.
- *
- * The grid is symmetrically padded (leading/trailing) and clipped to the padded
- * area so tiles never spill into the side margins while the drift stays seamless.
+ * Slow diagonal drifting artwork tile grid for playlists with no custom artwork.
+ * Full-bleed (no leading/trailing padding): tiles are clipped by screen edges.
+ * Offset is driven by an infinite transition and applied via graphicsLayer
+ * (no recomposition per frame).
  */
 @Composable
 private fun PlaylistArtworkCarousel(uris: List<String?>, modifier: Modifier = Modifier) {
@@ -1169,7 +1177,7 @@ private fun PlaylistArtworkCarousel(uris: List<String?>, modifier: Modifier = Mo
         val base = if (uris.isEmpty()) listOf<String?>(null) else uris.distinct().ifEmpty { listOf(null) }
         buildList {
             var i = 0
-            while (size < 36) {
+            while (size < 120) {
                 add(base[i % base.size])
                 i++
             }
@@ -1180,31 +1188,32 @@ private fun PlaylistArtworkCarousel(uris: List<String?>, modifier: Modifier = Mo
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 24000, easing = LinearEasing),
+            animation = tween(durationMillis = 26000, easing = LinearEasing),
         ),
         label = "carouselProgress",
     )
-    val horizontalPadding = 20.dp
-    val gap = 8.dp
-    val cols = 4
     Box(modifier.clip(RectangleShape)) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-            val available = maxWidth - horizontalPadding * 2
-            val tile = ((available - gap * (cols - 1)) / cols).coerceAtLeast(56.dp)
+            val gap = 10.dp
+            // ~2.3-2.5 tiles visible across (tile ~40-45% of width).
+            val tile = (maxWidth * 0.42f).coerceAtLeast(140.dp)
+            val corner = (tile * 0.11f).coerceIn(14.dp, 18.dp)
             val tilePx = with(LocalDensity.current) { (tile + gap).toPx() }
-            val offsetPx = -(progress * tilePx)
-            val rows = 10
-            // Clip the drifting grid to the padded content area (no spill into margins).
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = horizontalPadding)
-                    .clip(RoundedCornerShape(16.dp))
-            ) {
+            // Seamless loop: move by exactly one tile+gap and wrap via modulo in layout.
+            val offsetPx = progress * tilePx
+            val cols = 6
+            val rows = 8
+            // Full-bleed: no horizontal padding; clip at screen edges.
+            Box(Modifier.fillMaxSize().clip(RectangleShape)) {
                 Column(
                     Modifier.graphicsLayer {
-                        // Continuous vertical drift (upward), seamless modulo loop.
-                        translationY = offsetPx
+                        rotationZ = -16f
+                        translationX = -offsetPx * 0.85f
+                        translationY = -offsetPx
+                        // Scale up so rotation doesn't reveal empty corners.
+                        scaleX = 1.35f
+                        scaleY = 1.35f
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.2f, 0.2f)
                     },
                 ) {
                     for (r in 0 until rows) {
@@ -1215,9 +1224,9 @@ private fun PlaylistArtworkCarousel(uris: List<String?>, modifier: Modifier = Mo
                                     artworkUri = art,
                                     contentDescription = null,
                                     modifier = Modifier
-                                        .padding(end = if (c == cols - 1) 0.dp else gap, bottom = gap)
+                                        .padding(end = gap, bottom = gap)
                                         .size(tile)
-                                        .clip(RoundedCornerShape(12.dp)),
+                                        .clip(RoundedCornerShape(corner)),
                                 )
                             }
                         }
@@ -1353,49 +1362,6 @@ private fun playlistSongSortSheetOptions(): List<StitchSortOption> = listOf(
         Icons.Filled.Schedule,
     ),
 )
-
-@Composable
-private fun PlaylistSongGridItem(
-    item: PlaylistSong,
-    song: Song,
-    isCurrent: Boolean,
-    isFavourite: Boolean,
-    handlers: PlaylistSongHandlers,
-    onClick: () -> Unit,
-    onRemove: () -> Unit,
-) {
-    // Same Stitch cell (thumbnail, title/artist/duration, 48dp overflow) used
-    // by Library detail rows, so grid and list views stay visually consistent.
-    // No inline delete icon: removal lives in the shared song options sheet.
-    StitchSongRow(
-        song = song,
-        isPlaying = isCurrent,
-        showFavourite = false,
-        isFavourite = isFavourite,
-        moreButton = {
-            SongRowOverflow(
-                song = song,
-                onPlayNext = handlers.onPlayNext,
-                onGoToAlbum = handlers.onGoToAlbum,
-                onGoToArtist = handlers.onGoToArtist,
-                onAddToPlaylist = handlers.onAddToPlaylist,
-                onDetails = handlers.onDetails,
-                onShare = handlers.onShare,
-                onDelete = handlers.onDelete,
-                onRemoveFromPlaylist = { onRemove() },
-                isFavourite = isFavourite,
-                onToggleFavourite = if (item.available) handlers.onToggleFavourite else null,
-                playlistSong = item,
-                onMoveUp = null,
-                onMoveDown = null,
-                tint = screenPalette().secondaryText,
-            )
-        },
-        onPlay = onClick,
-        onFavourite = { handlers.onToggleFavourite(song) },
-        onMore = {},
-    )
-}
 
 @Composable
 private fun NameDialog(
