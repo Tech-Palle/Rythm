@@ -141,6 +141,8 @@
     <string name="sort">Sort</string>
     <string name="ascending">Ascending</string>
     <string name="apply">Apply</string>
+    <string name="sort_selected">Selected</string>
+    <string name="sort_not_selected">Not selected</string>
     <string name="added_to_playlist">Added to playlist</string>
     <string name="sort_albums">Sort albums</string>
     <string name="sort_artists">Sort artists</string>
