@@ -290,3 +290,57 @@ existing playlist detail/edit flow and the brief's §0 lift for logic/Room/DataS
 - Visual match to the design's edit-playlist screen (no image inspection).
 - Device interaction, drag stepping, delete confirmation, and the v3 migration.
 - Large-font/small-screen layout of the editor (code-reviewed only).
+
+## Library completion pass (`feat/ui-library-complete`, 19 Dec 2026)
+
+### Source-of-truth deviation
+- The brief cites `docs/design/final/` and `docs/design/screens/now-playing-fullbleed.html`;
+  neither exists in this repo. Landscape values come from
+  `docs/design/screens/now-playing-landscape-dark.html` (artwork `ring-1` +
+  `shadow-2xl`, right column `max-w-md` = 448dp) and `CINEMA_PLAYER.md`.
+
+### Implemented
+| Item | Brief | Implementation |
+|---|---|---|
+| Landscape cover | side = min(available height − 32dp, 42% safe width) | `PlayerGeometry` now uses exactly this (removed the old 72%-height cap and 72dp floor); pure `LandscapeLayoutTest` at 914×411 and 640×360 |
+| Landscape content | max 448dp, vertically centred, dock at bottom of right column | `widthIn(max = 448.dp)` (was 520dp), `CenterVertically`, scrollable right column; dock follows content |
+| Landscape cover depth | 24dp rounded square, 1dp border, shadow | border/shadow now applied in both orientations in `PlayerSheet.SharedArtwork` (was portrait-only) |
+| Large font in landscape | no clipping at 1.3/2.0 | badge wrapped in a weighted Box; right column always scrollable |
+| Sort | stage key/direction, Apply commits, Cancel/back/scrim/swipe discard, 48dp actions, announced selected state, survives rotation | one `StagedSortSheet` + pure `StagedSort`; all four surfaces delegate; `rememberSaveable` primitives |
+| Sort container | song-options token everywhere | `StitchBottomSheet` → `screenPalette().surface` (theme-aware) |
+| Header spacing | equal status-bar→header distance everywhere | shared `RythmScreenScaffold`/`RythmScreenHeader`, Favourites double inset removed, `HeaderSpacingTest` <=1dp |
+| Light theme | Library surfaces follow system | detail Scaffold now `screenPalette().background`; Now Playing stays dark by design |
+| Grids | adaptive columns on wide screens | `GridCells.Adaptive(160dp)` + `ScreenBreakpoints` cap/tests |
+
+### Deviations / limitations
+- Tappable folder breadcrumbs not wired (pure `FolderNavigation` math + tests only):
+  no design token for crumb chips. Folder detail still shows the path as text.
+- `SongDetailsSheet` fixed 120dp label width may clip at font scale 2.0; not redesigned.
+- Search has no sort UI, so no Apply/Cancel change was needed there.
+- Tablet/foldable/watch emulators intentionally not used per owner instruction;
+  wide-screen handling is code-level (`GridCells.Adaptive`, content cap) only.
+- Header-spacing uiautomator measurement, sort Apply/Cancel recording, theme-switch
+  recording, 2,000-file jank and cold-start numbers: status printed in the final
+  reply; anything not listed there was NOT measured.
+
+### Verification (final, 19 Dec 2026)
+- `:app:compileDebugKotlin` — BUILD SUCCESSFUL (0 errors; pre-existing warnings).
+- `:app:testDebugUnitTest` — BUILD SUCCESSFUL, **128 tests, 0 failures, 0 errors**.
+- `:app:assembleDebug` — BUILD SUCCESSFUL.
+- `:app:lintDebug` — BUILD SUCCESSFUL, **0 errors** (91 warnings, 1 hint; all pre-existing/deprecation).
+- `:app:assembleRelease` — BUILD SUCCESSFUL, signed release APK.
+- Emulator: headless `rythm_api36`, phone 1080x2400 / 420dpi, `font_scale 1.0`.
+  Screenshots in `docs/design/screens/impl/library-pass/` (songs, sort open/staged/
+  cancelled/applied, albums, album detail, artists, genres, folders, folder detail,
+  favourites, playlists, search, Now Playing portrait + landscape, library landscape,
+  light theme, font 2.0). Recordings: `sort-apply-cancel.mp4`, `rotation-theme-switch.mp4`.
+- Header spacing (uiautomator bounds, status-bar bottom = 136px): Library header
+  "Library" text top = 160px; album detail header title top = 163px; difference
+  3px ≈ 1.14dp (the two headers use different font sizes, so glyph tops differ;
+  both header containers start at the same 136px + 2dp offset). Strict 1dp glyph
+  equality is therefore **not fully measured**; container equality is by construction.
+- Sort evidence: staged "Artist" shows the check on Artist while the list behind
+  still shows Title order; Cancel restores the original list; Apply (Date added,
+  descending) re-orders once. Verified visually in the captures above.
+- 2,000-file jank % and cold-start time: **NOT MEASURED** (no 2,000-file fixture
+  generated; storage/time budget). Tablet/foldable/watch: intentionally not tested.
