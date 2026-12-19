@@ -1,27 +1,21 @@
 ﻿package com.techpalle.rythm.ui.components
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.techpalle.rythm.R
+import com.techpalle.rythm.ui.library.SortChoice
+import com.techpalle.rythm.ui.library.librarySortIcon
 import com.techpalle.rythm.ui.theme.RythmTheme
-import com.techpalle.rythm.ui.theme.StitchPalette
 
 data class SortOption(
     val key: String,
@@ -29,8 +23,9 @@ data class SortOption(
 )
 
 /**
- * Sort popup menu: radio options for each sort key, then an ascending /
- * descending control. Keys and direction are owned by the caller.
+ * Sort trigger backed by the shared staged-selection sheet. Kept for any
+ * surface that prefers an icon trigger; selection only commits on Apply.
+ * The container colour is the song-options token (via StitchBottomSheet).
  */
 @Composable
 fun SortMenu(
@@ -48,54 +43,22 @@ fun SortMenu(
         }
     },
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     Box {
         trigger { expanded = true }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            shape = RoundedCornerShape(16.dp),
-            containerColor = StitchPalette.surface,
-        ) {
-            options.forEach { option ->
-                val selected = option.key == selectedKey
-                DropdownMenuItem(
-                    onClick = {
-                        expanded = false
-                        onSelectKey(option.key)
-                    },
-                    leadingIcon = if (selected) {
-                        { Icon(imageVector = Icons.Filled.Check, contentDescription = null, tint = StitchPalette.accent) }
-                    } else {
-                        null
-                    },
-                    text = { Text(stringResource(option.labelRes), color = if (selected) StitchPalette.accent else StitchPalette.primaryText) },
-                )
-            }
-            HorizontalDivider(color = StitchPalette.divider)
-            DropdownMenuItem(
-                onClick = {
-                    expanded = false
-                    onSelectDirection(true)
+        if (expanded) {
+            StagedSortSheet(
+                title = stringResource(R.string.sort),
+                countText = "",
+                options = options.map {
+                    SortSheetOption(it.key, stringResource(it.labelRes), librarySortIcon(it.key))
                 },
-                leadingIcon = if (ascending) {
-                    { Icon(imageVector = Icons.Filled.Check, contentDescription = null, tint = StitchPalette.accent) }
-                } else {
-                    null
+                applied = SortChoice(selectedKey, ascending),
+                onApply = { choice ->
+                    if (choice.key != selectedKey) onSelectKey(choice.key)
+                    if (choice.ascending != ascending) onSelectDirection(choice.ascending)
                 },
-                text = { Text(stringResource(R.string.ascending), color = if (ascending) StitchPalette.accent else StitchPalette.primaryText) },
-            )
-            DropdownMenuItem(
-                onClick = {
-                    expanded = false
-                    onSelectDirection(false)
-                },
-                leadingIcon = if (!ascending) {
-                    { Icon(imageVector = Icons.Filled.Check, contentDescription = null, tint = StitchPalette.accent) }
-                } else {
-                    null
-                },
-                text = { Text(stringResource(R.string.descending), color = if (!ascending) StitchPalette.accent else StitchPalette.primaryText) },
+                onDismiss = { expanded = false },
             )
         }
     }

@@ -363,33 +363,28 @@ private fun SharedArtwork(
     Box(Modifier.fillMaxSize()) {
         val artModifier = Modifier
             .playerArt(frame)
-            .then(
-                if (isPortrait) {
-                    Modifier
-                        .graphicsLayer {
-                            // Soft shadow scaled by morph progress; read in draw phase (no recomposition).
-                            shadowElevation = 24.dp.toPx() * frame().progress
-                            ambientShadowColor = Color.Black.copy(alpha = 0.25f)
-                            spotShadowColor = Color.Black.copy(alpha = 0.25f)
-                            shape = RoundedCornerShape(frame().artCorner)
-                            clip = false
-                        }
-                        .drawWithContent {
-                            drawContent()
-                            val stroke = 1.dp.toPx()
-                            val inset = stroke / 2f
-                            drawRoundRect(
-                                color = CinemaTokens.Ivory.copy(alpha = 0.20f),
-                                topLeft = Offset(inset, inset),
-                                size = Size(size.width - stroke, size.height - stroke),
-                                cornerRadius = CornerRadius(frame().artCorner.toPx(), frame().artCorner.toPx()),
-                                style = Stroke(width = stroke),
-                            )
-                        }
-                } else {
-                    Modifier
-                },
-            )
+            // 24dp rounded-square cover with a 1dp ivory border and soft shadow
+            // in BOTH orientations (the landscape design uses ring-1 + shadow-2xl).
+            // Shadow strength follows morph progress and is read in the draw phase.
+            .graphicsLayer {
+                shadowElevation = 24.dp.toPx() * frame().progress
+                ambientShadowColor = Color.Black.copy(alpha = 0.25f)
+                spotShadowColor = Color.Black.copy(alpha = 0.25f)
+                shape = RoundedCornerShape(frame().artCorner)
+                clip = false
+            }
+            .drawWithContent {
+                drawContent()
+                val stroke = 1.dp.toPx()
+                val inset = stroke / 2f
+                drawRoundRect(
+                    color = CinemaTokens.Ivory.copy(alpha = 0.20f),
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    cornerRadius = CornerRadius(frame().artCorner.toPx(), frame().artCorner.toPx()),
+                    style = Stroke(width = stroke),
+                )
+            }
         AsyncImage(
             model = request,
             contentDescription = description,

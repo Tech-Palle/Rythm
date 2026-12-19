@@ -1246,23 +1246,29 @@ private fun LandscapeNowPlaying(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .widthIn(max = 520.dp)
+                        .widthIn(max = LandscapeLayout.CONTENT_MAX_DP.dp)
                         .padding(end = 24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(vertical = 8.dp),
-                    ) {
+                    Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = 8.dp),
+                        ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Box(Modifier.size(48.dp))
-                            AudioBadge(album = song.album)
+                            // Weighted badge gives large-font text slack so it
+                            // cannot crowd the 48dp buttons at font scale 2.0.
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                AudioBadge(album = song.album)
+                            }
                             GlassIconButton(
                                 icon = Icons.Filled.Bedtime,
                                 contentDescription = stringResource(R.string.sleep_timer),
@@ -1286,8 +1292,10 @@ private fun LandscapeNowPlaying(
                             endPadding = 0.dp,
                         )
 
-                        Spacer(Modifier.height(20.dp))
-
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        // Dock is pinned to the bottom of the right column; only
+                        // the content above it scrolls at large font sizes.
                         CinemaDock(
                             nextTitle = window.next?.title,
                             onOpenUpNext = onOpenUpNext,

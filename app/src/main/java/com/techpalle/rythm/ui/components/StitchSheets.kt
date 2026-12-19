@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.ui.library.SortChoice
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.screenPalette
@@ -44,9 +45,10 @@ data class StitchSortOption(
 )
 
 /**
- * Dark Stitch sort bottom sheet: Playfair title with count, an
- * Ascending/Descending pill pair, a check-marked option list and
- * Cancel / Apply actions. The host owns sort state and applies it on Apply.
+ * Stitch sort bottom sheet for Playlists and Playlist songs. Selection is
+ * staged by [StagedSortSheet]; host callbacks fire only on Apply. The
+ * signature is kept unchanged so the existing PlaylistScreen call sites and
+ * DataStore persistence continue to work.
  */
 @Composable
 fun StitchSortSheet(
@@ -60,101 +62,18 @@ fun StitchSortSheet(
     onCancel: () -> Unit,
     onApply: () -> Unit,
 ) {
-    StitchBottomSheet(onDismiss = onCancel) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = StitchType.screenTitle,
-                color = screenPalette().primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = countText,
-                style = StitchType.body,
-                color = screenPalette().secondaryText,
-                maxLines = 1,
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StitchPill(
-                label = stringResource(R.string.ascending),
-                filled = ascending,
-                onClick = { onAscendingChange(true) },
-                modifier = Modifier.weight(1f),
-            )
-            StitchPill(
-                label = stringResource(R.string.descending),
-                filled = !ascending,
-                onClick = { onAscendingChange(false) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        options.forEach { option ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = { onSelect(option.key) })
-                    .padding(vertical = 12.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = option.icon,
-                    contentDescription = null,
-                    tint = screenPalette().secondaryText,
-                    modifier = Modifier.width(22.dp).height(22.dp),
-                )
-                Spacer(Modifier.width(16.dp))
-                Text(
-                    text = option.label,
-                    style = StitchType.body,
-                    color = screenPalette().primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (option.key == selectedKey) {
-                    Spacer(Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.Filled.Check,
-                        contentDescription = null,
-                        tint = screenPalette().accent,
-                        modifier = Modifier.width(20.dp).height(20.dp),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            StitchPill(
-                label = stringResource(R.string.cancel),
-                filled = false,
-                onClick = onCancel,
-                modifier = Modifier.weight(1f),
-            )
-            StitchPill(
-                label = "Apply",
-                filled = true,
-                onClick = onApply,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-    }
+    StagedSortSheet(
+        title = title,
+        countText = countText,
+        options = options.map { SortSheetOption(it.key, it.label, it.icon) },
+        applied = SortChoice(selectedKey, ascending),
+        onApply = { choice ->
+            if (choice.key != selectedKey) onSelect(choice.key)
+            if (choice.ascending != ascending) onAscendingChange(choice.ascending)
+            onApply()
+        },
+        onDismiss = onCancel,
+    )
 }
 
 /**

@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,8 @@ import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.QueueSource
 import com.techpalle.rythm.ui.components.SongActionDialogs
+import com.techpalle.rythm.ui.components.SortSheetOption
+import com.techpalle.rythm.ui.components.StagedSortSheet
 import com.techpalle.rythm.ui.components.StitchActionRow
 import com.techpalle.rythm.ui.components.StitchBottomSheet
 import com.techpalle.rythm.ui.components.StitchCountActions
@@ -58,6 +61,8 @@ import com.techpalle.rythm.ui.components.StitchSongRow
 import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.library.LibrarySort
+import com.techpalle.rythm.ui.library.SortChoice
+import com.techpalle.rythm.ui.library.librarySortIcon
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
@@ -84,7 +89,7 @@ fun FavouritesScreen(
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
     var moreSong by remember { mutableStateOf<Song?>(null) }
-    var showSortSheet by remember { mutableStateOf(false) }
+    var showSortSheet by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val removedMessage = stringResource(R.string.removed_from_favourites)
@@ -115,6 +120,8 @@ fun FavouritesScreen(
 
     Scaffold(
         containerColor = screenPalette().background,
+        // RythmNavHost already consumed the status-bar inset exactly once.
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
                 Snackbar(
@@ -304,9 +311,7 @@ private fun FavouritesHeader(modifier: Modifier = Modifier) {
     }
 }
 
-/** Sort options and direction in a dark Stitch bottom sheet, wired to the same
- * FavouriteEvent sort events used by the old popup menu. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Favourites sort: staged selection with Apply/Cancel via the shared sheet. */
 @Composable
 private fun StitchSortSheet(
     options: List<SortOption>,
@@ -316,64 +321,19 @@ private fun StitchSortSheet(
     onSelectKey: (String) -> Unit,
     onSelectDirection: (Boolean) -> Unit,
 ) {
-    StitchBottomSheet(onDismiss = onDismiss) {
-        Text(
-            text = stringResource(R.string.sort),
-            style = StitchType.sectionTitle,
-            color = screenPalette().primaryText,
-        )
-        Spacer(Modifier.height(4.dp))
-        options.forEach { option ->
-            val selected = option.key == selectedKey
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                        onDismiss()
-                        onSelectKey(option.key)
-                    }
-                    .padding(vertical = 12.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                    if (selected) {
-                        Icon(
-                            Icons.Filled.Check,
-                            contentDescription = null,
-                            tint = screenPalette().accent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = stringResource(option.labelRes),
-                    style = StitchType.body,
-                    color = if (selected) screenPalette().accent else screenPalette().primaryText,
-                )
-            }
-        }
-        StitchSheetDivider()
-        StitchActionRow(
-            icon = Icons.Filled.KeyboardArrowUp,
-            label = stringResource(R.string.ascending),
-            tint = if (ascending) screenPalette().accent else screenPalette().primaryText,
-            onClick = {
-                onDismiss()
-                onSelectDirection(true)
-            },
-        )
-        StitchActionRow(
-            icon = Icons.Filled.KeyboardArrowDown,
-            label = stringResource(R.string.descending),
-            tint = if (!ascending) screenPalette().accent else screenPalette().primaryText,
-            onClick = {
-                onDismiss()
-                onSelectDirection(false)
-            },
-        )
-    }
+    StagedSortSheet(
+        title = stringResource(R.string.sort),
+        countText = "",
+        options = options.map {
+            SortSheetOption(it.key, stringResource(it.labelRes), librarySortIcon(it.key))
+        },
+        applied = SortChoice(selectedKey, ascending),
+        onApply = { choice ->
+            if (choice.key != selectedKey) onSelectKey(choice.key)
+            if (choice.ascending != ascending) onSelectDirection(choice.ascending)
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable
