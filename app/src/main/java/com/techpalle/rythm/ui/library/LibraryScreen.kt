@@ -88,7 +88,7 @@ import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.ui.components.RythmScreenHeader
 import com.techpalle.rythm.ui.components.RythmScreenScaffold
-import com.techpalle.rythm.ui.components.SlidingCapsuleTabs
+import com.techpalle.rythm.ui.library.LibraryTabStrip
 import com.techpalle.rythm.ui.components.LocalAddToQueue
 import com.techpalle.rythm.ui.components.DetailTopBar
 import com.techpalle.rythm.ui.components.LargeTitleHeader
@@ -290,10 +290,9 @@ private fun LibraryHome(
             title = stringResource(R.string.library_title),
             progress = { headerProgress },
             onSearchClick = onSearchClick,
-            subtitle = countText,
             reducedMotion = !animationsEnabled,
         )
-        SlidingCapsuleTabs(
+        LibraryTabStrip(
             labels = TAB_LABELS,
             selectedIndex = pagerState.currentPage,
             position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
@@ -307,7 +306,6 @@ private fun LibraryHome(
                 }
                 onEvent(LibraryEvent.SelectTab(page))
             },
-            reducedMotion = !animationsEnabled,
         )
         LibraryActionHeader(
             countText = countText,

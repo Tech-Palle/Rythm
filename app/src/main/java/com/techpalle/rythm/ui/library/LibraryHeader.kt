@@ -158,6 +158,8 @@ fun LibraryTabStrip(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** Continuous pager position (page + offsetFraction) for finger-following animation. */
+    position: (() -> Float)? = null,
 ) {
     val palette = libraryPalette()
     val pillHeight = 34.dp
@@ -167,16 +169,37 @@ fun LibraryTabStrip(
     val tabBounds = remember { mutableStateMapOf<Int, Pair<Int, Int>>() } // x, width in px
 
     val target = tabBounds[selectedIndex]
-    val indicatorOffset by animateIntOffsetAsState(
+    val animatedOffset by animateIntOffsetAsState(
         targetValue = IntOffset(target?.first ?: 0, 0),
         animationSpec = spring(stiffness = 520f, dampingRatio = 0.82f),
         label = "tabIndicatorOffset",
     )
-    val indicatorWidth by animateDpAsState(
+    val animatedWidth by animateDpAsState(
         targetValue = with(density) { (target?.second ?: 0).toDp() },
         animationSpec = spring(stiffness = 520f, dampingRatio = 0.82f),
         label = "tabIndicatorWidth",
     )
+
+    // When a continuous pager position is provided, follow the finger 1:1; otherwise use spring.
+    val pos = position?.invoke()
+    val indicatorOffset = if (pos != null) {
+        val base = pos.toInt().coerceIn(0, labels.lastIndex.coerceAtLeast(0))
+        val next = (base + 1).coerceIn(0, labels.lastIndex.coerceAtLeast(0))
+        val frac = (pos - base).coerceIn(0f, 1f)
+        val b = tabBounds[base]
+        val n = tabBounds[next]
+        if (b != null && n != null) {
+            IntOffset((b.first + (n.first - b.first) * frac).roundToInt(), 0)
+        } else animatedOffset
+    } else animatedOffset
+    val indicatorWidth = if (pos != null) {
+        val base = pos.toInt().coerceIn(0, labels.lastIndex.coerceAtLeast(0))
+        val next = (base + 1).coerceIn(0, labels.lastIndex.coerceAtLeast(0))
+        val frac = (pos - base).coerceIn(0f, 1f)
+        val b = tabBounds[base]
+        val n = tabBounds[next]
+        if (b != null && n != null) with(density) { (b.second + (n.second - b.second) * frac).toDp() } else animatedWidth
+    } else animatedWidth
 
     Box(modifier.fillMaxWidth()) {
         Box(
@@ -185,7 +208,44 @@ fun LibraryTabStrip(
                 .horizontalScroll(scrollState)
                 .padding(start = HeaderSide, end = HeaderSide, top = 6.dp, bottom = 10.dp),
         ) {
-            if (target != null) {
+            // 1) Unselected chip fills/borders (behind indicator) - preserves previous design.
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                labels.forEachIndexed { index, _ ->
+                    val selected = index == selectedIndex
+                    Box(
+                        Modifier
+                            .height(pillHeight)
+                            .onGloballyPositioned { coords ->
+                                val pPos = coords.positionInParent()
+                                tabBounds[index] = pPos.x.roundToInt() to coords.size.width
+                            }
+                            .glassSurface(
+                                shape = RoundedCornerShape(999.dp),
+                                fill = if (selected) Color.Transparent else palette.tabUnselectedFill,
+                                borderColor = if (selected) Color.Transparent else palette.glassBorder,
+                                highlightColor = if (selected) Color.Transparent else palette.glassHighlight,
+                                elevation = 0.dp,
+                            )
+                            .padding(horizontal = 18.dp),
+                    ) {
+                        // size placeholder (text drawn in top layer)
+                        Text(
+                            text = stringResource(labels[index]),
+                            fontFamily = OutfitFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = fontSize,
+                            color = Color.Transparent,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            // 2) Moving indicator above fills, below labels (fixes z-order bug).
+            if (tabBounds[selectedIndex] != null) {
                 Box(
                     Modifier
                         .offset { indicatorOffset }
@@ -201,32 +261,31 @@ fun LibraryTabStrip(
                 )
             }
 
+            // 3) Labels on top.
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 labels.forEachIndexed { index, labelRes ->
-                    val selected = index == selectedIndex
                     val interactionSource = remember { MutableInteractionSource() }
+                    val targetSelected = if (pos != null) {
+                        val base = pos.toInt().coerceIn(0, labels.lastIndex.coerceAtLeast(0))
+                        val next = (base + 1).coerceIn(0, labels.lastIndex.coerceAtLeast(0))
+                        val frac = (pos - base).coerceIn(0f, 1f)
+                        when (index) {
+                            base -> 1f - frac
+                            next -> frac
+                            else -> 0f
+                        } > 0.5f
+                    } else index == selectedIndex
                     val textColor by animateColorAsState(
-                        targetValue = if (selected) palette.onAccent else palette.tabUnselectedText,
+                        targetValue = if (targetSelected) palette.onAccent else palette.tabUnselectedText,
                         animationSpec = androidx.compose.animation.core.tween(180),
                         label = "libraryTabTextColor",
                     )
                     Box(
                         Modifier
                             .height(pillHeight)
-                            .onGloballyPositioned { coords ->
-                                val pos = coords.positionInParent()
-                                tabBounds[index] = pos.x.roundToInt() to coords.size.width
-                            }
-                            .glassSurface(
-                                shape = RoundedCornerShape(999.dp),
-                                fill = if (selected) Color.Transparent else palette.tabUnselectedFill,
-                                borderColor = if (selected) Color.Transparent else palette.glassBorder,
-                                highlightColor = if (selected) Color.Transparent else palette.glassHighlight,
-                                elevation = 0.dp,
-                            )
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null,
