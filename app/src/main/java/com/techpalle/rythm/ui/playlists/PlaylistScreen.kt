@@ -62,8 +62,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
+import com.techpalle.rythm.ui.components.LocalSnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -155,7 +154,7 @@ fun PlaylistScreen(
     favouriteIds: Set<Long> = emptySet(),
     onToggleFavourite: (Long) -> Unit = {},
 ) {
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
     LaunchedEffect(state.snackbar) {
         state.snackbar?.let {
             snackbarHostState.showSnackbar(it)
@@ -269,12 +268,6 @@ fun PlaylistScreen(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        SnackbarHost(
-            snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = LocalMiniPlayerInset.current + 16.dp),
-        )
     }
 
     if (showSortSheet) {

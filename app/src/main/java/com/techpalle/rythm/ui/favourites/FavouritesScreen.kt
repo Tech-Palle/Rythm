@@ -124,16 +124,7 @@ fun FavouritesScreen(
         containerColor = screenPalette().background,
         // RythmNavHost already consumed the status-bar inset exactly once.
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        snackbarHost = {
-            SnackbarHost(snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = screenPalette().surfaceHigh,
-                    contentColor = screenPalette().primaryText,
-                    actionColor = screenPalette().accent,
-                )
-            }
-        },
+        snackbarHost = { com.techpalle.rythm.ui.components.RythmSnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
             modifier = Modifier
