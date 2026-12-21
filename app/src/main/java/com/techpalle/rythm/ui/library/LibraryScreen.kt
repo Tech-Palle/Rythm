@@ -380,7 +380,17 @@ private fun LibraryHome(
                                             if (albumSongs.isNotEmpty()) onSongClick(albumSongs.first(), albumSongs, QueueSource.ALBUM)
                                         },
                                     ) { onEvent(LibraryEvent.OpenAlbum(it)) }
-                                    LibraryViewMode.LIST -> AlbumList(albums, songs, albumsListState) { onEvent(LibraryEvent.OpenAlbum(it)) }
+                                    LibraryViewMode.LIST -> AlbumList(
+                                        albums = albums,
+                                        songs = songs,
+                                        currentSongId = currentSongId,
+                                        isPlaying = isPlaying,
+                                        listState = albumsListState,
+                                        onPlayAlbum = { album ->
+                                            val albumSongs = songs.filter { it.albumId == album.id }
+                                            if (albumSongs.isNotEmpty()) onSongClick(albumSongs.first(), albumSongs, QueueSource.ALBUM)
+                                        },
+                                    ) { onEvent(LibraryEvent.OpenAlbum(it)) }
                                 }
                             }
                             2 -> ArtistList(artists, artistsListState) { onEvent(LibraryEvent.OpenArtist(it)) }
@@ -794,7 +804,10 @@ private fun LibrarySongRow(
 private fun AlbumList(
     albums: List<Album>,
     songs: List<Song>,
+    currentSongId: Long?,
+    isPlaying: Boolean,
     listState: LazyListState? = null,
+    onPlayAlbum: (Album) -> Unit,
     onClick: (Long) -> Unit,
 ) {
     val state = listState ?: rememberLazyListState()
@@ -806,7 +819,16 @@ private fun AlbumList(
             item { EmptySection(stringResource(R.string.empty_albums)) }
         }
         items(albums, key = { it.id }) { album ->
-            AlbumRow(album, albumYear(album, songs)) { onClick(album.id) }
+            val albumSongs = songs.filter { it.albumId == album.id }
+            val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
+            AlbumRow(
+                album = album,
+                year = albumYear(album, songs),
+                albumPlaying = albumPlaying,
+                hasSongs = albumSongs.isNotEmpty(),
+                onPlay = { if (albumPlaying) com.techpalle.rythm.ui.components.LocalTogglePlayPause.current() else onPlayAlbum(album) },
+                onClick = { onClick(album.id) },
+            )
         }
     }
 }
@@ -1150,7 +1172,14 @@ private fun FolderRow(
 }
 
 @Composable
-private fun AlbumRow(album: Album, year: Int, onClick: () -> Unit) {
+private fun AlbumRow(
+    album: Album,
+    year: Int,
+    albumPlaying: Boolean,
+    hasSongs: Boolean,
+    onPlay: () -> Unit,
+    onClick: () -> Unit,
+) {
     val palette = libraryPalette()
     ListItem(
         headlineContent = {
@@ -1169,11 +1198,27 @@ private fun AlbumRow(album: Album, year: Int, onClick: () -> Unit) {
         },
         leadingContent = { Artwork(uri = album.artworkUri) },
         trailingContent = {
-            Text(
-                stringResource(R.string.songs_count, album.songCount),
-                color = palette.accent,
-                style = MaterialTheme.typography.labelSmall,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.songs_count, album.songCount),
+                    color = palette.accent,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clickable(enabled = hasSongs, onClick = onPlay),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (albumPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = stringResource(R.string.play_album_name, album.title),
+                        tint = palette.primaryText,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
         },
         modifier = Modifier.clickable(onClick = onClick),
     )
