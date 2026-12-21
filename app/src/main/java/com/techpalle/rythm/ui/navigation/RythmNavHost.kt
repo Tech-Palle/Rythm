@@ -28,7 +28,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
+import com.techpalle.rythm.ui.components.RythmSnackbarHost
+import com.techpalle.rythm.ui.components.LocalSnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import com.techpalle.rythm.ui.components.RythmSnackbarHost
+import com.techpalle.rythm.ui.components.LocalSnackbarHostStateState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -291,7 +295,7 @@ fun RythmNavHost(
             Scaffold(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                snackbarHost = { SnackbarHost(queueSnackbar) },
+                snackbarHost = { RythmSnackbarHost(queueSnackbar) },
                 bottomBar = {
                     Column(
                         modifier = Modifier
@@ -332,6 +336,7 @@ fun RythmNavHost(
                 CompositionLocalProvider(
                     LocalMiniPlayerInset provides bottomInset,
                     LocalAddToQueue provides handleAddToQueue,
+                    LocalSnackbarHostState provides queueSnackbar,
                 ) {
                     val navNestedScroll = remember(hideController, density, playerExpanded) {
                         hideOnScrollConnection(
