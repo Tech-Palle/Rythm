@@ -849,12 +849,13 @@ private fun AlbumList(
         items(albums, key = { it.id }) { album ->
             val albumSongs = songs.filter { it.albumId == album.id }
             val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
+            val togglePlayPause = com.techpalle.rythm.ui.components.LocalTogglePlayPause.current()
             AlbumRow(
                 album = album,
                 year = albumYear(album, songs),
                 albumPlaying = albumPlaying,
                 hasSongs = albumSongs.isNotEmpty(),
-                onPlay = { if (albumPlaying) com.techpalle.rythm.ui.components.LocalTogglePlayPause.current() else onPlayAlbum(album) },
+                onPlay = { if (albumPlaying) togglePlayPause() else onPlayAlbum(album) },
                 onClick = { onClick(album.id) },
             )
         }
@@ -897,6 +898,7 @@ private fun AlbumGrid(
                     )
                     val albumSongs = songs.filter { it.albumId == album.id }
                     val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
+                    val togglePlayPause = com.techpalle.rythm.ui.components.LocalTogglePlayPause.current()
                     Box(
                         Modifier
                             .align(Alignment.BottomEnd)
@@ -904,7 +906,7 @@ private fun AlbumGrid(
                             .size(48.dp)
                             .clickable(
                                 enabled = albumSongs.isNotEmpty(),
-                                onClick = { if (albumPlaying) com.techpalle.rythm.ui.components.LocalTogglePlayPause.current() else onPlayAlbum(album) },
+                                onClick = { if (albumPlaying) togglePlayPause() else onPlayAlbum(album) },
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1388,13 +1390,14 @@ private fun StitchAlbumCardsRow(
                     )
                     val albumSongs = songs.filter { it.albumId == album.id }
                     val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
+                    val togglePlayPause = com.techpalle.rythm.ui.components.LocalTogglePlayPause.current()
                     Box(
                         Modifier
                             .align(Alignment.BottomEnd)
                             .padding(2.dp)
                             .size(48.dp)
                             .clickable(enabled = albumSongs.isNotEmpty()) {
-                                if (albumPlaying) com.techpalle.rythm.ui.components.LocalTogglePlayPause.current() else onPlayAlbum(album)
+                                if (albumPlaying) togglePlayPause() else onPlayAlbum(album)
                             },
                         contentAlignment = Alignment.Center,
                     ) {

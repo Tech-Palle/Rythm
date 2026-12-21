@@ -27,13 +27,10 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import com.techpalle.rythm.ui.components.RythmSnackbarHost
-import com.techpalle.rythm.ui.components.LocalSnackbarHostState
-import androidx.compose.material3.SnackbarHost
-import com.techpalle.rythm.ui.components.RythmSnackbarHost
-import com.techpalle.rythm.ui.components.LocalSnackbarHostStateState
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import com.techpalle.rythm.ui.components.LocalSnackbarHostState
+import com.techpalle.rythm.ui.components.RythmSnackbarHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
