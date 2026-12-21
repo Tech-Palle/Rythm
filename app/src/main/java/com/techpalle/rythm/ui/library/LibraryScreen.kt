@@ -70,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -565,6 +566,28 @@ private fun DetailScreen(
         val heroHeightPx = with(density) { 300.dp.toPx() }
         val barHeightPx = with(density) { 56.dp.toPx() }
         val animationsEnabled = rememberAnimationsEnabled()
+        val zoomPx = remember { androidx.compose.animation.core.Animatable(0f) }
+        val zoomScope = rememberCoroutineScope()
+        val zoomConnection = remember {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                    if (available.y > 0f && source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput &&
+                        detailListState.firstVisibleItemIndex == 0 && detailListState.firstVisibleItemScrollOffset == 0
+                    ) {
+                        val newVal = (zoomPx.value + available.y * 0.45f).coerceAtMost(with(density) { 180.dp.toPx() })
+                        zoomScope.launch { zoomPx.snapTo(newVal) }
+                        return androidx.compose.ui.geometry.Offset(0f, available.y)
+                    }
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
+                override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                    if (zoomPx.value > 0f) {
+                        zoomScope.launch { zoomPx.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 420f)) }
+                    }
+                    return androidx.compose.ui.unit.Velocity.Zero
+                }
+            }
+        }
         val collapseFraction by remember {
             androidx.compose.runtime.derivedStateOf {
                 if (detailListState.firstVisibleItemIndex > 0) {
@@ -579,13 +602,16 @@ private fun DetailScreen(
                 }
             }
         }
+        val heroScale = 1f + (zoomPx.value / (heroHeightPx.coerceAtLeast(1f))) * 0.12f
         val heroMotion = Modifier.graphicsLayer {
             translationY = MotionLogic.heroParallaxPx(collapseFraction, heroHeightPx, !animationsEnabled)
             alpha = MotionLogic.heroAlpha(collapseFraction)
+            scaleX = heroScale.coerceAtMost(1.12f)
+            scaleY = heroScale.coerceAtMost(1.12f)
         }
         LazyColumn(
             state = detailListState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().nestedScroll(zoomConnection).bottomOverscrollStretch(),
             contentPadding = PaddingValues(bottom = listBottomPadding()),
         ) {
             item { Spacer(Modifier.height(56.dp)) }

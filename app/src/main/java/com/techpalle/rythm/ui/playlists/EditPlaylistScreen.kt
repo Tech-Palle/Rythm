@@ -59,7 +59,6 @@ import com.techpalle.rythm.domain.model.PlaylistSong
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.components.formatDuration
-import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.theme.StitchPalette
