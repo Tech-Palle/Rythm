@@ -755,7 +755,7 @@ private fun PlaylistRow(
                 Icon(
                     imageVector = Icons.Filled.MoreVert,
                     contentDescription = stringResource(R.string.playlist_options),
-                    tint = screenPalette().secondaryText,
+                    tint = screenPalette().primaryText,
                 )
             }
             DropdownMenu(
