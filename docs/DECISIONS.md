@@ -387,3 +387,10 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - 3.8: BottomRevealOverscroll class was prototyped then removed from wiring due unverified foundation 1.13.1 OverscrollEffect node API in this environment (no local JDK/compile). Marked BLOCKED pending compile-verified API.
 - 3.9: Highlight follows current media item id (not isPlaying) in updated rows; StitchSongRow supports isCurrent separate from isPlaying. Detail song lists add 12dp gap before first row.
 - Build env blocker: local machine has no JDK/JAVA_HOME configured (gradlew.bat fails before compile). Self-review done; compile/tests/lint/release/emulator verification pending a JDK or CI.
+
+## 2026-12-21 motion pass verification (emulator, headless)
+- Emulator: WSL AVD rythm_final, headless (-no-window), Windows ADB (scrcpy-bundled) sole authority; 1080x2400@420, font_scale 1.0, night mode no. Reset after landscape test. Emulator terminated (wsl --shutdown) at end.
+- APK: CI debug artifact from run 50773327544 installed on emulator (signature mismatch required uninstall/install).
+- UI dump evidence (not visual judgment): sort sheet showed "Add to queue" after "Play next"; detail Back bounds stayed [53,285][179,411] after scroll (pinned); hero title below artwork and bar title appeared after scroll (handoff observed in dump). Screenshots/recording saved under docs/design/screens/impl/motion-pass/.
+- Hide-on-scroll: not observed working on verification APK (nav bounds unchanged after scroll swipes); fix pushed in 83c32b9 but not re-verified on emulator.
+- Not verified: jank before/after, predictive back, TalkBack, font scale 1.3/2.0 full pass, bottom overscroll (not implemented), large-title snap/velocity, full all-screen application.
