@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
@@ -200,6 +201,7 @@ class MainActivity : ComponentActivity() {
                 val searchState by searchVm.uiState.collectAsStateWithLifecycle()
                 val favouritesState by favouriteVm.uiState.collectAsStateWithLifecycle()
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
+                val addToPlaylistScope = rememberCoroutineScope()
                 var showPermissionDialog by remember { mutableStateOf(false) }
 
                 LaunchedEffect(Unit) {
@@ -261,32 +263,20 @@ class MainActivity : ComponentActivity() {
                 )
 
                 songToAdd?.let { song ->
-                    AlertDialog(
-                        onDismissRequest = { songToAdd = null },
-                        title = { Text(stringResource(R.string.add_to_playlist)) },
-                        text = {
-                            Column {
-                                playlistState.playlists.forEach { playlist ->
-                                    TextButton(
-                                        onClick = {
-                                            playlistVm.onEvent(
-                                                PlaylistEvent.AddSong(playlist.id, song),
-                                            )
-                                            songToAdd = null
-                                        },
-                                    ) {
-                                        Text(playlist.name)
-                                    }
-                                }
-                                if (playlistState.playlists.isEmpty()) {
-                                    Text(stringResource(R.string.playlist_empty))
-                                }
-                            }
+                    com.techpalle.rythm.ui.components.AddToPlaylistSheet(
+                        song = song,
+                        playlists = playlistState.playlists,
+                        onDismiss = { songToAdd = null },
+                        onAddToPlaylist = { playlist ->
+                            playlistVm.onEvent(PlaylistEvent.AddSong(playlist.id, song))
+                            songToAdd = null
                         },
-                        confirmButton = {
-                            TextButton(onClick = { songToAdd = null }) {
-                                Text(stringResource(R.string.cancel))
+                        onCreateAndAdd = { name ->
+                            addToPlaylistScope.launch {
+                                val id = container.playlistRepository.create(name)
+                                container.playlistRepository.addSongs(id, listOf(song))
                             }
+                            songToAdd = null
                         },
                     )
                 }
