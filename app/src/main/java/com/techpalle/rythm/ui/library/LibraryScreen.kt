@@ -93,6 +93,7 @@ import com.techpalle.rythm.ui.library.LibraryTabStrip
 import com.techpalle.rythm.ui.components.LocalAddToQueue
 import com.techpalle.rythm.ui.components.DetailTopBar
 import com.techpalle.rythm.ui.components.listBottomPadding
+import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.LargeTitleHeader
 import com.techpalle.rythm.ui.motion.MotionLogic
 import com.techpalle.rythm.ui.theme.RythmMotion
@@ -749,6 +750,7 @@ private fun SongList(
     val palette = libraryPalette()
     LazyColumn(
         state = state,
+        modifier = Modifier.bottomOverscrollStretch(),
         contentPadding = PaddingValues(bottom = listBottomPadding()),
     ) {
         items(songs, key = { it.id }) { song ->
