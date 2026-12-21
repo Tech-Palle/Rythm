@@ -100,7 +100,7 @@
     <string name="switch_on">On</string>
     <string name="switch_off">Off</string>
 
-    <string name="already_in_playlist">Already in %1</string>
+    <string name="already_in_playlist">Already in %1$s</string>
     <string name="create_playlist">New playlist</string>
     <string name="list">List</string>
     <string name="grid">Grid</string>
