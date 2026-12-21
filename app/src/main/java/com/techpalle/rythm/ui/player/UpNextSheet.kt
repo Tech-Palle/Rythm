@@ -82,6 +82,7 @@ import com.techpalle.rythm.playback.UpNextLogic
 import com.techpalle.rythm.ui.components.EqualizerIndicator
 import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.components.formatDuration
+import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.theme.CinemaTokens
 import com.techpalle.rythm.ui.theme.RythmMotion
 import com.techpalle.rythm.ui.theme.rememberAnimationsEnabled
