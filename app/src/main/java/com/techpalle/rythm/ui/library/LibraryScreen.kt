@@ -662,6 +662,13 @@ private fun DetailScreen(
                             StitchAlbumCardsRow(
                                 albums = state.detailAlbums,
                                 yearById = albumYearById,
+                                songs = songs,
+                                currentSongId = currentSongId,
+                                isPlaying = isPlaying,
+                                onPlayAlbum = { album ->
+                                    val albumSongs = songs.filter { it.albumId == album.id }
+                                    if (albumSongs.isNotEmpty()) onSongClick(albumSongs.first(), albumSongs, QueueSource.ALBUM)
+                                },
                                 onClick = { onEvent(LibraryEvent.OpenAlbum(it.id)) },
                             )
                         }
@@ -1349,6 +1356,10 @@ private fun PermissionDenied(onOpenSettings: () -> Unit) {
 private fun StitchAlbumCardsRow(
     albums: List<Album>,
     yearById: Map<Long, Int>,
+    songs: List<Song>,
+    currentSongId: Long?,
+    isPlaying: Boolean,
+    onPlayAlbum: (Album) -> Unit,
     onClick: (Album) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1366,14 +1377,43 @@ private fun StitchAlbumCardsRow(
                     .clickable { onClick(album) }
                     .padding(8.dp),
             ) {
-                SongArtwork(
-                    artworkUri = album.artworkUri,
-                    contentDescription = album.title,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(8.dp)),
-                )
+                Box {
+                    SongArtwork(
+                        artworkUri = album.artworkUri,
+                        contentDescription = album.title,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(8.dp)),
+                    )
+                    val albumSongs = songs.filter { it.albumId == album.id }
+                    val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(2.dp)
+                            .size(48.dp)
+                            .clickable(enabled = albumSongs.isNotEmpty()) {
+                                if (albumPlaying) com.techpalle.rythm.ui.components.LocalTogglePlayPause.current() else onPlayAlbum(album)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(libraryPalette().accent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (albumPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = stringResource(R.string.play_album_name, album.title),
+                                tint = libraryPalette().onAccent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = album.title,
