@@ -522,16 +522,18 @@ private fun DetailScreen(
         val heroHeightPx = with(density) { 300.dp.toPx() }
         val barHeightPx = with(density) { 56.dp.toPx() }
         val animationsEnabled = rememberAnimationsEnabled()
-        val collapseFraction by androidx.compose.runtime.derivedStateOf {
-            if (detailListState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                MotionLogic.collapseFraction(
-                    detailListState.firstVisibleItemScrollOffset.toFloat(),
-                    heroHeightPx,
-                    barHeightPx,
-                    0f,
-                )
+        val collapseFraction by remember {
+            androidx.compose.runtime.derivedStateOf {
+                if (detailListState.firstVisibleItemIndex > 0) {
+                    1f
+                } else {
+                    MotionLogic.collapseFraction(
+                        detailListState.firstVisibleItemScrollOffset.toFloat(),
+                        heroHeightPx,
+                        barHeightPx,
+                        0f,
+                    )
+                }
             }
         }
         val heroMotion = Modifier.graphicsLayer {
