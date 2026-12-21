@@ -70,6 +70,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,6 +83,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -884,6 +891,30 @@ private fun PlaylistDetail(
     var menuExpanded by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val heroHeightPx = with(density) { (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.33f).toPx() }
+    val zoomPx = remember { Animatable(0f) }
+    val zoomScope = rememberCoroutineScope()
+    val zoomConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f && source == NestedScrollSource.UserInput &&
+                    listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                ) {
+                    val newVal = (zoomPx.value + available.y * 0.45f).coerceAtMost(with(density) { 180.dp.toPx() })
+                    zoomScope.launch { zoomPx.snapTo(newVal) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (zoomPx.value > 0f) {
+                    zoomScope.launch { zoomPx.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
+                }
+                return Velocity.Zero
+            }
+        }
+    }
 
     // Transparent header floats over the hero inside the list.
     Box(
@@ -895,20 +926,24 @@ private fun PlaylistDetail(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .nestedScroll(zoomConnection)
                 .bottomOverscrollStretch(),
             contentPadding = PaddingValues(bottom = listBottomPadding()),
         ) {
             item(key = "hero") {
                 val collageUris = playlistCollageUris(songs, songById)
-                PlaylistHero(
-                    artworkUri = playlist?.artworkUri,
-                    collageUris = collageUris,
-                    title = playlist?.name ?: "",
-                    songCount = songs.size,
-                    totalDurationMs = playlist?.totalDurationMs ?: 0L,
-                    onBack = onBack,
-                    onMenu = { menuExpanded = true },
-                )
+                val heroScale = MotionLogic.heroPullZoomScale(zoomPx.value, heroHeightPx)
+                Box(Modifier.graphicsLayer { scaleX = heroScale; scaleY = heroScale }) {
+                    PlaylistHero(
+                        artworkUri = playlist?.artworkUri,
+                        collageUris = collageUris,
+                        title = playlist?.name ?: "",
+                        songCount = songs.size,
+                        totalDurationMs = playlist?.totalDurationMs ?: 0L,
+                        onBack = onBack,
+                        onMenu = { menuExpanded = true },
+                    )
+                }
             }
             item(key = "actions") {
                 val hasSongs = queueSongs.isNotEmpty()
