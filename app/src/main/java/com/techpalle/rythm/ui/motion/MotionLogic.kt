@@ -220,6 +220,16 @@ object MotionLogic {
         if (currentUid == null) -1 else uids.indexOf(currentUid)
 
     // ---------------------------------------------------------------------------
+    // E. detail hero pull-zoom helper (pure)
+    // ---------------------------------------------------------------------------
+    const val HERO_ZOOM_MAX = 1.12f
+
+    fun heroPullZoomScale(pullPx: Float, heroHeightPx: Float): Float {
+        if (pullPx <= 0f || heroHeightPx <= 0f) return 1f
+        return (1f + (pullPx / heroHeightPx) * 0.12f).coerceAtMost(HERO_ZOOM_MAX)
+    }
+
+    // ---------------------------------------------------------------------------
     // O. bottom padding helper (pure)
     // ---------------------------------------------------------------------------
     const val NAV_HEIGHT_DP = 88f

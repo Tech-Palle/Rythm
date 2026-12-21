@@ -602,12 +602,12 @@ private fun DetailScreen(
                 }
             }
         }
-        val heroScale = 1f + (zoomPx.value / (heroHeightPx.coerceAtLeast(1f))) * 0.12f
+        val heroScale = MotionLogic.heroPullZoomScale(zoomPx.value, heroHeightPx)
         val heroMotion = Modifier.graphicsLayer {
             translationY = MotionLogic.heroParallaxPx(collapseFraction, heroHeightPx, !animationsEnabled)
             alpha = MotionLogic.heroAlpha(collapseFraction)
-            scaleX = heroScale.coerceAtMost(1.12f)
-            scaleY = heroScale.coerceAtMost(1.12f)
+            scaleX = heroScale
+            scaleY = heroScale
         }
         LazyColumn(
             state = detailListState,

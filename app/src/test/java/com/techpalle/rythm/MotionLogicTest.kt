@@ -160,4 +160,12 @@ class MotionLogicTest {
         assertEquals(24f + 0f + 64f + 16f, MotionLogic.listBottomPaddingDp(24f, false, true), 0.001f)
         assertEquals(24f + 0f + 0f + 16f, MotionLogic.listBottomPaddingDp(24f, false, false), 0.001f)
     }
+
+    @Test
+    fun hero_pull_zoom_clamps_to_1_12() {
+        assertEquals(1f, MotionLogic.heroPullZoomScale(0f, 300f), 0.001f)
+        assertEquals(1f, MotionLogic.heroPullZoomScale(-10f, 300f), 0.001f)
+        assertTrue(MotionLogic.heroPullZoomScale(100f, 300f) > 1f)
+        assertEquals(1.12f, MotionLogic.heroPullZoomScale(1000f, 300f), 0.001f)
+    }
 }
