@@ -50,11 +50,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,6 +67,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -82,6 +87,12 @@ import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.ui.components.RythmScreenHeader
 import com.techpalle.rythm.ui.components.RythmScreenScaffold
+import com.techpalle.rythm.ui.components.SlidingCapsuleTabs
+import com.techpalle.rythm.ui.components.LocalAddToQueue
+import com.techpalle.rythm.ui.components.DetailTopBar
+import com.techpalle.rythm.ui.motion.MotionLogic
+import com.techpalle.rythm.ui.theme.RythmMotion
+import com.techpalle.rythm.ui.theme.rememberAnimationsEnabled
 import com.techpalle.rythm.ui.navigation.ScreenBreakpoints
 import com.techpalle.rythm.ui.components.StitchHeroArtwork
 import com.techpalle.rythm.ui.components.StitchPlayShuffleRow
@@ -248,15 +259,37 @@ private fun LibraryHome(
     val choice = state.sortChoices.getValue(tab)
     var showSortSheet by rememberSaveable { mutableStateOf(false) }
 
+    val pagerState = rememberPagerState(
+        initialPage = state.tab.coerceIn(0, TAB_LABELS.lastIndex),
+        pageCount = { TAB_LABELS.size },
+    )
+    val pageScope = rememberCoroutineScope()
+    val animationsEnabled = rememberAnimationsEnabled()
+    LaunchedEffect(pagerState.settledPage) {
+        val page = pagerState.settledPage
+        if (page != state.tab) onEvent(LibraryEvent.SelectTab(page))
+    }
+
     Column(Modifier.fillMaxSize().background(palette.background)) {
         LibraryHeader(
             title = stringResource(R.string.library_title),
             onSearchClick = onSearchClick,
         )
-        LibraryTabStrip(
+        SlidingCapsuleTabs(
             labels = TAB_LABELS,
-            selectedIndex = state.tab,
-            onSelect = { onEvent(LibraryEvent.SelectTab(it)) },
+            selectedIndex = pagerState.currentPage,
+            position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+            onSelect = { page ->
+                pageScope.launch {
+                    pagerState.animateScrollToPage(
+                        page,
+                        animationSpec = if (animationsEnabled) RythmMotion.pageSettle else
+                            androidx.compose.animation.core.tween(1),
+                    )
+                }
+                onEvent(LibraryEvent.SelectTab(page))
+            },
+            reducedMotion = !animationsEnabled,
         )
         LibraryActionHeader(
             countText = countText,
@@ -279,38 +312,44 @@ private fun LibraryHome(
             },
         )
 
-        var dragAccum by remember { mutableFloatStateOf(0f) }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .pointerInput(state.tab) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            when {
-                                dragAccum > 120f -> onEvent(LibraryEvent.SelectTab((state.tab - 1).coerceAtLeast(0)))
-                                dragAccum < -120f -> onEvent(LibraryEvent.SelectTab((state.tab + 1).coerceAtMost(4)))
-                            }
-                            dragAccum = 0f
-                        },
-                        onHorizontalDrag = { _, amount -> dragAccum += amount },
-                    )
-                },
-        ) {
+        Box(Modifier.fillMaxSize()) {
             when {
                 !state.permissionGranted -> PermissionDenied(onOpenSettings)
                 state.isLoading && state.songs.isEmpty() -> Loading()
                 state.songs.isEmpty() -> EmptyLibrary()
-                else -> when (state.tab) {
-                    0 -> SongList(songs, onSongClick, handlers, currentSongId, isPlaying, songsListState)
-                    1 -> Crossfade(targetState = state.albumViewMode, label = "albumsView") { mode ->
-                        when (mode) {
-                            LibraryViewMode.GRID -> AlbumGrid(albums, songs) { onEvent(LibraryEvent.OpenAlbum(it)) }
-                            LibraryViewMode.LIST -> AlbumList(albums, songs, albumsListState) { onEvent(LibraryEvent.OpenAlbum(it)) }
+                else -> HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    beyondViewportPageCount = 1,
+                    key = { it },
+                ) { page ->
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val offset =
+                                    (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                                alpha = MotionLogic.pageBlendAlpha(offset)
+                                if (animationsEnabled) {
+                                    val s = MotionLogic.pageBlendScale(offset, false)
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                            },
+                    ) {
+                        when (page) {
+                            0 -> SongList(songs, onSongClick, handlers, currentSongId, isPlaying, songsListState)
+                            1 -> Crossfade(targetState = state.albumViewMode, label = "albumsView") { mode ->
+                                when (mode) {
+                                    LibraryViewMode.GRID -> AlbumGrid(albums, songs) { onEvent(LibraryEvent.OpenAlbum(it)) }
+                                    LibraryViewMode.LIST -> AlbumList(albums, songs, albumsListState) { onEvent(LibraryEvent.OpenAlbum(it)) }
+                                }
+                            }
+                            2 -> ArtistList(artists, artistsListState) { onEvent(LibraryEvent.OpenArtist(it)) }
+                            3 -> GenreList(genres) { onEvent(LibraryEvent.OpenGenre(it)) }
+                            4 -> FolderList(state.folders, foldersListState) { onEvent(LibraryEvent.OpenFolder(it)) }
                         }
                     }
-                    2 -> ArtistList(artists, artistsListState) { onEvent(LibraryEvent.OpenArtist(it)) }
-                    3 -> GenreList(genres) { onEvent(LibraryEvent.OpenGenre(it)) }
-                    4 -> FolderList(state.folders, foldersListState) { onEvent(LibraryEvent.OpenFolder(it)) }
                 }
             }
         }
@@ -476,16 +515,33 @@ private fun DetailScreen(
     }
 
     RythmScreenScaffold(background = screenPalette().background) {
+        val detailListState = rememberLazyListState()
+        val density = LocalDensity.current
+        val heroHeightPx = with(density) { 300.dp.toPx() }
+        val barHeightPx = with(density) { 56.dp.toPx() }
+        val animationsEnabled = rememberAnimationsEnabled()
+        val collapseFraction by androidx.compose.runtime.derivedStateOf {
+            if (detailListState.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                MotionLogic.collapseFraction(
+                    detailListState.firstVisibleItemScrollOffset.toFloat(),
+                    heroHeightPx,
+                    barHeightPx,
+                    0f,
+                )
+            }
+        }
+        val heroMotion = Modifier.graphicsLayer {
+            translationY = MotionLogic.heroParallaxPx(collapseFraction, heroHeightPx, !animationsEnabled)
+            alpha = MotionLogic.heroAlpha(collapseFraction)
+        }
         LazyColumn(
+            state = detailListState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
         ) {
-            item {
-                RythmScreenHeader(
-                    title = state.detailTitle,
-                    onBack = { onEvent(LibraryEvent.Back) },
-                )
-            }
+            item { Spacer(Modifier.height(56.dp)) }
 
             when (val detail = state.detail) {
                 is LibraryDetail.AlbumDetail -> {
@@ -499,6 +555,7 @@ private fun DetailScreen(
                             artworkUri = firstSong?.artworkUri,
                             title = state.detailTitle,
                             subtitle = subtitle,
+                            modifier = heroMotion,
                             square = true,
                         )
                     }
@@ -516,6 +573,7 @@ private fun DetailScreen(
                             artworkUri = artistArtwork,
                             title = state.detailTitle,
                             subtitle = "$songCountText · $albumsCountText · ${formatDuration(totalDuration)}",
+                            modifier = heroMotion,
                             square = false,
                         )
                     }
@@ -545,6 +603,7 @@ private fun DetailScreen(
                             artworkUris = songs.map { it.artworkUri },
                             title = state.detailTitle,
                             subtitle = "$songCountText · ${formatDuration(totalDuration)}",
+                            modifier = heroMotion,
                         )
                     }
                     item { Spacer(Modifier.height(8.dp)) }
@@ -597,6 +656,8 @@ private fun DetailScreen(
                         count = songs.size,
                     )
                 }
+                // 12dp clear gap so the highlighted row never touches the heading.
+                item { Spacer(Modifier.height(12.dp)) }
                 itemsIndexed(songs) { index, song ->
                     Column {
                         DetailSongRow(
@@ -612,6 +673,14 @@ private fun DetailScreen(
                 }
             }
         }
+        DetailTopBar(
+            title = state.detailTitle,
+            fraction = { collapseFraction },
+            onBack = { onEvent(LibraryEvent.Back) },
+            onOverflow = null,
+            reducedMotion = !animationsEnabled,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
 }
 
@@ -1311,7 +1380,7 @@ private fun DetailSongRow(
 
     StitchSongRow(
         song = song,
-        isPlaying = song.id == currentSongId && isPlaying,
+        isPlaying = MotionLogic.isHighlighted(song.id, currentSongId, isPlaying),
         index = index,
         showFavourite = true,
         isFavourite = isFavourite,
@@ -1326,6 +1395,7 @@ private fun DetailSongRow(
             isFavourite = isFavourite,
             onToggleFavourite = { dismissAnd { handlers.onToggleFavourite(song) } },
             onPlayNext = { dismissAnd { handlers.onPlayNext(song) } },
+            onAddToQueue = { dismissAnd { LocalAddToQueue.current(song) } },
             onGoToAlbum = {
                 dismissAnd {
                     handlers.onGoToAlbum(
