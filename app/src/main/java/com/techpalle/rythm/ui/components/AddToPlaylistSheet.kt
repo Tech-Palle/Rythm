@@ -78,7 +78,7 @@ fun AddToPlaylistSheet(
         ) {
             Icon(Icons.Filled.Add, contentDescription = null, tint = palette.accent)
             Spacer(Modifier.width(16.dp))
-            Text(stringResource(R.string.new_playlist), style = StitchType.body, color = palette.primaryText)
+            Text(stringResource(R.string.create_playlist), style = StitchType.body, color = palette.primaryText)
         }
 
         if (creating) {
@@ -86,7 +86,7 @@ fun AddToPlaylistSheet(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text(stringResource(R.string.playlist_name_hint)) },
+                label = { Text(stringResource(R.string.playlist_name)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
