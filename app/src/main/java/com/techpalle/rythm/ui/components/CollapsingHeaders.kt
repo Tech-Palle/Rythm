@@ -115,6 +115,20 @@ fun DetailTopBar(
         modifier
             .fillMaxWidth()
             .height(HeaderSpacing.HEADER_HEIGHT_DP.dp)
+            .drawBehind {
+                val f = fraction()
+                val bg = surface.copy(alpha = MotionLogic.barScrimAlpha(f))
+                drawRect(bg)
+                val lineAlpha = MotionLogic.dividerAlpha(f) * 0.35f
+                if (lineAlpha > 0f) {
+                    drawLine(
+                        color = palette.glassBorder.copy(alpha = lineAlpha),
+                        start = androidx.compose.ui.geometry.Offset(0f, size.height - 1f),
+                        end = androidx.compose.ui.geometry.Offset(size.width, size.height - 1f),
+                        strokeWidth = 1f,
+                    )
+                }
+            }
             .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
