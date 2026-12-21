@@ -129,7 +129,7 @@ fun LibraryHeader(
 
 /** Five-bar audio mark drawn inside the header button (no icon dependency). */
 @Composable
-private fun WaveformMark(color: Color) {
+internal fun WaveformMark(color: Color) {
     Canvas(Modifier.size(20.dp)) {
         val barWidth = 2.dp.toPx()
         val gap = 3.dp.toPx()
