@@ -108,15 +108,15 @@ object MotionLogic {
         navDragging: Boolean,
         overlayOpen: Boolean,
     ): HideState {
-        if (accessibilityEnabled || navDragging || overlayOpen || contentFits || atTop || atEnd) {
+        if (accessibilityEnabled || navDragging || overlayOpen || contentFits || atTop) {
             return HideState(visible = true, accumulatedDp = 0f)
         }
-        val acc = state.accumulatedDp + deltaDp
-        return when {
-            acc >= HIDE_THRESHOLD_DP -> HideState(false, 0f)
-            acc <= -SHOW_THRESHOLD_DP -> HideState(true, 0f)
-            else -> HideState(state.visible, acc)
-        }
+        // At end, keep nav visible so last items / controls remain reachable.
+        if (atEnd) return HideState(visible = true, accumulatedDp = 0f)
+        // Any upward scroll shows immediately (snappy). Downward accumulates.
+        if (deltaDp < 0f) return HideState(visible = true, accumulatedDp = 0f)
+        val acc = (state.accumulatedDp.coerceAtLeast(0f)) + deltaDp
+        return if (acc >= HIDE_THRESHOLD_DP) HideState(false, 0f) else HideState(state.visible, acc)
     }
 
     // ---------------------------------------------------------------------------

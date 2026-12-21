@@ -53,10 +53,6 @@ fun LargeTitleHeader(
     Box(
         modifier
             .fillMaxWidth()
-            .drawBehind {
-                val a = 0.92f * MotionLogic.progress(progress(), 0f, 1f)
-                drawRect(palette.background.copy(alpha = a))
-            }
             .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -126,19 +122,6 @@ fun DetailTopBar(
         modifier
             .fillMaxWidth()
             .height(HeaderSpacing.HEADER_HEIGHT_DP.dp)
-            .drawBehind {
-                val f = fraction()
-                drawRect(surface.copy(alpha = MotionLogic.barScrimAlpha(f)))
-                val dividerAlpha = MotionLogic.dividerAlpha(f)
-                if (dividerAlpha > 0f) {
-                    drawLine(
-                        color = palette.glassBorder.copy(alpha = dividerAlpha),
-                        start = androidx.compose.ui.geometry.Offset(0f, size.height),
-                        end = androidx.compose.ui.geometry.Offset(size.width, size.height),
-                        strokeWidth = 1f,
-                    )
-                }
-            }
             .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
