@@ -333,18 +333,19 @@ fun RythmNavHost(
                     LocalMiniPlayerInset provides bottomInset,
                     LocalAddToQueue provides handleAddToQueue,
                 ) {
+                    val navNestedScroll = remember(hideController, density, playerExpanded) {
+                        hideOnScrollConnection(
+                            controller = hideController,
+                            density = density,
+                            overlayOpen = { playerExpanded },
+                        )
+                    }
                     NavHost(
                         navController = navController,
                         startDestination = LibraryRoute,
                         modifier = Modifier
                             .fillMaxSize()
-                            .nestedScroll(
-                                hideOnScrollConnection(
-                                    controller = hideController,
-                                    density = density,
-                                    overlayOpen = { playerExpanded },
-                                ),
-                            )
+                            .nestedScroll(navNestedScroll)
                             .padding(top = topInset)
                             .background(MaterialTheme.colorScheme.background),
                         enterTransition = {

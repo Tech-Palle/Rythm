@@ -59,10 +59,11 @@ fun hideOnScrollConnection(
     overlayOpen: () -> Boolean = { false },
 ): NestedScrollConnection = object : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        val dy = consumed.y
+        if (dy == 0f) return Offset.Zero
         // Scrolling down the list gives negative consumed.y; positive deltaDp means hide.
         controller.onPostScroll(
-            deltaYPx = -consumed.y,
+            deltaYPx = -dy,
             density = density,
             atTop = atTop(),
             atEnd = atEnd(),
