@@ -91,6 +91,7 @@ import com.techpalle.rythm.ui.components.RythmScreenScaffold
 import com.techpalle.rythm.ui.library.LibraryTabStrip
 import com.techpalle.rythm.ui.components.LocalAddToQueue
 import com.techpalle.rythm.ui.components.DetailTopBar
+import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.components.LargeTitleHeader
 import com.techpalle.rythm.ui.motion.MotionLogic
 import com.techpalle.rythm.ui.theme.RythmMotion
@@ -568,7 +569,7 @@ private fun DetailScreen(
         LazyColumn(
             state = detailListState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+            contentPadding = PaddingValues(bottom = listBottomPadding()),
         ) {
             item { Spacer(Modifier.height(56.dp)) }
 
@@ -726,7 +727,7 @@ private fun SongList(
     val palette = libraryPalette()
     LazyColumn(
         state = state,
-        contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+        contentPadding = PaddingValues(bottom = listBottomPadding()),
     ) {
         items(songs, key = { it.id }) { song ->
             // Stable keys + animateItem give a smooth one-shot reorder when a
@@ -790,7 +791,7 @@ private fun AlbumList(
     val state = listState ?: rememberLazyListState()
     LazyColumn(
         state = state,
-        contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+        contentPadding = PaddingValues(bottom = listBottomPadding()),
     ) {
         if (albums.isEmpty()) {
             item { EmptySection(stringResource(R.string.empty_albums)) }
@@ -812,7 +813,7 @@ private fun AlbumGrid(
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = listBottomPadding()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -902,7 +903,7 @@ private fun ArtistList(
     val state = listState ?: rememberLazyListState()
     LazyColumn(
         state = state,
-        contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+        contentPadding = PaddingValues(bottom = listBottomPadding()),
     ) {
         if (artists.isEmpty()) {
             item { EmptySection(stringResource(R.string.empty_artists)) }
@@ -943,7 +944,7 @@ private fun GenreList(
     val palette = libraryPalette()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = listBottomPadding()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1023,7 +1024,7 @@ private fun FolderList(
     val state = listState ?: rememberLazyListState()
     LazyColumn(
         state = state,
-        contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+        contentPadding = PaddingValues(bottom = listBottomPadding()),
     ) {
         if (folders.isEmpty()) {
             item { EmptySection(stringResource(R.string.empty_folders)) }
@@ -1263,7 +1264,7 @@ private fun StitchAlbumCardsRow(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = listBottomPadding()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(albums, key = { it.id }) { album ->
@@ -1372,7 +1373,7 @@ private fun StitchArtistChipRow(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = listBottomPadding()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(artists, key = { it.id }) { artist ->

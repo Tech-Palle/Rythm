@@ -68,29 +68,10 @@ object MotionLogic {
     fun dividerAlpha(f: Float): Float = progress(f, 0.85f, 1f)
 
     // ---------------------------------------------------------------------------
-    // 3.6 large title collapse
-    // ---------------------------------------------------------------------------
-    const val LARGE_TITLE_SNAP_VELOCITY_DP = 180f
-    const val LARGE_TITLE_MIN_SCALE = 0.72f
-
-    /** True means settle collapsed. velocity is dp/s, positive = finger moving down (expand). */
-    fun snapCollapsed(fraction: Float, velocityDpPerSec: Float): Boolean = when {
-        velocityDpPerSec < -LARGE_TITLE_SNAP_VELOCITY_DP -> true
-        velocityDpPerSec > LARGE_TITLE_SNAP_VELOCITY_DP -> false
-        else -> fraction >= 0.5f
-    }
-
-    fun titleScale(fraction: Float, reducedMotion: Boolean): Float =
-        if (reducedMotion) 1f else lerp(1f, LARGE_TITLE_MIN_SCALE, fraction)
-
-    fun subtitleAlpha(fraction: Float): Float =
-        lerp(1f, 0f, progress(fraction, 0f, 0.4f))
-
-    // ---------------------------------------------------------------------------
     // 3.7 hide on scroll
     // ---------------------------------------------------------------------------
-    const val HIDE_THRESHOLD_DP = 10f
-    const val SHOW_THRESHOLD_DP = 4f
+    const val HIDE_THRESHOLD_DP = 24f
+    const val SHOW_THRESHOLD_DP = 8f
 
     data class HideState(val visible: Boolean = true, val accumulatedDp: Float = 0f)
 

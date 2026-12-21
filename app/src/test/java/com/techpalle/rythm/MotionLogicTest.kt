@@ -42,16 +42,6 @@ class MotionLogicTest {
     }
 
     @Test
-    fun large_title_snap_uses_velocity_then_50_percent() {
-        assertTrue(MotionLogic.snapCollapsed(0.2f, -400f))
-        assertFalse(MotionLogic.snapCollapsed(0.9f, 400f))
-        assertTrue(MotionLogic.snapCollapsed(0.6f, 0f))
-        assertFalse(MotionLogic.snapCollapsed(0.4f, 0f))
-        assertEquals(1f, MotionLogic.titleScale(1f, true), 0.001f)
-        assertEquals(0.72f, MotionLogic.titleScale(1f, false), 0.001f)
-    }
-
-    @Test
     fun hide_on_scroll_thresholds_and_always_visible_cases() {
         var s = MotionLogic.nextHideState(
             MotionLogic.HideState(), 30f, false, false, false, false, false, false

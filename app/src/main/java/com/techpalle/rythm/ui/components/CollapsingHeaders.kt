@@ -36,8 +36,8 @@ import com.techpalle.rythm.ui.theme.libraryPalette
 import com.techpalle.rythm.ui.theme.screenPalette
 
 /**
- * Large "Library" title that scales into a compact title via graphicsLayer only.
- * [progress] is read inside graphicsLayer/drawBehind, so scrolling never re-measures text.
+ * Home title header. Per latest feedback (F): title stays normal size and does not scale down
+ * while scrolling. Search stays. Subtitle (if used) remains readable; no large-title snap.
  */
 @Composable
 fun LargeTitleHeader(
@@ -70,12 +70,6 @@ fun LargeTitleHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .graphicsLayer {
-                        val p = progress()
-                        scaleX = MotionLogic.titleScale(p, reducedMotion)
-                        scaleY = scaleX
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                    }
                     .semantics { heading() },
             )
             Spacer(Modifier.width(8.dp))
@@ -94,9 +88,7 @@ fun LargeTitleHeader(
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .graphicsLayer { alpha = MotionLogic.subtitleAlpha(progress()) },
+                modifier = Modifier.align(Alignment.BottomStart),
             )
         }
     }

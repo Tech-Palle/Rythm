@@ -53,6 +53,7 @@ import com.techpalle.rythm.ui.components.StitchSongOptionsSheet
 import com.techpalle.rythm.ui.components.LocalAddToQueue
 import com.techpalle.rythm.ui.components.StitchSongRow
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
+import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
 
@@ -168,7 +169,7 @@ fun SearchScreen(
             }
             else -> LazyColumn(
                 Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+                contentPadding = PaddingValues(bottom = listBottomPadding()),
             ) {
                 if (state.songs.isNotEmpty()) {
                     item { SectionHeader(stringResource(R.string.tab_songs), state.songs.size) }

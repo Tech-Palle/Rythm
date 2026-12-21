@@ -394,3 +394,12 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - UI dump evidence (not visual judgment): sort sheet showed "Add to queue" after "Play next"; detail Back bounds stayed [53,285][179,411] after scroll (pinned); hero title below artwork and bar title appeared after scroll (handoff observed in dump). Screenshots/recording saved under docs/design/screens/impl/motion-pass/.
 - Hide-on-scroll: not observed working on verification APK (nav bounds unchanged after scroll swipes); fix pushed in 83c32b9 but not re-verified on emulator.
 - Not verified: jank before/after, predictive back, TalkBack, font scale 1.3/2.0 full pass, bottom overscroll (not implemented), large-title snap/velocity, full all-screen application.
+
+## 2026-12-21 - Motion finish pass (feat/ui-motion-finish, audit-first)
+- Branch: eat/ui-motion-finish from origin/main (post PR #35 merge). No merge.
+- Audit-first: wrote docs/MOTION_AUDIT.md with DONE/PARTIAL/MISSING per criterion before code edits.
+- Baseline APK (origin/main CI): GitHub Actions run 50785611322 (bab26a8) artifact ythm-debug-apk. Jank baseline not measured in this session (no emulator 2000-file fixture run before code changes) — recorded as "baseline not measured".
+- F (latest feedback): removed Library home title scale-down in LargeTitleHeader (no scale, no snap). Kept detail collapse/handoff (E). Deleted dead MotionLogic large-title snap/scale/subtitle helpers and the test that only covered them.
+- G: hide/show hysteresis set to 24dp/8dp per spec; upward scroll still shows immediately. Host still lacks contentFits/accessibility/navDrag/precise list-state wiring (PARTIAL).
+- O: added shared listBottomPadding() helper (ui/components/ListInsets.kt) using host mini/nav inset + 16dp safety gap; applied to Library/Playlists/Favourites/Search list/grid content paddings. Full all-scrollable audit/touch proof not completed.
+- H/S/N/R/Q/K/L full implementation and emulator evidence: not completed in this session (time/risk/tooling constraints); marked honestly in audit/report.

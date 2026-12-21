@@ -107,6 +107,7 @@ import com.techpalle.rythm.ui.components.StitchSongRow
 import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
+import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.player.UpNextReorderLogic
 import com.techpalle.rythm.ui.theme.RythmMotion
 import com.techpalle.rythm.ui.theme.StitchPalette
@@ -556,7 +557,7 @@ private fun PlaylistList(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = LocalMiniPlayerInset.current + 16.dp,
+                bottom = listBottomPadding(),
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -574,7 +575,7 @@ private fun PlaylistList(
     } else {
         LazyColumn(
             modifier = modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+            contentPadding = PaddingValues(bottom = listBottomPadding()),
         ) {
             itemsIndexed(playlists, key = { _, item -> item.id }) { _, playlist ->
                 PlaylistRow(
@@ -900,7 +901,7 @@ private fun PlaylistDetail(
             state = listState,
             modifier = Modifier
                 .fillMaxSize(),
-            contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+            contentPadding = PaddingValues(bottom = listBottomPadding()),
         ) {
             item(key = "hero") {
                 val collageUris = playlistCollageUris(songs, songById)

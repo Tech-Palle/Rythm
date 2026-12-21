@@ -65,6 +65,7 @@ import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.library.SortChoice
 import com.techpalle.rythm.ui.library.librarySortIcon
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
+import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.screenPalette
@@ -172,7 +173,7 @@ fun FavouritesScreen(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+                    contentPadding = PaddingValues(bottom = listBottomPadding()),
                 ) {
                     items(state.songs, key = { it.id }) { song ->
                         StitchSongRow(
