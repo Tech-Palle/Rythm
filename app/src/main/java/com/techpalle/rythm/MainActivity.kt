@@ -201,7 +201,22 @@ class MainActivity : ComponentActivity() {
                 val searchState by searchVm.uiState.collectAsStateWithLifecycle()
                 val favouritesState by favouriteVm.uiState.collectAsStateWithLifecycle()
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
+                var songPlaylistIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
                 val addToPlaylistScope = rememberCoroutineScope()
+                val snackbarHost = com.techpalle.rythm.ui.components.LocalSnackbarHostState.current
+                LaunchedEffect(songToAdd?.id, playlistState.playlists) {
+                    val song = songToAdd
+                    if (song == null) {
+                        songPlaylistIds = emptySet()
+                    } else {
+                        val ids = mutableSetOf<Long>()
+                        playlistState.playlists.forEach { pl ->
+                            val contains = container.playlistRepository.songs(pl.id).value.any { it.songId == song.id }
+                            if (contains) ids += pl.id
+                        }
+                        songPlaylistIds = ids
+                    }
+                }
                 var showPermissionDialog by remember { mutableStateOf(false) }
 
                 LaunchedEffect(Unit) {
@@ -266,15 +281,26 @@ class MainActivity : ComponentActivity() {
                     com.techpalle.rythm.ui.components.AddToPlaylistSheet(
                         song = song,
                         playlists = playlistState.playlists,
+                        alreadyInPlaylistIds = songPlaylistIds,
                         onDismiss = { songToAdd = null },
                         onAddToPlaylist = { playlist ->
-                            playlistVm.onEvent(PlaylistEvent.AddSong(playlist.id, song))
+                            if (playlist.id in songPlaylistIds) {
+                                addToPlaylistScope.launch {
+                                    snackbarHost.showSnackbar(getString(R.string.already_in_playlist, playlist.name))
+                                }
+                            } else {
+                                playlistVm.onEvent(PlaylistEvent.AddSong(playlist.id, song))
+                                addToPlaylistScope.launch {
+                                    snackbarHost.showSnackbar(getString(R.string.added_to_playlist))
+                                }
+                            }
                             songToAdd = null
                         },
                         onCreateAndAdd = { name ->
                             addToPlaylistScope.launch {
                                 val id = container.playlistRepository.create(name)
                                 container.playlistRepository.addSongs(id, listOf(song))
+                                snackbarHost.showSnackbar(getString(R.string.added_to_playlist))
                             }
                             songToAdd = null
                         },

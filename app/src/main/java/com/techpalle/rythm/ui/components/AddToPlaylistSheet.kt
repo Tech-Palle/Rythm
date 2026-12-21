@@ -43,6 +43,7 @@ import com.techpalle.rythm.ui.theme.screenPalette
 fun AddToPlaylistSheet(
     song: Song,
     playlists: List<Playlist>,
+    alreadyInPlaylistIds: Set<Long> = emptySet(),
     onDismiss: () -> Unit,
     onAddToPlaylist: (Playlist) -> Unit,
     onCreateAndAdd: (String) -> Unit,
@@ -114,6 +115,7 @@ fun AddToPlaylistSheet(
         } else {
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                 items(playlists, key = { it.id }) { playlist ->
+                    val alreadyIn = playlist.id in alreadyInPlaylistIds
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -133,6 +135,15 @@ fun AddToPlaylistSheet(
                         Column(Modifier.weight(1f)) {
                             Text(playlist.name, style = StitchType.body, color = palette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(stringResource(R.string.songs_count, playlist.songCount), style = StitchType.meta, color = palette.secondaryText, maxLines = 1)
+                        }
+                        if (alreadyIn) {
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 }
