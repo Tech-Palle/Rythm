@@ -106,6 +106,7 @@ fun DetailTopBar(
     onOverflow: (() -> Unit)?,
     modifier: Modifier = Modifier,
     reducedMotion: Boolean = false,
+    centeredTitle: Boolean = true,
 ) {
     val palette = screenPalette()
     val surface = palette.surface
@@ -132,6 +133,7 @@ fun DetailTopBar(
             fontSize = 20.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            textAlign = if (centeredTitle) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
             modifier = Modifier
                 .weight(1f)
                 .graphicsLayer {

@@ -234,7 +234,7 @@ fun StitchPill(
 @Composable
 fun StitchSectionHeader(
     title: String,
-    count: Int,
+    count: Int? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -242,8 +242,10 @@ fun StitchSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text = title, style = StitchType.sectionTitle, color = screenPalette().primaryText)
-        Spacer(Modifier.weight(1f))
-        Text(text = count.toString(), style = StitchType.meta, color = screenPalette().secondaryText)
+        if (count != null) {
+            Spacer(Modifier.weight(1f))
+            Text(text = count.toString(), style = StitchType.meta, color = screenPalette().secondaryText)
+        }
     }
 }
 

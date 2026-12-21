@@ -683,7 +683,6 @@ private fun DetailScreen(
                 item {
                     StitchSectionHeader(
                         title = stringResource(R.string.tab_songs),
-                        count = songs.size,
                     )
                 }
                 // 12dp clear gap so the highlighted row never touches the heading.
@@ -1352,6 +1351,8 @@ private fun StitchCollageHero(
             color = StitchPalette.primaryText,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         )
         if (subtitle.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
@@ -1359,6 +1360,8 @@ private fun StitchCollageHero(
                 text = subtitle,
                 style = StitchType.body,
                 color = StitchPalette.secondaryText,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             )
         }
     }
