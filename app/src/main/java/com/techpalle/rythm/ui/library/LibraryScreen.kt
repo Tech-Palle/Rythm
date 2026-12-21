@@ -1383,7 +1383,7 @@ private fun DetailSongRow(
 
     StitchSongRow(
         song = song,
-        isPlaying = MotionLogic.isHighlighted(song.id, currentSongId, isPlaying),
+        isPlaying = MotionLogic.isHighlighted(song.id.toString(), currentSongId?.toString(), isPlaying),
         index = index,
         showFavourite = true,
         isFavourite = isFavourite,
