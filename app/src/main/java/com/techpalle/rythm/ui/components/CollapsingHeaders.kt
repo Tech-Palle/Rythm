@@ -57,7 +57,7 @@ fun LargeTitleHeader(
                 val a = 0.92f * MotionLogic.progress(progress(), 0f, 1f)
                 drawRect(palette.background.copy(alpha = a))
             }
-            .padding(horizontal = 20.dp, top = 10.dp, bottom = 4.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 4.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (leading != null) {
