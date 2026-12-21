@@ -63,6 +63,18 @@ object RythmMotion {
     fun libraryCollapse() = spring<Float>(stiffness = 520f, dampingRatio = 0.90f)
     fun libraryTabSelection() = spring<Float>(stiffness = 700f, dampingRatio = 0.78f)
 
-    // Shared easing (exposed for consistency)
+    // Motion pass: shared, interruptible specs for every screen transition.
     val emphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val capsuleIndicator = spring<Float>(stiffness = 520f, dampingRatio = 0.82f)
+    val pageSettle = spring<Float>(stiffness = 420f, dampingRatio = 1f)
+    val titleHandoff = tween<Float>(durationMillis = 180, easing = emphasizedEasing)
+    val navVisibility = spring<Float>(stiffness = 480f, dampingRatio = 0.9f)
+    val navHideFade = tween<Float>(durationMillis = 250, easing = emphasizedEasing)
+    val iconCrossfade = tween<Float>(durationMillis = 160, easing = emphasizedEasing)
+    val overscrollSettle = spring<Float>(stiffness = 500f, dampingRatio = 0.8f)
+    const val NAV_HIDDEN_SCALE = 0.92f
+    const val CAPSULE_STRETCH_MAX = 1.2f
+    const val CAPSULE_JIGGLE_DP = 4f
+    const val CATEGORY_BLEND_MIN_ALPHA = 0.6f
+    const val CATEGORY_BLEND_MIN_SCALE = 0.97f
 }
