@@ -403,3 +403,18 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - G: hide/show hysteresis set to 24dp/8dp per spec; upward scroll still shows immediately. Host still lacks contentFits/accessibility/navDrag/precise list-state wiring (PARTIAL).
 - O: added shared listBottomPadding() helper (ui/components/ListInsets.kt) using host mini/nav inset + 16dp safety gap; applied to Library/Playlists/Favourites/Search list/grid content paddings. Full all-scrollable audit/touch proof not completed.
 - H/S/N/R/Q/K/L full implementation and emulator evidence: not completed in this session (time/risk/tooling constraints); marked honestly in audit/report.
+
+## 2026-12-21 - Motion finish pass applied-where matrix (partial, code-audit based)
+| Feature | Where applied | Status |
+|---|---|---|
+| Shared bottom padding helper (listBottomPadding) | Library lists/grids/detail lists, Playlists list/grid/detail, Favourites list, Search list | PARTIAL (not all scrollables audited, no UI dump proof) |
+| RythmSnackbarHost style | NavHost scaffold snackbar; Favourites uses RythmSnackbarHost component; Playlists uses shared host state; LibraryScreen uses shared snackbar host state for play-next/add-to-playlist messages | PARTIAL (not all showSnackbar/Toast paths migrated) |
+| Large-title scale-down removed (F) | LargeTitleHeader no scale; Library home uses it | PARTIAL (title still in pinned column, not scrolling-away layout) |
+| Detail title handoff/pinned top bar | Library detail screens via DetailTopBar | PARTIAL (Playlist/Folder not aligned to same scaffold; no bar scrim/divider/pull-down zoom) |
+| Detail hero text centered | StitchCollageHero title/subtitle centered | PARTIAL (other hero implementations not audited) |
+| Song count once (detail) | Removed Songs section-header count in Library detail; hero subtitle keeps count | PARTIAL (needs verification across Album/Artist/Genre/Folder/Playlist) |
+| Album play button | Library AlbumGrid + AlbumList rows (play from first track / toggle pause when current album playing) | PARTIAL (artist-detail album cards row not wired; no emulator proof) |
+| Overflow icon tint | GlassIconButton default primaryText; SongRow/StitchSongRow primaryText; Playlist row overflow changed to primaryText | PARTIAL (full audit incomplete) |
+| Hide-on-scroll hysteresis 24/8dp | MotionLogic + host connection | PARTIAL (host flags still incomplete) |
+
+Not applied in this pass: custom bottom overscroll (H), Now Playing swipe polish (S), Add-to-playlist styled sheet (R), full toast routing (N), full collection menu add-to-queue (D), UI-dump/screen-record evidence, jank baseline/after.
