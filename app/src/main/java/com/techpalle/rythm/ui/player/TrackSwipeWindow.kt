@@ -2,6 +2,7 @@ package com.techpalle.rythm.ui.player
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -62,7 +63,7 @@ fun TrackSwipeWindow(
     LaunchedEffect(committing) {
         if (committing) {
             delay(PlayerGestureConfig.TRANSITION_TIMEOUT_MS)
-            offset.animateTo(0f, tween(durationMillis = 180))
+            offset.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f))
             committing = false
         }
     }
@@ -73,7 +74,7 @@ fun TrackSwipeWindow(
         val velocityTracker = remember(currentUid) { VelocityTracker() }
 
         fun settleTo(target: Float) {
-            scope.launch { offset.animateTo(target, tween(durationMillis = 180)) }
+            scope.launch { offset.animateTo(target, spring(dampingRatio = 0.8f, stiffness = 500f)) }
         }
 
         // Each page is placed explicitly instead of translating a 3x-wide row.
@@ -144,7 +145,7 @@ fun TrackSwipeWindow(
                                     lastCommitElapsed = SystemClock.uptimeMillis()
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     scope.launch {
-                                        offset.animateTo(-pageWidthPx, tween(durationMillis = 180))
+                                        offset.animateTo(-pageWidthPx, spring(dampingRatio = 0.82f, stiffness = 520f))
                                         onSwipeNext()
                                     }
                                 }
@@ -153,7 +154,7 @@ fun TrackSwipeWindow(
                                     lastCommitElapsed = SystemClock.uptimeMillis()
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     scope.launch {
-                                        offset.animateTo(pageWidthPx, tween(durationMillis = 180))
+                                        offset.animateTo(pageWidthPx, spring(dampingRatio = 0.82f, stiffness = 520f))
                                         onSwipePrevious()
                                     }
                                 }

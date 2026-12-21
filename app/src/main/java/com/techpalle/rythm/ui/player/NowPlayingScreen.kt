@@ -299,9 +299,9 @@ internal fun CinemaPageBackground(songId: Long, artworkUri: String?) {
     val topTarget = lerp(CinemaTokens.Obsidian, extracted.container, 0.55f)
     val midTarget = lerp(CinemaTokens.Obsidian, extracted.accent, 0.22f)
     val bottomTarget = CinemaTokens.Obsidian
-    val top by animateColorAsState(topTarget, animationSpec = tween(500), label = "bgTop")
-    val mid by animateColorAsState(midTarget, animationSpec = tween(500), label = "bgMid")
-    val bottom by animateColorAsState(bottomTarget, animationSpec = tween(500), label = "bgBottom")
+    val top by animateColorAsState(topTarget, animationSpec = tween(300), label = "bgTop")
+    val mid by animateColorAsState(midTarget, animationSpec = tween(300), label = "bgMid")
+    val bottom by animateColorAsState(bottomTarget, animationSpec = tween(300), label = "bgBottom")
 
     Box(
         Modifier
