@@ -26,6 +26,10 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -34,11 +38,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
@@ -76,6 +84,10 @@ import com.techpalle.rythm.ui.playlists.PlaylistUiState
 import com.techpalle.rythm.ui.search.SearchEvent
 import com.techpalle.rythm.ui.search.SearchScreen
 import com.techpalle.rythm.ui.search.SearchUiState
+import com.techpalle.rythm.ui.components.HideOnScrollController
+import com.techpalle.rythm.ui.components.LocalAddToQueue
+import com.techpalle.rythm.ui.components.hideOnScrollConnection
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable private object LibraryRoute
@@ -176,7 +188,30 @@ fun RythmNavHost(
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
     val libraryCollapse = remember { LibraryScrollCollapse() }
 
+    val queueSnackbar = remember { SnackbarHostState() }
+    val queueScope = rememberCoroutineScope()
+    val addedToQueueText = stringResource(R.string.added_to_queue)
+    val undoText = stringResource(R.string.undo)
+    val latestPlayerState by androidx.compose.runtime.rememberUpdatedState(playerState)
+    val handleAddToQueue: (Song) -> Unit = { song ->
+        val insertIndex = latestPlayerState.queue.size
+        onPlayerEvent(PlayerEvent.AddToQueue(song))
+        queueScope.launch {
+            val result = queueSnackbar.showSnackbar(
+                message = addedToQueueText,
+                actionLabel = undoText,
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onPlayerEvent(PlayerEvent.RemoveQueueItem(insertIndex))
+            }
+        }
+    }
+
+    val hideController = remember { HideOnScrollController() }
     val miniVisible = playerState.currentSong != null && playerState.queue.isNotEmpty() && !playerExpanded
+    LaunchedEffect(currentRoute) { hideController.show() }
+    LaunchedEffect(playerExpanded) { if (playerExpanded) hideController.show() }
     val density = LocalDensity.current
     val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var tabBarHeightPx by remember { mutableIntStateOf(0) }
@@ -184,7 +219,8 @@ fun RythmNavHost(
 
     val miniInsetDp = miniPlayerInsetDp(miniVisible).dp
 
-    val targetMiniBottomDp = if (showTabBar) (tabBarHeightDp + navBarInset) else navBarInset
+    val navChromeVisible = showTabBar && hideController.visible
+    val targetMiniBottomDp = if (navChromeVisible) (tabBarHeightDp + navBarInset) else navBarInset
     val animatedMiniBottomDp by animateDpAsState(
         targetValue = targetMiniBottomDp,
         animationSpec = tween(durationMillis = 280),
@@ -255,6 +291,7 @@ fun RythmNavHost(
             Scaffold(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = { SnackbarHost(queueSnackbar) },
                 bottomBar = {
                     Column(
                         modifier = Modifier
@@ -271,7 +308,7 @@ fun RythmNavHost(
                         }
 
                         AnimatedVisibility(
-                            visible = showTabBar,
+                            visible = showTabBar && hideController.visible,
                             enter = slideInVertically(animationSpec = tween(280)) { it } + fadeIn(tween(220)),
                             exit = slideOutVertically(animationSpec = tween(260)) { it } + fadeOut(tween(180)),
                         ) {
@@ -292,12 +329,22 @@ fun RythmNavHost(
             ) { innerPadding ->
                 val bottomInset = innerPadding.calculateBottomPadding()
                 val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-                CompositionLocalProvider(LocalMiniPlayerInset provides bottomInset) {
+                CompositionLocalProvider(
+                    LocalMiniPlayerInset provides bottomInset,
+                    LocalAddToQueue provides handleAddToQueue,
+                ) {
                     NavHost(
                         navController = navController,
                         startDestination = LibraryRoute,
                         modifier = Modifier
                             .fillMaxSize()
+                            .nestedScroll(
+                                hideOnScrollConnection(
+                                    controller = hideController,
+                                    density = density,
+                                    overlayOpen = { playerExpanded },
+                                ),
+                            )
                             .padding(top = topInset)
                             .background(MaterialTheme.colorScheme.background),
                         enterTransition = {

@@ -32,6 +32,7 @@ sealed interface PlayerEvent {
     data class ShuffleAll(val songs: List<Song>) : PlayerEvent
 
     data class PlayNext(val song: Song) : PlayerEvent
+    data class AddToQueue(val song: Song) : PlayerEvent
     data class SongsDeleted(val songIds: Set<Long>) : PlayerEvent
     data object TogglePlayPause : PlayerEvent
     data object Next : PlayerEvent
@@ -104,6 +105,7 @@ class PlayerViewModel(
             )
             is PlayerEvent.ShuffleAll -> controller.shuffleAll(event.songs)
             is PlayerEvent.PlayNext -> controller.playNext(event.song)
+            is PlayerEvent.AddToQueue -> controller.addToQueue(event.song)
             is PlayerEvent.SongsDeleted -> controller.removeFromQueue(event.songIds)
             PlayerEvent.TogglePlayPause -> controller.togglePlayPause()
             PlayerEvent.Next -> controller.skipNext()

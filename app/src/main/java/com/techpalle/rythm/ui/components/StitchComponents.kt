@@ -263,9 +263,11 @@ fun StitchSongRow(
     onPlay: () -> Unit,
     onFavourite: () -> Unit = {},
     onMore: () -> Unit = {},
+    /** True when this row is the current media item (highlight stays when paused). */
+    isCurrent: Boolean = isPlaying,
 ) {
-    val background = if (isPlaying) screenPalette().highlightFill else Color.Transparent
-    val border = if (isPlaying) screenPalette().accent else Color.Transparent
+    val background = if (isCurrent) screenPalette().highlightFill else Color.Transparent
+    val border = if (isCurrent) screenPalette().accent else Color.Transparent
     Row(
         modifier
             .fillMaxWidth()
@@ -301,7 +303,7 @@ fun StitchSongRow(
             Text(
                 text = song.title,
                 style = StitchType.rowTitle,
-                color = if (isPlaying) screenPalette().accent else screenPalette().primaryText,
+                color = if (isCurrent) screenPalette().accent else screenPalette().primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -337,7 +339,7 @@ fun StitchSongRow(
                 Icon(
                     Icons.Filled.MoreVert,
                     contentDescription = stringResource(R.string.overflow_menu),
-                    tint = screenPalette().secondaryText,
+                    tint = screenPalette().primaryText,
                     modifier = Modifier.size(20.dp),
                 )
             }

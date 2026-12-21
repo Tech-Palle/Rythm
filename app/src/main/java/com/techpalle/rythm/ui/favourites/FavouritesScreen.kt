@@ -57,6 +57,7 @@ import com.techpalle.rythm.ui.components.StitchBottomSheet
 import com.techpalle.rythm.ui.components.StitchCountActions
 import com.techpalle.rythm.ui.components.StitchSheetDivider
 import com.techpalle.rythm.ui.components.StitchSongOptionsSheet
+import com.techpalle.rythm.ui.components.LocalAddToQueue
 import com.techpalle.rythm.ui.components.StitchSongRow
 import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.components.formatDuration
@@ -212,6 +213,10 @@ fun FavouritesScreen(
             onPlayNext = {
                 moreSong = null
                 onPlayNext(song)
+            },
+            onAddToQueue = {
+                moreSong = null
+                LocalAddToQueue.current(song)
             },
             onGoToAlbum = {
                 moreSong = null
