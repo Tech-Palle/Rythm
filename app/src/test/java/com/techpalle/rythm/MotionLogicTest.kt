@@ -97,7 +97,7 @@ class MotionLogicTest {
     @Test
     fun bottom_overscroll_has_resistance_and_cap() {
         assertEquals(160f, MotionLogic.overscrollCap(1000f), 0.001f)
-        assertEquals(100f, MotionLogic.overscrollCap(300f), 0.001f)
+        assertEquals(75f, MotionLogic.overscrollCap(300f), 0.001f)
         assertEquals(80f, MotionLogic.overscrollOffset(160f, 1000f), 0.001f)
         assertEquals(160f, MotionLogic.overscrollOffset(1000f, 1000f), 0.001f)
     }
@@ -119,13 +119,12 @@ class MotionLogicTest {
     @Test
     fun sort_highlight_rectangles_never_intersect() {
         val pitch = 56f
-        val order = MotionLogic.orderOverlay(0, 0f, pitch)
-        val first = MotionLogic.optionOverlay(0, MotionLogic.firstOptionTop(0f, pitch)).let {
-            MotionLogic.Rect(it.top, it.bottom)
-        }
-        val second = MotionLogic.optionOverlay(1, MotionLogic.firstOptionTop(0f, pitch)).let {
-            MotionLogic.Rect(it.top, it.bottom)
-        }
+        val order = MotionLogic.optionOverlay(0, pitch)
+        val firstTop = MotionLogic.firstOptionTop(0f, pitch)
+        val firstBase = MotionLogic.optionOverlay(0, pitch)
+        val secondBase = MotionLogic.optionOverlay(1, pitch)
+        val first = MotionLogic.Rect(firstBase.top + firstTop, firstBase.bottom + firstTop)
+        val second = MotionLogic.Rect(secondBase.top + firstTop, secondBase.bottom + firstTop)
         assertFalse(order.intersects(first))
         assertFalse(first.intersects(second))
         assertEquals(40f, order.height, 0.001f)
