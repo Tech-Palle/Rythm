@@ -273,9 +273,11 @@ private fun LibraryHome(
     }
 
     Column(Modifier.fillMaxSize().background(palette.background)) {
-        LibraryHeader(
+        LargeTitleHeader(
             title = stringResource(R.string.library_title),
+            progress = { 0f },
             onSearchClick = onSearchClick,
+            reducedMotion = !animationsEnabled,
         )
         SlidingCapsuleTabs(
             labels = TAB_LABELS,
