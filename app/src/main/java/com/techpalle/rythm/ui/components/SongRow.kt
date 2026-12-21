@@ -48,6 +48,7 @@ import com.techpalle.rythm.ui.theme.OutfitFamily
 import com.techpalle.rythm.ui.theme.RythmTheme
 import com.techpalle.rythm.ui.theme.SpaceMonoFamily
 import com.techpalle.rythm.ui.theme.favouriteTint
+import com.techpalle.rythm.ui.theme.screenPalette
 import com.techpalle.rythm.ui.components.StitchSongOptionsSheet
 
 /**
@@ -67,6 +68,7 @@ fun SongRow(
     isPlaying: Boolean = false,
     onClick: () -> Unit = {},
     onPlayNext: (Song) -> Unit = {},
+    onAddToQueue: (Song) -> Unit = {},
     onGoToAlbum: (Album) -> Unit = {},
     onGoToArtist: (Artist) -> Unit = {},
     onAddToPlaylist: (Song) -> Unit = {},
@@ -234,6 +236,7 @@ fun SongRow(
         SongRowOverflow(
             song = song,
             onPlayNext = onPlayNext,
+            onAddToQueue = onAddToQueue,
             onGoToAlbum = onGoToAlbum,
             onGoToArtist = onGoToArtist,
             onAddToPlaylist = onAddToPlaylist,
@@ -271,10 +274,12 @@ fun SongRowOverflow(
     playlistSong: PlaylistSong?,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
-    /** Explicit tint for fixed-dark screens; null keeps MaterialTheme's content colour. */
+    onAddToQueue: (Song) -> Unit = {},
+    /** Explicit tint for fixed-dark screens; null uses the theme's content colour token. */
     tint: androidx.compose.ui.graphics.Color? = null,
 ) {
     var showSheet by remember { mutableStateOf(false) }
+    val addToQueueAction = LocalAddToQueue.current
 
     fun dismissAnd(action: () -> Unit) {
         showSheet = false
@@ -285,7 +290,7 @@ fun SongRowOverflow(
         Icon(
             imageVector = Icons.Filled.MoreVert,
             contentDescription = stringResource(R.string.overflow_menu),
-            tint = tint ?: androidx.compose.material3.LocalContentColor.current,
+            tint = tint ?: screenPalette().primaryText,
         )
     }
 
@@ -297,6 +302,7 @@ fun SongRowOverflow(
                 dismissAnd { onToggleFavourite?.invoke(song) }
             },
             onPlayNext = { dismissAnd { onPlayNext(song) } },
+            onAddToQueue = { dismissAnd { addToQueueAction(song) } },
             onGoToAlbum = {
                 dismissAnd {
                     onGoToAlbum(

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +35,7 @@ import com.techpalle.rythm.ui.library.SortChoice
 import com.techpalle.rythm.ui.library.SortDraft
 import com.techpalle.rythm.ui.library.SortStageEvent
 import com.techpalle.rythm.ui.library.StagedSort
+import com.techpalle.rythm.ui.motion.MotionLogic
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.screenPalette
 
@@ -108,45 +110,58 @@ fun StagedSortSheet(
             )
         }
 
+        // Clear section gap: the selected/pressed overlay can never touch the order pills.
+        Spacer(Modifier.size(width = 0.dp, height = 20.dp))
+
         options.forEach { option ->
             val selected = option.key == draft.staged.key
             val stateLabel = stringResource(
                 if (selected) R.string.sort_selected else R.string.sort_not_selected,
             )
+            // The row keeps its >= 48 dp touch height; only the visual overlay is inset and
+            // clipped to a 40 dp slab, so neighbouring highlights can never intersect.
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) palette.surfaceHigh else palette.surface)
+                    .heightIn(min = MotionLogic.MIN_ROW_HEIGHT_DP.dp)
                     .clickable { stagedKey = option.key }
-                    .padding(vertical = 8.dp, horizontal = 8.dp)
+                    .padding(vertical = MotionLogic.OVERLAY_INSET_DP.dp)
                     .semantics { stateDescription = stateLabel },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = option.icon,
-                    contentDescription = null,
-                    tint = if (selected) palette.accent else palette.secondaryText,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(Modifier.width(16.dp))
-                Text(
-                    text = option.label,
-                    style = StitchType.body,
-                    color = if (selected) palette.accent else palette.primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (selected) {
-                    Spacer(Modifier.width(8.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(MotionLogic.OVERLAY_HEIGHT_DP.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) palette.surfaceHigh else palette.surface)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Icon(
-                        imageVector = Icons.Filled.Check,
+                        imageVector = option.icon,
                         contentDescription = null,
-                        tint = palette.accent,
-                        modifier = Modifier.size(20.dp),
+                        tint = if (selected) palette.accent else palette.secondaryText,
+                        modifier = Modifier.size(22.dp),
                     )
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        text = option.label,
+                        style = StitchType.body,
+                        color = if (selected) palette.accent else palette.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selected) {
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }

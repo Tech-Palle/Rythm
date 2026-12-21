@@ -234,4 +234,6 @@
     <string name="folder_count_other">%1$d folders</string>
     <string name="playlist_count_one">%1$d playlist</string>
     <string name="playlist_count_other">%1$d playlists</string>
+    <string name="add_to_queue">Add to queue</string>
+    <string name="added_to_queue">Added to queue</string>
 </resources>

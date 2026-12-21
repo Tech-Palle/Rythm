@@ -227,6 +227,27 @@ class PlaybackController(context: Context) {
         if (controller == null) pendingQueue = play else play()
     }
 
+    /**
+     * Appends [song] to the END of the current playback order. With shuffle on the Media3
+     * timeline already holds the shuffled order, so adding at mediaItemCount keeps it last in
+     * playback order. Duplicates are allowed; an empty queue starts playback like Play.
+     */
+    fun addToQueue(song: Song) {
+        val play = {
+            controller?.let { c ->
+                songsById = songsById + (song.id to song)
+                if (c.mediaItemCount == 0) {
+                    playQueue(listOf(song), 0, false)
+                } else {
+                    queueSongs = queueSongs + song
+                    c.addMediaItem(c.mediaItemCount, song.toMediaItem())
+                }
+            }
+            Unit
+        }
+        if (controller == null) pendingQueue = play else play()
+    }
+
     /** Removes deleted songs from the queue. Removing the current item advances to the next. */
     fun removeFromQueue(songIds: Set<Long>) {
         val act = {

@@ -97,6 +97,7 @@ fun StitchSongOptionsSheet(
     onRemoveFromPlaylist: (() -> Unit)? = null,
     onMoveUp: (() -> Unit)? = null,
     onMoveDown: (() -> Unit)? = null,
+    onAddToQueue: () -> Unit = {},
 ) {
     StitchBottomSheet(onDismiss = onDismiss) {
         StitchSheetSongHeader(
@@ -109,6 +110,11 @@ fun StitchSongOptionsSheet(
             icon = Icons.Filled.PlayArrow,
             label = stringResource(R.string.play_next),
             onClick = onPlayNext,
+        )
+        StitchActionRow(
+            icon = Icons.Filled.PlaylistAdd,
+            label = stringResource(R.string.add_to_queue),
+            onClick = onAddToQueue,
         )
         StitchActionRow(
             icon = Icons.Filled.Album,

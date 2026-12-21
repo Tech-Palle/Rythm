@@ -50,6 +50,7 @@ import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.components.SongActionDialogs
 import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.components.StitchSongOptionsSheet
+import com.techpalle.rythm.ui.components.LocalAddToQueue
 import com.techpalle.rythm.ui.components.StitchSongRow
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 import com.techpalle.rythm.ui.theme.StitchPalette
@@ -203,12 +204,14 @@ fun SearchScreen(
         }
     }
 
+    val addToQueue = LocalAddToQueue.current
     optionsSong?.let { song ->
         StitchSongOptionsSheet(
             song = song,
             isFavourite = song.id in favouriteIds,
             onToggleFavourite = { onToggleFavourite(song.id) },
             onPlayNext = { onPlayNext(song) },
+            onAddToQueue = { addToQueue(song) },
             onGoToAlbum = {
                 onGoToAlbum(
                     Album(

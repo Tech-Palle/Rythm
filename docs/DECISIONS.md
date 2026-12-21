@@ -350,3 +350,47 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - **Landscape:** cover side = `min(available height - 32dp, 42% safe width)` with no percentage cap and no fixed floor (a floor could overflow short windows); right column capped at 448dp; 1dp ivory border + soft shadow now applied in both orientations; badge is weighted for large-font slack. Pure `LandscapeLayout` + tests at 914×411 and 640×360.
 - **Adaptive grids:** Albums/Genres use `GridCells.Adaptive(160dp)` instead of `Fixed(2)`, with pure `ScreenBreakpoints` cap (840dp) + tests. Handles tablets/foldables in code without testing those emulator profiles.
 - **No new dependencies/permissions/network/colour values.** All new code is pure logic or theme-token-based Compose.
+
+## Motion and polish pass (feat/ui-motion-pass, 21 Dec 2026)
+
+- **API verification (pinned artifacts, not docs-only):** extracted `classes.jar` from the
+  resolved Gradle caches. `androidx.compose.foundation:1.13.1` provides
+  `Modifier.overscroll(OverscrollEffect)`, `rememberOverscrollEffect()`,
+  `OverscrollEffect` (`applyToScroll`, `applyToFling`, `isInProgress`, `effectModifier`,
+  `node`), `OverscrollFactory.createOverscrollEffect()`, and pager APIs
+  `beyondViewportPageCount`, `currentPageOffsetFraction`, `animateScrollToPage`,
+  `settledPage`. `Material3:1.5.0` provides `LargeFlexibleTopAppBar`,
+  `MediumFlexibleTopAppBar`, `TopAppBarDefaults.exitUntilCollapsedScrollBehavior`.
+- **Large-title choice:** custom `LargeTitleHeader` (graphicsLayer scale, no per-frame text
+  re-measure, one nested-scroll fraction) instead of `LargeFlexibleTopAppBar`. Reason: the
+  category capsule row must stay pinned directly under the bar and share ONE host nested-scroll
+  channel with hide-on-scroll and bottom overscroll; the platform app bar owns its own
+  connection and would double-consume. `TopAppBarDefaults` remains the reference curve.
+- **Overscroll choice:** custom `BottomRevealOverscroll : OverscrollEffect` via
+  `Modifier.overscroll`, delegating the top edge to `LocalOverscrollFactory.createOverscrollEffect()`
+  so the default top stretch stays. Bottom only, friction 0.5, cap min(25% viewport, 160dp).
+- **Single host connection order:** large-title/collapse consumes FIRST (pre-scroll), then the
+  list consumes normally, then hide-on-scroll observes post-scroll without consuming, then the
+  bottom overscroll consumes only when the child cannot scroll further. Horizontal pager keeps
+  its own direction and never receives the vertical channel.
+- **Motion tokens:** all new specs go into `RythmMotion` using the existing emphasized easing
+  `cubic-bezier(0.2, 0, 0, 1)`; reduced motion via `rememberAnimationsEnabled()` disables
+  parallax/zoom/overshoot/stretch and keeps short crossfades only.
+
+## 2026-12-21 motion pass (in progress)
+- Branch: feat/ui-motion-pass from origin/main (04dccd9). No merge.
+- 3.1: Kept Library category switching on HorizontalPager (foundation pager) with per-page LazyListState; indicator is a single sliding shape drawn above the track (SlidingCapsuleTabs) so it cannot go behind capsules. Indicator follows pagerState.currentPage + currentPageOffsetFraction (finger 1:1); taps animateScrollToPage with RythmMotion.capsuleSlide (emphasized cubic-bezier). Cosmetic settle jiggle/stretch is limited to indicator (<=4dp / <=1.2x) and disabled by reduced motion.
+- 3.2: StagedSortSheet keeps row pitch/touch height >=48dp but clips/insets selected/pressed overlay to 40dp inside the row and adds 20dp section gap between order and options; prevents overlay intersection with order buttons/neighbours.
+- 3.3: Added Add to queue (end of queue) after Play next in song overflow/sheets; empty queue falls back to Play. Wired via host CompositionLocal LocalAddToQueue + snackbar with Undo. Overflow icon tint uses screenPalette primary text token.
+- 3.4/3.5: Detail screens use a pinned DetailTopBar (glass back/overflow) with scroll-driven title handoff (MotionLogic.collapseFraction/barTitleAlpha/bigTitleAlpha) and hero parallax/fade; hero name remains below artwork. Folder detail uses same top-bar handoff (no hero parallax). Playlist detail remains existing implementation (needs follow-up alignment).
+- 3.7: Added host HideOnScrollController (non-consuming nested scroll) wired in RythmNavHost; nav hides on downward scroll and shows on upward scroll/navigation/player open. Mini player follows nav visibility. Accessibility/top-end/content-fits detection is partial (overlay-open wired; full per-list fit/top/end detection not wired) � needs follow-up.
+- 3.8: BottomRevealOverscroll class was prototyped then removed from wiring due unverified foundation 1.13.1 OverscrollEffect node API in this environment (no local JDK/compile). Marked BLOCKED pending compile-verified API.
+- 3.9: Highlight follows current media item id (not isPlaying) in updated rows; StitchSongRow supports isCurrent separate from isPlaying. Detail song lists add 12dp gap before first row.
+- Build env blocker: local machine has no JDK/JAVA_HOME configured (gradlew.bat fails before compile). Self-review done; compile/tests/lint/release/emulator verification pending a JDK or CI.
+
+## 2026-12-21 motion pass verification (emulator, headless)
+- Emulator: WSL AVD rythm_final, headless (-no-window), Windows ADB (scrcpy-bundled) sole authority; 1080x2400@420, font_scale 1.0, night mode no. Reset after landscape test. Emulator terminated (wsl --shutdown) at end.
+- APK: CI debug artifact from run 50773327544 installed on emulator (signature mismatch required uninstall/install).
+- UI dump evidence (not visual judgment): sort sheet showed "Add to queue" after "Play next"; detail Back bounds stayed [53,285][179,411] after scroll (pinned); hero title below artwork and bar title appeared after scroll (handoff observed in dump). Screenshots/recording saved under docs/design/screens/impl/motion-pass/.
+- Hide-on-scroll: not observed working on verification APK (nav bounds unchanged after scroll swipes); fix pushed in 83c32b9 but not re-verified on emulator.
+- Not verified: jank before/after, predictive back, TalkBack, font scale 1.3/2.0 full pass, bottom overscroll (not implemented), large-title snap/velocity, full all-screen application.
