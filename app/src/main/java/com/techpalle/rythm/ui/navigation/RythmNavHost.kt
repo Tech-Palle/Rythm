@@ -193,6 +193,7 @@ fun RythmNavHost(
     val queueSnackbar = remember { SnackbarHostState() }
     val queueScope = rememberCoroutineScope()
     val addedToQueueText = stringResource(R.string.added_to_queue)
+    val playNextText = stringResource(R.string.play_next)
     val undoText = stringResource(R.string.undo)
     val latestPlayerState by androidx.compose.runtime.rememberUpdatedState(playerState)
     val handleAddToQueue: (Song) -> Unit = { song ->
@@ -208,6 +209,10 @@ fun RythmNavHost(
                 onPlayerEvent(PlayerEvent.RemoveQueueItem(insertIndex))
             }
         }
+    }
+    val handlePlayNext: (Song) -> Unit = { song ->
+        onPlayNextSong(song)
+        queueScope.launch { queueSnackbar.showSnackbar(playNextText) }
     }
 
     val hideController = remember { HideOnScrollController() }
@@ -278,7 +283,7 @@ fun RythmNavHost(
             onEvent = handleLibraryDetailEvent,
             onSongClick = playLibrarySong,
             onAddToPlaylist = onAddToPlaylist,
-            onPlayNext = onPlayNextSong,
+            onPlayNext = handlePlayNext,
             onShareSong = onShareSong,
             onDeleteSong = onDeleteSong,
             favouriteIds = favouriteIds,
@@ -407,7 +412,7 @@ fun RythmNavHost(
                                 onShuffleAllLibrary = onShuffleAllLibrary,
                                 currentSongId = playerState.currentSong?.id,
                                 isPlaying = playerState.isPlaying,
-                                onPlayNext = onPlayNextSong,
+                                onPlayNext = handlePlayNext,
                                 onShareSong = onShareSong,
                                 onDeleteSong = onDeleteSong,
                                 onSearchClick = { navController.navigateForward(SearchRoute) },
@@ -455,7 +460,7 @@ fun RythmNavHost(
                                 onGoToAlbum = { album -> openAlbumDetail(album.id) },
                                 onGoToArtist = { artist -> openArtistDetail(artist.id) },
                                 onAddToPlaylist = onAddToPlaylist,
-                                onPlayNext = onPlayNextSong,
+                                onPlayNext = handlePlayNext,
                                 onShare = onShareSong,
                                 onDelete = onDeleteSong,
                                 currentSongId = playerState.currentSong?.id,
@@ -482,7 +487,7 @@ fun RythmNavHost(
                                 onGoToAlbum = { album -> openAlbumDetail(album.id) },
                                 onGoToArtist = { artist -> openArtistDetail(artist.id) },
                                 onAddToPlaylist = onAddToPlaylist,
-                                onPlayNext = onPlayNextSong,
+                                onPlayNext = handlePlayNext,
                                 onShare = onShareSong,
                                 onDelete = onDeleteSong,
                                 currentSongId = playerState.currentSong?.id,
@@ -500,7 +505,7 @@ fun RythmNavHost(
                                 },
                                 onPlayAll = onPlayAll,
                                 onShuffleAll = onShuffleAll,
-                                onPlayNext = onPlayNextSong,
+                                onPlayNext = handlePlayNext,
                                 onGoToAlbum = { album -> openAlbumDetail(album.id) },
                                 onGoToArtist = { artist -> openArtistDetail(artist.id) },
                                 onAddToPlaylist = onAddToPlaylist,
@@ -525,7 +530,7 @@ fun RythmNavHost(
                                 onGoToArtist = { artist -> openArtistDetail(artist.id) },
                                 onGoToGenre = { genre -> openGenreDetail(genre.id) },
                                 onAddToPlaylist = onAddToPlaylist,
-                                onPlayNext = onPlayNextSong,
+                                onPlayNext = handlePlayNext,
                                 onShare = onShareSong,
                                 onDelete = onDeleteSong,
                                 currentSongId = playerState.currentSong?.id,
