@@ -75,7 +75,7 @@ Every non-obvious choice, with the reason. Update as work proceeds.
 - Playlist songs can be shown as list or grid via a List/Grid toggle in the
   playlist top bar; the detail renders a 3-column grid in grid mode.
 - Playlist artwork is persisted: `PlaylistEntity`/domain `Playlist` gained
-  `artworkUri: String?`; Room DB version 1→2 with a real
+  `artworkUri: String?`; Room DB version 1ΓåÆ2 with a real
   `MIGRATION_1_2` (`ALTER TABLE playlist ADD COLUMN artworkUri TEXT`).
   No destructive migration.
 
@@ -105,9 +105,9 @@ cleanup; Details fields; fixed 52 dp thumbnail row). Implementation choices:
   gained defaulted `bitrateKbps`/`sizeBytes`/`folder`; folder comes from
   `RELATIVE_PATH` (API 29+) or the `DATA` parent below it.
 - Delete: in-app confirmation, then API 30+ `MediaStore.createDeleteRequest`,
-  API 29 `RecoverableSecurityException` (IntentSender extracted by reflection —
+  API 29 `RecoverableSecurityException` (IntentSender extracted by reflection ΓÇö
   `getUserAction()` changed from `PendingIntent` to `RemoteAction` in API 31),
-  API ≤28 direct delete behind runtime `WRITE_EXTERNAL_STORAGE`
+  API Γëñ28 direct delete behind runtime `WRITE_EXTERNAL_STORAGE`
   (`maxSdkVersion=28`). Success purges favourites, all playlists (reindexed),
   and the play queue. Share uses `ACTION_SEND` with the content URI.
 - Play next uses `MediaController.addMediaItem` after the current index, so
@@ -122,7 +122,7 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 `feat/ui-library-redesign` is that same branch in this repo).
 
 - **Shuffle implementation (deviation from brief preference, forced by API):**
-  Media3 1.11.1 exposes no public shuffle-order API — verified by inspecting
+  Media3 1.11.1 exposes no public shuffle-order API ΓÇö verified by inspecting
   the AAR: no `DefaultShuffleOrder`, no `Player.setShuffleOrder`, no
   `Timeline.getShuffleOrder`. The controller therefore bakes a Fisher-Yates
   permutation into the timeline via the existing `QueueLogic.buildQueue`
@@ -134,8 +134,8 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - `PlaybackController.shuffleAll(songs)` is the single Shuffle All entry
   point (items built on `Dispatchers.Default`, handed over once). The Songs
   header uses it; contextual shuffles (Favourites, playlist Play+shuffle)
-  keep going through `PlayQueue(shuffle=true, source=…)` so their
-  "Playing from …" label stays correct. Every play call site now carries a
+  keep going through `PlayQueue(shuffle=true, source=ΓÇª)` so their
+  "Playing from ΓÇª" label stays correct. Every play call site now carries a
   `QueueSource` (Library/Playlist/Album/Artist/Genre/Favourites/Search).
 - `RepeatMode` stays in `domain` (pre-existing) instead of moving to the
   playback layer; its Media3 mapping is a Media3-free pure function mirroring
@@ -193,13 +193,13 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - F11: one `PlayerActionButton` (in `ui/components`) + `ControlStyle` tokens.
   Active state is never color alone: glyph swap (filled/outlined heart,
   RepeatOne), tonal circle, and a 4 dp dot. Tint cross-fades 180 ms;
-  favourite pops 1.0→1.2→1.0. `favouriteTint` light/dark tokens added in
+  favourite pops 1.0ΓåÆ1.2ΓåÆ1.0. `favouriteTint` light/dark tokens added in
   `ui/theme/Color.kt`. Mini player has no toggles to mirror.
 - F10: sleep timer lives in `SleepTimerController` owned by
   `PlaybackController` (the service-facing wrapper in this codebase; the
   service runs in-process), deadline-based on elapsed-realtime clock, volume
   fade over the last 12 s. End-of-track is emulated (Media3 1.11's public
-  `Player` API has no pause-at-end flag — verified in the AAR): natural
+  `Player` API has no pause-at-end flag ΓÇö verified in the AAR): natural
   transitions (AUTO/REPEAT/ENDED) pause and clear; manual skips (SEEK)
   clear without pausing. Not restored after process death. The player
   action row (Sleep / Up Next / Favourite, equal weights) sits under the
@@ -285,11 +285,11 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 
 
 ## Up Next restyle (feat/ui-up-next, 16 Dec 2026)
-- Owner answers locked: 1a keep modal bottom sheet; 2b dark sheet palette; 3b replicate back + “Rythm · Offline Queue” badge + shuffle; 4b show format/bitrate when metadata has it; 5a 44dp art / ~72dp row / 36dp handle / duration in subtitle.
+- Owner answers locked: 1a keep modal bottom sheet; 2b dark sheet palette; 3b replicate back + ΓÇ£Rythm ┬╖ Offline QueueΓÇ¥ badge + shuffle; 4b show format/bitrate when metadata has it; 5a 44dp art / ~72dp row / 36dp handle / duration in subtitle.
 - Sheet body is `#141414` with `#222222` rows, rather than the HTML's `#222222` sheet body: the header glass then sits on the same dark as the page, and rows match the HTML row fill. Recorded as a deviation.
-- The current track is a Now Playing card, not a list row; the equalizer sits beside the “Now playing” label and also fills the card artwork slot when there is no artwork. The old current row is removed because it duplicated the card and was not interactive.
+- The current track is a Now Playing card, not a list row; the equalizer sits beside the ΓÇ£Now playingΓÇ¥ label and also fills the card artwork slot when there is no artwork. The old current row is removed because it duplicated the card and was not interactive.
 - 4b limitation: `QueueEntry` has no MIME/bitrate, and the hard rules forbid changing `playback/`/`data/`/`domain/`/ViewModel logic. Quality is derived only from `state.currentSong` (bitrate + MIME) on the Now Playing card; per-row quality is not shown. If metadata is absent, no quality text is shown.
-- “Playing from …” is retained as a muted line under the header even though the HTML does not show it; it is existing app information.
+- ΓÇ£Playing from ΓÇªΓÇ¥ is retained as a muted line under the header even though the HTML does not show it; it is existing app information.
 - Header/play/handle are 48dp explicit targets, not the HTML's 40/44/36dp visuals, to satisfy the 48dp touch-target rule directly.
 - Soft shadows, backdrop blur, the HTML's 48dp page spacer and full-bleed artwork backdrop are not reproduced inside the modal sheet. The sheet body has no top-only border path.
 - Press scale 0.95 on the Now Playing play/pause button is skipped when animations are disabled (`rememberAnimationsEnabled`). The equalizer keeps its existing animation behavior.
@@ -342,12 +342,12 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - **Branch/base:** `feat/ui-library-complete` from `fix/bug-fixes` (= current `main`, which now includes PR #32 recovered PR 29/30 work and PR #33 playlist follow-ups). Separate PR, not merged. Owner instruction: test phone only; do NOT test tablet/foldable/watch emulators.
 - **Design source deviation:** the brief names `docs/design/final/` and `now-playing-fullbleed.html`; neither exists in this repo. Landscape numbers were taken from `docs/design/screens/now-playing-landscape-dark.html` and `docs/design/CINEMA_PLAYER.md` / `DIFF.md`. Recorded in `docs/design/DIFF.md`.
 - **Shared sort:** one `StagedSortSheet` built on `StitchBottomSheet`, so the container token is the song-options token `screenPalette().surface` (theme-aware; dark equals `StitchPalette.surface`). This supersedes the older decision that used `StitchPalette.surface` directly on `LibrarySortSheet` (that was fixed-dark and broke light theme). `LibrarySortSheet`, `StitchSortSheet`, Favourites' sort sheet and the otherwise-dead `SortMenu` all delegate to it.
-- **Staging boundary:** the sheet stages locally and only invokes the existing host callbacks on Apply. ViewModels/DataStore persistence are unchanged — no event or save-path churn. Draft primitives + sheet visibility are `rememberSaveable` so rotation does not lose the staged choice.
+- **Staging boundary:** the sheet stages locally and only invokes the existing host callbacks on Apply. ViewModels/DataStore persistence are unchanged ΓÇö no event or save-path churn. Draft primitives + sheet visibility are `rememberSaveable` so rotation does not lose the staged choice.
 - **Header root cause (one fix):** host already applies the status-bar inset; a nested default `Scaffold` re-applies it. Detail screens were already zeroed on the base branch; **Favourites was still live**. Favourites' Scaffold now sets `WindowInsets(0,0,0,0)`. A shared `RythmScreenScaffold` + `RythmScreenHeader` (theme-aware background, 48dp AutoMirrored back, one `HeaderSpacing` rule) is used by Library detail screens; pure `HeaderSpacingTest` locks <=1dp equality. uiautomator measurement not yet captured (BLOCKED in audit).
 - **Light theme:** Library detail Scaffold switched from fixed-dark `StitchPalette.background` to theme-aware `screenPalette().background`; Now Playing remains intentionally dark by design.
 - **Natural sort/grouping:** new pure `LibraryText` (normalise case/whitespace/diacritics, album+album-artist key, compilation merge, multi-value split, Collator-based natural order) wired into all `LibrarySort` string comparators and folder sort. No grouping rewrite in the repository (would risk MediaStore/ID semantics); grouped keys are pure and unit tested.
-- **Folders:** pure `FolderNavigation` (breadcrumbs, parent, hidden/.nomedia, children, container-only) added with tests. Tappable breadcrumb chips not wired — no design token for crumb styling (BLOCKED in audit).
-- **Landscape:** cover side = `min(available height - 32dp, 42% safe width)` with no percentage cap and no fixed floor (a floor could overflow short windows); right column capped at 448dp; 1dp ivory border + soft shadow now applied in both orientations; badge is weighted for large-font slack. Pure `LandscapeLayout` + tests at 914×411 and 640×360.
+- **Folders:** pure `FolderNavigation` (breadcrumbs, parent, hidden/.nomedia, children, container-only) added with tests. Tappable breadcrumb chips not wired ΓÇö no design token for crumb styling (BLOCKED in audit).
+- **Landscape:** cover side = `min(available height - 32dp, 42% safe width)` with no percentage cap and no fixed floor (a floor could overflow short windows); right column capped at 448dp; 1dp ivory border + soft shadow now applied in both orientations; badge is weighted for large-font slack. Pure `LandscapeLayout` + tests at 914├ù411 and 640├ù360.
 - **Adaptive grids:** Albums/Genres use `GridCells.Adaptive(160dp)` instead of `Fixed(2)`, with pure `ScreenBreakpoints` cap (840dp) + tests. Handles tablets/foldables in code without testing those emulator profiles.
 - **No new dependencies/permissions/network/colour values.** All new code is pure logic or theme-token-based Compose.
 
@@ -383,7 +383,7 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 - 3.2: StagedSortSheet keeps row pitch/touch height >=48dp but clips/insets selected/pressed overlay to 40dp inside the row and adds 20dp section gap between order and options; prevents overlay intersection with order buttons/neighbours.
 - 3.3: Added Add to queue (end of queue) after Play next in song overflow/sheets; empty queue falls back to Play. Wired via host CompositionLocal LocalAddToQueue + snackbar with Undo. Overflow icon tint uses screenPalette primary text token.
 - 3.4/3.5: Detail screens use a pinned DetailTopBar (glass back/overflow) with scroll-driven title handoff (MotionLogic.collapseFraction/barTitleAlpha/bigTitleAlpha) and hero parallax/fade; hero name remains below artwork. Folder detail uses same top-bar handoff (no hero parallax). Playlist detail remains existing implementation (needs follow-up alignment).
-- 3.7: Added host HideOnScrollController (non-consuming nested scroll) wired in RythmNavHost; nav hides on downward scroll and shows on upward scroll/navigation/player open. Mini player follows nav visibility. Accessibility/top-end/content-fits detection is partial (overlay-open wired; full per-list fit/top/end detection not wired) � needs follow-up.
+- 3.7: Added host HideOnScrollController (non-consuming nested scroll) wired in RythmNavHost; nav hides on downward scroll and shows on upward scroll/navigation/player open. Mini player follows nav visibility. Accessibility/top-end/content-fits detection is partial (overlay-open wired; full per-list fit/top/end detection not wired) ù needs follow-up.
 - 3.8: BottomRevealOverscroll class was prototyped then removed from wiring due unverified foundation 1.13.1 OverscrollEffect node API in this environment (no local JDK/compile). Marked BLOCKED pending compile-verified API.
 - 3.9: Highlight follows current media item id (not isPlaying) in updated rows; StitchSongRow supports isCurrent separate from isPlaying. Detail song lists add 12dp gap before first row.
 - Build env blocker: local machine has no JDK/JAVA_HOME configured (gradlew.bat fails before compile). Self-review done; compile/tests/lint/release/emulator verification pending a JDK or CI.
@@ -398,7 +398,8 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 ## 2026-12-21 - Motion finish pass (feat/ui-motion-finish, audit-first)
 - Branch: eat/ui-motion-finish from origin/main (post PR #35 merge). No merge.
 - Audit-first: wrote docs/MOTION_AUDIT.md with DONE/PARTIAL/MISSING per criterion before code edits.
-- Baseline APK (origin/main CI): GitHub Actions run 50785611322 (bab26a8) artifact ythm-debug-apk. Jank baseline not measured in this session (no emulator 2000-file fixture run before code changes) — recorded as "baseline not measured".
+- Baseline APK (origin/main CI): GitHub Actions run 50785611322 (bab26a8) artifact 
+ythm-debug-apk. Jank baseline not measured in this session (no emulator 2000-file fixture run before code changes) ΓÇö recorded as "baseline not measured".
 - F (latest feedback): removed Library home title scale-down in LargeTitleHeader (no scale, no snap). Kept detail collapse/handoff (E). Deleted dead MotionLogic large-title snap/scale/subtitle helpers and the test that only covered them.
 - G: hide/show hysteresis set to 24dp/8dp per spec; upward scroll still shows immediately. Host still lacks contentFits/accessibility/navDrag/precise list-state wiring (PARTIAL).
 - O: added shared listBottomPadding() helper (ui/components/ListInsets.kt) using host mini/nav inset + 16dp safety gap; applied to Library/Playlists/Favourites/Search list/grid content paddings. Full all-scrollable audit/touch proof not completed.
@@ -418,3 +419,12 @@ Base is `main` (Phase 1 PR #2 `feat/ui-overhaul` merged; the brief's
 | Hide-on-scroll hysteresis 24/8dp | MotionLogic + host connection | PARTIAL (host flags still incomplete) |
 
 Not applied in this pass: custom bottom overscroll (H), Now Playing swipe polish (S), Add-to-playlist styled sheet (R), full toast routing (N), full collection menu add-to-queue (D), UI-dump/screen-record evidence, jank baseline/after.
+
+## 2026-12-21 motion-finish continuation (partial, CI-green evidence only)
+
+- **H (bottom overscroll, partial):** Added ui/components/BottomOverscroll.kt nested-scroll fallback (ottomOverscrollStretch()), bottom-only rubber-band using MotionLogic.overscrollOffset() + spring-back. Reason: Compose foundation OverscrollEffect node API not safely verifiable in this environment; nested-scroll fallback is minimal-risk and keeps top edge/default behavior. Applied to Library/Favourites/Search/Playlists/UpNext/EditPlaylist/Add-to-playlist sheet scrollables. Not emulator-proven; no jank traces.
+- **R (add-to-playlist, partial):** Replaced MainActivity AlertDialog with styled AddToPlaylistSheet bottom sheet. Added membership check (playlistRepository.songs(...).value) and checkmark + "Already in {name}" snackbar (no duplicate add). Create-and-add creates playlist then adds song and shows snackbar. Still missing: full rotation/0-playlists/100-playlists proof.
+- **N (partial):** Centralized Play Next snackbar in NavHost wrapper (handlePlayNext) using shared RythmSnackbarHostState; removed duplicate LibraryScreen snackbar launches. No Toast.makeText remains in app UI code. Delete-playlist "stuck toast" not reproduced in code (no toast path found); needs emulator confirmation.
+- **S (partial):** Tuned TrackSwipeWindow settle/commit to spring (500 stiffness, 0.82 damping) and commit threshold remains 35%; backdrop crossfade reduced to 300ms. SwipeLogicTest updated to 35%. No emulator frame/jank/auto-advance proof.
+- **CI:** fixed lint/unit-test failures (missing string resources, missing coroutine import, UpNextSheet missing import, SwipeLogicTest threshold, already_in_playlist format string). Latest CI green for d9ed641.
+- **Blocked/not verified:** emulator UI dumps/recordings/jank before-after, signed release APK, full B/C/D/E/G/I/J/K/L/M coverage.

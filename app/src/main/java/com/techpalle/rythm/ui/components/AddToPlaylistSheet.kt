@@ -38,6 +38,7 @@ import com.techpalle.rythm.domain.model.Playlist
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.screenPalette
+import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 
 @Composable
 fun AddToPlaylistSheet(
@@ -113,7 +114,7 @@ fun AddToPlaylistSheet(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
             )
         } else {
-            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).bottomOverscrollStretch()) {
                 items(playlists, key = { it.id }) { playlist ->
                     val alreadyIn = playlist.id in alreadyInPlaylistIds
                     Row(

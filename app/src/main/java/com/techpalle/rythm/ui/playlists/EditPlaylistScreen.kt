@@ -60,6 +60,8 @@ import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
+import com.techpalle.rythm.ui.components.bottomOverscrollStretch
+import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.screenPalette
@@ -187,12 +189,13 @@ fun EditPlaylistScreen(
                 .onGloballyPositioned { coordinates ->
                     reorder.listTopPx = coordinates.positionInRoot().y
                     reorder.listHeightPx = coordinates.size.height.toFloat()
-                },
+                }
+                .bottomOverscrollStretch(),
             contentPadding = PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
                 top = 8.dp,
-                bottom = 16.dp + LocalMiniPlayerInset.current,
+                bottom = listBottomPadding(),
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
