@@ -267,6 +267,19 @@ private fun LibraryHome(
     )
     val pageScope = rememberCoroutineScope()
     val animationsEnabled = rememberAnimationsEnabled()
+    val activeListState = when (pagerState.currentPage) {
+        0 -> songsListState
+        1 -> albumsListState
+        2 -> artistsListState
+        3 -> genresListState
+        else -> foldersListState
+    }
+    val headerProgress by remember {
+        androidx.compose.runtime.derivedStateOf {
+            if (activeListState.firstVisibleItemIndex > 0) 1f
+            else (activeListState.firstVisibleItemScrollOffset / 220f).coerceIn(0f, 1f)
+        }
+    }
     LaunchedEffect(pagerState.settledPage) {
         val page = pagerState.settledPage
         if (page != state.tab) onEvent(LibraryEvent.SelectTab(page))
@@ -275,8 +288,9 @@ private fun LibraryHome(
     Column(Modifier.fillMaxSize().background(palette.background)) {
         LargeTitleHeader(
             title = stringResource(R.string.library_title),
-            progress = { 0f },
+            progress = { headerProgress },
             onSearchClick = onSearchClick,
+            subtitle = countText,
             reducedMotion = !animationsEnabled,
         )
         SlidingCapsuleTabs(
