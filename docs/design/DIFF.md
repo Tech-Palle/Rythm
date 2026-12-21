@@ -14,12 +14,10 @@
 - StitchSongRow supports isCurrent separate from isPlaying for paused highlight persistence.
 
 ## Verification (honest)
-- compileDebugKotlin: NOT RUN (local JDK/JAVA_HOME missing in this environment; gradlew.bat fails before compile)
-- testDebugUnitTest: NOT RUN (blocked by no JDK)
-- assembleDebug/lintDebug: NOT RUN (blocked)
-- assembleRelease (signed): NOT RUN (blocked)
-- Emulator verification/screenshots/recordings/UI dumps: NOT RUN (blocked by no build; prior session emulator may still exist)
-- CI: not watched yet
+- Local compileDebugKotlin / testDebugUnitTest / assembleDebug / lintDebug / assembleRelease: NOT RUN locally (no JDK/JAVA_HOME in this environment).
+- CI (GitHub Actions, PR #35): PASS on latest pushed commits (`2f3e592`) ? includes assemble/test/lint per workflow. No local signed release APK produced.
+- Emulator verification/screenshots/recordings/UI dumps: NOT RUN (no Android SDK/emulator/JDK toolchain available in this environment).
+- Jank (dumpsys gfxinfo): NOT MEASURED.
 
 ## Not verified / blocked
 - 3.1 settle jiggle/stretch exact frame behavior on device; pager tap-during-animation on device.
