@@ -839,7 +839,6 @@ private fun AlbumList(
     onClick: (Long) -> Unit,
 ) {
     val state = listState ?: rememberLazyListState()
-    val togglePlayPause = com.techpalle.rythm.ui.components.LocalTogglePlayPause.current()
     LazyColumn(
         state = state,
         contentPadding = PaddingValues(bottom = listBottomPadding()),
@@ -855,7 +854,7 @@ private fun AlbumList(
                 year = albumYear(album, songs),
                 albumPlaying = albumPlaying,
                 hasSongs = albumSongs.isNotEmpty(),
-                onPlay = { if (albumPlaying) togglePlayPause() else onPlayAlbum(album) },
+                onPlay = { onPlayAlbum(album) },
                 onClick = { onClick(album.id) },
             )
         }
@@ -873,7 +872,6 @@ private fun AlbumGrid(
 ) {
     val palette = libraryPalette()
     val gridState = rememberLazyGridState()
-    val togglePlayPause = com.techpalle.rythm.ui.components.LocalTogglePlayPause.current()
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
@@ -906,7 +904,7 @@ private fun AlbumGrid(
                             .size(48.dp)
                             .clickable(
                                 enabled = albumSongs.isNotEmpty(),
-                                onClick = { if (albumPlaying) togglePlayPause() else onPlayAlbum(album) },
+                                onClick = { onPlayAlbum(album) },
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1365,7 +1363,6 @@ private fun StitchAlbumCardsRow(
     onClick: (Album) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val togglePlayPause = com.techpalle.rythm.ui.components.LocalTogglePlayPause.current()
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = listBottomPadding()),
@@ -1396,9 +1393,7 @@ private fun StitchAlbumCardsRow(
                             .align(Alignment.BottomEnd)
                             .padding(2.dp)
                             .size(48.dp)
-                            .clickable(enabled = albumSongs.isNotEmpty()) {
-                                if (albumPlaying) togglePlayPause() else onPlayAlbum(album)
-                            },
+                            .clickable(enabled = albumSongs.isNotEmpty()) { onPlayAlbum(album) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
