@@ -71,6 +71,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -177,8 +178,8 @@ fun PlaylistScreen(
     }
 
     var showCreateDialog by remember { mutableStateOf(false) }
-    var showSortSheet by remember { mutableStateOf(false) }
-    var showSongSortSheet by remember { mutableStateOf(false) }
+    var showSortSheet by rememberSaveable { mutableStateOf(false) }
+    var showSongSortSheet by rememberSaveable { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
     var deletePlaylistCandidate by remember { mutableStateOf<Playlist?>(null) }
     var detailsSong by remember { mutableStateOf<Song?>(null) }

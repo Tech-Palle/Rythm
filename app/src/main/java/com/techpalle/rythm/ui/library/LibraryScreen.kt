@@ -57,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.Composable
@@ -79,6 +80,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
+import com.techpalle.rythm.ui.components.RythmScreenHeader
+import com.techpalle.rythm.ui.components.RythmScreenScaffold
+import com.techpalle.rythm.ui.navigation.ScreenBreakpoints
 import com.techpalle.rythm.ui.components.StitchHeroArtwork
 import com.techpalle.rythm.ui.components.StitchPlayShuffleRow
 import com.techpalle.rythm.ui.components.StitchPill
@@ -102,6 +106,7 @@ import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.theme.libraryPalette
+import com.techpalle.rythm.ui.theme.screenPalette
 import com.techpalle.rythm.ui.library.LibrarySortSheet
 import com.techpalle.rythm.ui.library.LibrarySortUiOption
 import com.techpalle.rythm.ui.library.librarySortIcon
@@ -241,7 +246,7 @@ private fun LibraryHome(
         }
     }
     val choice = state.sortChoices.getValue(tab)
-    var showSortSheet by remember { mutableStateOf(false) }
+    var showSortSheet by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(palette.background)) {
         LibraryHeader(
@@ -332,6 +337,7 @@ private fun LibraryHome(
                 onSelectKey = { onEvent(LibraryEvent.SortKeySelected(tab, it)) },
                 onAscendingChange = { onEvent(LibraryEvent.SortDirectionSelected(tab, it)) },
                 onDismiss = { showSortSheet = false },
+                onApplyChoice = { onEvent(LibraryEvent.SortApplied(tab, it)) },
             )
         }
     }
@@ -469,17 +475,14 @@ private fun DetailScreen(
         }
     }
 
-    Scaffold(
-        containerColor = StitchPalette.background,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-    ) { padding ->
+    RythmScreenScaffold(background = screenPalette().background) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
         ) {
             item {
-                StitchScreenHeader(
-                    title = "",
+                RythmScreenHeader(
+                    title = state.detailTitle,
                     onBack = { onEvent(LibraryEvent.Back) },
                 )
             }
@@ -628,13 +631,17 @@ private fun SongList(
         contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
     ) {
         items(songs, key = { it.id }) { song ->
-            LibrarySongRow(
-                song = song,
-                handlers = handlers,
-                currentSongId = currentSongId,
-                isPlaying = isPlaying,
-                onClick = { onSongClick(song, songs, QueueSource.LIBRARY) },
-            )
+            // Stable keys + animateItem give a smooth one-shot reorder when a
+            // staged sort is applied, without recomposing on playback ticks.
+            Box(Modifier.animateItem()) {
+                LibrarySongRow(
+                    song = song,
+                    handlers = handlers,
+                    currentSongId = currentSongId,
+                    isPlaying = isPlaying,
+                    onClick = { onSongClick(song, songs, QueueSource.LIBRARY) },
+                )
+            }
         }
     }
 }
@@ -706,7 +713,7 @@ private fun AlbumGrid(
     val gridState = rememberLazyGridState()
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(2),
+        columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -837,7 +844,7 @@ private fun GenreList(
 ) {
     val palette = libraryPalette()
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+        columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -165,11 +165,15 @@ class PlayerGeometry(
         if (isLandscape) {
             val safeWidth = (rootWidth - leftInset - rightInset).coerceAtLeast(0f)
             expandedArtTop = statusTop + dp(LANDSCAPE_ART_TOP_MARGIN_DP)
+            // Landscape cover side = min(available height - 32dp, 42% safe width).
+            // No height-percentage cap and no fixed floor: a floor could exceed
+            // the available height on short windows and clip the artwork.
+            val availableHeight = rootHeight - statusTop - bottomInset -
+                dp(LandscapeLayout.COVER_HEIGHT_MARGIN_DP)
             expandedArtSize = minOf(
-                            safeWidth * LANDSCAPE_ART_MAX_WIDTH_FRACTION,
-                            rootHeight - statusTop - bottomInset - dp(LANDSCAPE_ART_TOP_MARGIN_DP) * 2f,
-                            rootHeight * LANDSCAPE_ART_MAX_HEIGHT_FRACTION,
-                        ).coerceAtLeast(dp(MIN_EXPANDED_ART_DP))
+                safeWidth * LANDSCAPE_ART_MAX_WIDTH_FRACTION,
+                availableHeight,
+            ).coerceAtLeast(0f)
             expandedArtLeft = leftInset + dp(LANDSCAPE_ART_START_DP)
             expandedArtWidth = expandedArtSize
             expandedArtHeight = expandedArtSize

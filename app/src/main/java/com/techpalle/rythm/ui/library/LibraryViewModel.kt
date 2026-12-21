@@ -52,6 +52,8 @@ sealed interface LibraryEvent {
     data class PermissionResult(val granted: Boolean) : LibraryEvent
     data class SortKeySelected(val tab: LibraryTab, val key: String) : LibraryEvent
     data class SortDirectionSelected(val tab: LibraryTab, val ascending: Boolean) : LibraryEvent
+    /** One-shot commit of a staged sort choice: re-sorts once and persists once. */
+    data class SortApplied(val tab: LibraryTab, val choice: SortChoice) : LibraryEvent
 }
 
 class LibraryViewModel(
@@ -132,6 +134,12 @@ class LibraryViewModel(
                 updateSort(event.tab) { it.copy(key = event.key) }
             is LibraryEvent.SortDirectionSelected ->
                 updateSort(event.tab) { it.copy(ascending = event.ascending) }
+            is LibraryEvent.SortApplied -> {
+                _uiState.update { state ->
+                    applySorts(state.copy(sortChoices = state.sortChoices + (event.tab to event.choice)))
+                }
+                viewModelScope.launch { sortPreferences.save(event.tab, event.choice) }
+            }
             LibraryEvent.ToggleAlbumView -> {
                 val mode = if (_uiState.value.albumViewMode == LibraryViewMode.GRID) {
                     LibraryViewMode.LIST
