@@ -107,6 +107,7 @@ import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 import com.techpalle.rythm.ui.components.listBottomPadding
+import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.player.UpNextReorderLogic
 import com.techpalle.rythm.ui.theme.RythmMotion
 import com.techpalle.rythm.ui.theme.StitchPalette
@@ -567,7 +568,7 @@ private fun PlaylistList(
         }
     } else {
         LazyColumn(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth().bottomOverscrollStretch(),
             contentPadding = PaddingValues(bottom = listBottomPadding()),
         ) {
             itemsIndexed(playlists, key = { _, item -> item.id }) { _, playlist ->
@@ -893,7 +894,8 @@ private fun PlaylistDetail(
         LazyColumn(
             state = listState,
             modifier = Modifier
-                .fillMaxSize(),
+                .fillMaxSize()
+                .bottomOverscrollStretch(),
             contentPadding = PaddingValues(bottom = listBottomPadding()),
         ) {
             item(key = "hero") {
