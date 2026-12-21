@@ -90,6 +90,7 @@ import com.techpalle.rythm.ui.search.SearchScreen
 import com.techpalle.rythm.ui.search.SearchUiState
 import com.techpalle.rythm.ui.components.HideOnScrollController
 import com.techpalle.rythm.ui.components.LocalAddToQueue
+import com.techpalle.rythm.ui.components.LocalTogglePlayPause
 import com.techpalle.rythm.ui.components.hideOnScrollConnection
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -336,6 +337,7 @@ fun RythmNavHost(
                 CompositionLocalProvider(
                     LocalMiniPlayerInset provides bottomInset,
                     LocalAddToQueue provides handleAddToQueue,
+                    LocalTogglePlayPause provides { onPlayerEvent(PlayerEvent.TogglePlayPause) },
                     LocalSnackbarHostState provides queueSnackbar,
                 ) {
                     val navNestedScroll = remember(hideController, density, playerExpanded) {

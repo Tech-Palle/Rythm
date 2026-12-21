@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
@@ -369,7 +370,16 @@ private fun LibraryHome(
                             0 -> SongList(songs, onSongClick, handlers, currentSongId, isPlaying, songsListState)
                             1 -> Crossfade(targetState = state.albumViewMode, label = "albumsView") { mode ->
                                 when (mode) {
-                                    LibraryViewMode.GRID -> AlbumGrid(albums, songs) { onEvent(LibraryEvent.OpenAlbum(it)) }
+                                    LibraryViewMode.GRID -> AlbumGrid(
+                                        albums = albums,
+                                        songs = songs,
+                                        currentSongId = currentSongId,
+                                        isPlaying = isPlaying,
+                                        onPlayAlbum = { album ->
+                                            val albumSongs = songs.filter { it.albumId == album.id }
+                                            if (albumSongs.isNotEmpty()) onSongClick(albumSongs.first(), albumSongs, QueueSource.ALBUM)
+                                        },
+                                    ) { onEvent(LibraryEvent.OpenAlbum(it)) }
                                     LibraryViewMode.LIST -> AlbumList(albums, songs, albumsListState) { onEvent(LibraryEvent.OpenAlbum(it)) }
                                 }
                             }
@@ -805,6 +815,9 @@ private fun AlbumList(
 private fun AlbumGrid(
     albums: List<Album>,
     songs: List<Song>,
+    currentSongId: Long?,
+    isPlaying: Boolean,
+    onPlayAlbum: (Album) -> Unit,
     onClick: (Long) -> Unit,
 ) {
     val palette = libraryPalette()
@@ -832,21 +845,33 @@ private fun AlbumGrid(
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(12.dp)),
                     )
+                    val albumSongs = songs.filter { it.albumId == album.id }
+                    val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
                     Box(
                         Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                            .size(36.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(palette.accent),
+                            .padding(4.dp)
+                            .size(48.dp)
+                            .clickable(
+                                enabled = albumSongs.isNotEmpty(),
+                                onClick = { if (albumPlaying) com.techpalle.rythm.ui.components.LocalTogglePlayPause.current() else onPlayAlbum(album) },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            contentDescription = stringResource(R.string.play),
-                            tint = palette.onAccent,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(palette.accent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (albumPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = stringResource(R.string.play_album_name, album.title),
+                                tint = palette.onAccent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
