@@ -818,6 +818,7 @@ private fun AlbumList(
     val state = listState ?: rememberLazyListState()
     LazyColumn(
         state = state,
+        modifier = Modifier.bottomOverscrollStretch(),
         contentPadding = PaddingValues(bottom = listBottomPadding()),
     ) {
         if (albums.isEmpty()) {
@@ -852,6 +853,7 @@ private fun AlbumGrid(
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
+        modifier = Modifier.bottomOverscrollStretch(),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = listBottomPadding()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -954,6 +956,7 @@ private fun ArtistList(
     val state = listState ?: rememberLazyListState()
     LazyColumn(
         state = state,
+        modifier = Modifier.bottomOverscrollStretch(),
         contentPadding = PaddingValues(bottom = listBottomPadding()),
     ) {
         if (artists.isEmpty()) {
@@ -995,6 +998,7 @@ private fun GenreList(
     val palette = libraryPalette()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
+        modifier = Modifier.bottomOverscrollStretch(),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = listBottomPadding()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1075,6 +1079,7 @@ private fun FolderList(
     val state = listState ?: rememberLazyListState()
     LazyColumn(
         state = state,
+        modifier = Modifier.bottomOverscrollStretch(),
         contentPadding = PaddingValues(bottom = listBottomPadding()),
     ) {
         if (folders.isEmpty()) {

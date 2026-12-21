@@ -218,7 +218,7 @@ fun UpNextSheet(
             ) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().bottomOverscrollStretch(),
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(UpNextGap),
                 ) {
