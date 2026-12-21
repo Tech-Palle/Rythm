@@ -1,6 +1,7 @@
 package com.techpalle.rythm.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -60,7 +61,7 @@ fun SlidingCapsuleTabs(
     val tabWidthPx = if (labels.isEmpty()) 0f else stripWidthPx / labels.size
     val stripHeight = 34.dp
     val stripHeightPx = with(density) { stripHeight.toPx() }
-    val indicatorColor by animateColorAsState(palette.accent, RythmMotion.iconCrossfade, label = "capsuleIndicator")
+    val indicatorColor by animateColorAsState(palette.accent, tween(160, easing = RythmMotion.emphasizedEasing), label = "capsuleIndicator")
 
     Box(
         modifier
@@ -117,7 +118,7 @@ fun SlidingCapsuleTabs(
                 val selected = index == selectedIndex
                 val textColor by animateColorAsState(
                     if (selected) palette.onAccent else palette.primaryText,
-                    RythmMotion.iconCrossfade,
+                    tween(160, easing = RythmMotion.emphasizedEasing),
                     label = "capsuleLabel$index",
                 )
                 Box(

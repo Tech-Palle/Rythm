@@ -58,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -90,6 +91,7 @@ import com.techpalle.rythm.ui.components.RythmScreenScaffold
 import com.techpalle.rythm.ui.components.SlidingCapsuleTabs
 import com.techpalle.rythm.ui.components.LocalAddToQueue
 import com.techpalle.rythm.ui.components.DetailTopBar
+import com.techpalle.rythm.ui.components.LargeTitleHeader
 import com.techpalle.rythm.ui.motion.MotionLogic
 import com.techpalle.rythm.ui.theme.RythmMotion
 import com.techpalle.rythm.ui.theme.rememberAnimationsEnabled
@@ -1372,6 +1374,7 @@ private fun DetailSongRow(
 ) {
     var showSheet by remember { mutableStateOf(false) }
     val isFavourite = song.id in handlers.favouriteIds
+    val addToQueue = LocalAddToQueue.current
 
     fun dismissAnd(action: () -> Unit) {
         showSheet = false
@@ -1395,7 +1398,7 @@ private fun DetailSongRow(
             isFavourite = isFavourite,
             onToggleFavourite = { dismissAnd { handlers.onToggleFavourite(song) } },
             onPlayNext = { dismissAnd { handlers.onPlayNext(song) } },
-            onAddToQueue = { dismissAnd { LocalAddToQueue.current(song) } },
+            onAddToQueue = { dismissAnd { addToQueue(song) } },
             onGoToAlbum = {
                 dismissAnd {
                     handlers.onGoToAlbum(

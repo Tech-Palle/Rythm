@@ -279,6 +279,7 @@ fun SongRowOverflow(
     tint: androidx.compose.ui.graphics.Color? = null,
 ) {
     var showSheet by remember { mutableStateOf(false) }
+    val addToQueueAction = LocalAddToQueue.current
 
     fun dismissAnd(action: () -> Unit) {
         showSheet = false
@@ -301,7 +302,7 @@ fun SongRowOverflow(
                 dismissAnd { onToggleFavourite?.invoke(song) }
             },
             onPlayNext = { dismissAnd { onPlayNext(song) } },
-            onAddToQueue = { dismissAnd { LocalAddToQueue.current(song) } },
+            onAddToQueue = { dismissAnd { addToQueueAction(song) } },
             onGoToAlbum = {
                 dismissAnd {
                     onGoToAlbum(

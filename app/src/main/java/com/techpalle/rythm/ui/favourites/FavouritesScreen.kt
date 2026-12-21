@@ -201,6 +201,7 @@ fun FavouritesScreen(
         )
     }
 
+    val addToQueue = LocalAddToQueue.current
     moreSong?.let { song ->
         StitchSongOptionsSheet(
             song = song,
@@ -216,7 +217,7 @@ fun FavouritesScreen(
             },
             onAddToQueue = {
                 moreSong = null
-                LocalAddToQueue.current(song)
+                addToQueue(song)
             },
             onGoToAlbum = {
                 moreSong = null

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -82,9 +83,9 @@ fun HeroBackdrop(
                 contentDescription = null,
                 modifier = Modifier
                     .weight(1f)
-                    .androidx.compose.ui.draw.alpha(
-                        (1f - fraction() * 0.85f).coerceIn(0.15f, 1f),
-                    ),
+                    .graphicsLayer {
+                        alpha = (1f - fraction() * 0.85f).coerceIn(0.15f, 1f)
+                    },
             )
         }
     }

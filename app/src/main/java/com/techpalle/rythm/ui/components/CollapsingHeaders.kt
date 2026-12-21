@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.ui.motion.MotionLogic
-import com.techpalle.rythm.ui.theme.HeaderSpacing
 import com.techpalle.rythm.ui.theme.PlayfairDisplayFamily
 import com.techpalle.rythm.ui.theme.libraryPalette
 import com.techpalle.rythm.ui.theme.screenPalette

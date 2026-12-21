@@ -204,13 +204,14 @@ fun SearchScreen(
         }
     }
 
+    val addToQueue = LocalAddToQueue.current
     optionsSong?.let { song ->
         StitchSongOptionsSheet(
             song = song,
             isFavourite = song.id in favouriteIds,
             onToggleFavourite = { onToggleFavourite(song.id) },
             onPlayNext = { onPlayNext(song) },
-            onAddToQueue = { LocalAddToQueue.current(song) },
+            onAddToQueue = { addToQueue(song) },
             onGoToAlbum = {
                 onGoToAlbum(
                     Album(

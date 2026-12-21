@@ -210,7 +210,7 @@ fun RythmNavHost(
 
     val hideController = remember { HideOnScrollController() }
     val miniVisible = playerState.currentSong != null && playerState.queue.isNotEmpty() && !playerExpanded
-    LaunchedEffect(currentRoute) { hideController.show() }
+    LaunchedEffect(currentDestination) { hideController.show() }
     LaunchedEffect(playerExpanded) { if (playerExpanded) hideController.show() }
     val density = LocalDensity.current
     val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
