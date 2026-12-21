@@ -220,6 +220,24 @@ object MotionLogic {
         if (currentUid == null) -1 else uids.indexOf(currentUid)
 
     // ---------------------------------------------------------------------------
+    // O. bottom padding helper (pure)
+    // ---------------------------------------------------------------------------
+    const val NAV_HEIGHT_DP = 88f
+    const val MINI_PLAYER_HEIGHT_DP = 64f
+    const val LIST_BOTTOM_EXTRA_DP = 16f
+
+    fun listBottomPaddingDp(
+        navBarInsetDp: Float,
+        navVisible: Boolean,
+        miniPlayerVisible: Boolean,
+        extraDp: Float = LIST_BOTTOM_EXTRA_DP,
+    ): Float {
+        val nav = if (navVisible) NAV_HEIGHT_DP else 0f
+        val mini = if (miniPlayerVisible) MINI_PLAYER_HEIGHT_DP else 0f
+        return navBarInsetDp + nav + mini + extraDp
+    }
+
+    // ---------------------------------------------------------------------------
     // helpers
     // ---------------------------------------------------------------------------
     fun criticallyDampedSpringStiffness(damping: Float, naturalFrequency: Float): Float =

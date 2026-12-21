@@ -126,7 +126,6 @@ import com.techpalle.rythm.ui.library.LibrarySortSheet
 import com.techpalle.rythm.ui.library.LibrarySortUiOption
 import com.techpalle.rythm.ui.library.librarySortIcon
 import com.techpalle.rythm.ui.components.StitchSongOptionsSheet
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 import com.techpalle.rythm.ui.components.LocalSnackbarHostState
 
@@ -173,21 +172,20 @@ fun LibraryScreen(
 ) {
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
-    val context = LocalContext.current
     val snackbarHost = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
+    val playNextMsg = stringResource(R.string.play_next)
+    val addedToPlaylistMsg = stringResource(R.string.added_to_playlist)
     val handlers = SongRowHandlers(
         onPlayNext = { song ->
             onPlayNext(song)
-            val msg = context.getString(R.string.play_next)
-            scope.launch { snackbarHost.showSnackbar(msg) }
+            scope.launch { snackbarHost.showSnackbar(playNextMsg) }
         },
         onGoToAlbum = { onEvent(LibraryEvent.OpenAlbum(it.id)) },
         onGoToArtist = { onEvent(LibraryEvent.OpenArtist(it.id)) },
         onAddToPlaylist = { song ->
             onAddToPlaylist(song)
-            val msg = context.getString(R.string.added_to_playlist)
-            scope.launch { snackbarHost.showSnackbar(msg) }
+            scope.launch { snackbarHost.showSnackbar(addedToPlaylistMsg) }
         },
         onDetails = { detailsSong = it },
         onShare = onShareSong,
@@ -489,21 +487,20 @@ fun LibraryDetailScreen(
 ) {
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
-    val context = LocalContext.current
     val snackbarHost = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()
+    val playNextMsg = stringResource(R.string.play_next)
+    val addedToPlaylistMsg = stringResource(R.string.added_to_playlist)
     val handlers = SongRowHandlers(
         onPlayNext = { song ->
             onPlayNext(song)
-            val msg = context.getString(R.string.play_next)
-            scope.launch { snackbarHost.showSnackbar(msg) }
+            scope.launch { snackbarHost.showSnackbar(playNextMsg) }
         },
         onGoToAlbum = { onEvent(LibraryEvent.OpenAlbum(it.id)) },
         onGoToArtist = { onEvent(LibraryEvent.OpenArtist(it.id)) },
         onAddToPlaylist = { song ->
             onAddToPlaylist(song)
-            val msg = context.getString(R.string.added_to_playlist)
-            scope.launch { snackbarHost.showSnackbar(msg) }
+            scope.launch { snackbarHost.showSnackbar(addedToPlaylistMsg) }
         },
         onDetails = { detailsSong = it },
         onShare = onShareSong,

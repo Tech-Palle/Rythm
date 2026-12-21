@@ -153,4 +153,11 @@ class MotionLogicTest {
         assertEquals(1, MotionLogic.resolveDuplicateHighlight(listOf("a", "b", "a"), "b"))
         assertEquals(0, MotionLogic.resolveDuplicateHighlight(listOf("a", "b", "a"), "a"))
     }
+
+    @Test
+    fun list_bottom_padding_includes_nav_mini_and_extra() {
+        assertEquals(24f + 88f + 64f + 16f, MotionLogic.listBottomPaddingDp(24f, true, true), 0.001f)
+        assertEquals(24f + 0f + 64f + 16f, MotionLogic.listBottomPaddingDp(24f, false, true), 0.001f)
+        assertEquals(24f + 0f + 0f + 16f, MotionLogic.listBottomPaddingDp(24f, false, false), 0.001f)
+    }
 }
