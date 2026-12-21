@@ -291,6 +291,17 @@ private fun LibraryHome(
             progress = { headerProgress },
             onSearchClick = onSearchClick,
             reducedMotion = !animationsEnabled,
+            leading = {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .background(palette.tabUnselectedFill, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        .border(1.dp, palette.glassBorder, androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    WaveformMark(color = palette.accent)
+                }
+            },
         )
         LibraryTabStrip(
             labels = TAB_LABELS,

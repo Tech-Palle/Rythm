@@ -89,8 +89,8 @@ object MotionLogic {
     // ---------------------------------------------------------------------------
     // 3.7 hide on scroll
     // ---------------------------------------------------------------------------
-    const val HIDE_THRESHOLD_DP = 24f
-    const val SHOW_THRESHOLD_DP = 8f
+    const val HIDE_THRESHOLD_DP = 10f
+    const val SHOW_THRESHOLD_DP = 4f
 
     data class HideState(val visible: Boolean = true, val accumulatedDp: Float = 0f)
 

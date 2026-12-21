@@ -47,20 +47,23 @@ fun LargeTitleHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     reducedMotion: Boolean = false,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val palette = libraryPalette()
     Box(
         modifier
             .fillMaxWidth()
-            .height(112.dp)
             .drawBehind {
-                // the bar background settles to the surface token as the title collapses
                 val a = 0.92f * MotionLogic.progress(progress(), 0f, 1f)
                 drawRect(palette.background.copy(alpha = a))
             }
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, top = 10.dp, bottom = 4.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (leading != null) {
+                leading()
+                Spacer(Modifier.width(12.dp))
+            }
             Text(
                 title,
                 color = palette.primaryText,
@@ -75,7 +78,7 @@ fun LargeTitleHeader(
                         val p = progress()
                         scaleX = MotionLogic.titleScale(p, reducedMotion)
                         scaleY = scaleX
-                        translationY = -p * 12f
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
                     }
                     .semantics { heading() },
             )
@@ -118,12 +121,11 @@ fun DetailTopBar(
 ) {
     val palette = screenPalette()
     val surface = palette.surface
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val density = LocalDensity.current.density
     Row(
         modifier
             .fillMaxWidth()
-            .height(HeaderSpacing.HEADER_HEIGHT_DP.dp + statusTop)
+            .height(HeaderSpacing.HEADER_HEIGHT_DP.dp)
             .drawBehind {
                 val f = fraction()
                 drawRect(surface.copy(alpha = MotionLogic.barScrimAlpha(f)))
@@ -137,7 +139,7 @@ fun DetailTopBar(
                     )
                 }
             }
-            .padding(top = HeaderSpacing.HEADER_TOP_DP.dp + statusTop, start = 20.dp, end = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlassIconButton(

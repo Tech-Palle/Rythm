@@ -63,9 +63,9 @@ class MotionLogicTest {
         assertTrue(s.visible)
 
         // below threshold keeps previous state and accumulates
-        s = MotionLogic.nextHideState(s, 12f, false, false, false, false, false, false)
+        s = MotionLogic.nextHideState(s, 5f, false, false, false, false, false, false)
         assertTrue(s.visible)
-        assertEquals(12f, s.accumulatedDp, 0.001f)
+        assertEquals(5f, s.accumulatedDp, 0.001f)
 
         assertTrue(
             MotionLogic.nextHideState(

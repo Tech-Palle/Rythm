@@ -60,13 +60,16 @@ fun hideOnScrollConnection(
 ): NestedScrollConnection = object : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val dy = consumed.y
-        if (dy == 0f) return Offset.Zero
+        if (dy == 0f && available.y == 0f) return Offset.Zero
         // Scrolling down the list gives negative consumed.y; positive deltaDp means hide.
+        // available.y > 0 at top edge means user is pulling down past top -> show nav.
+        val atTopEdge = available.y > 0f
+        val atBottomEdge = available.y < 0f
         controller.onPostScroll(
             deltaYPx = -dy,
             density = density,
-            atTop = atTop(),
-            atEnd = atEnd(),
+            atTop = atTop() || atTopEdge,
+            atEnd = atEnd() || atBottomEdge,
             contentFits = contentFits(),
             accessibilityEnabled = accessibilityEnabled(),
             navDragging = navDragging(),
