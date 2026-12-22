@@ -136,6 +136,7 @@ fun FavouritesScreen(
         ) {
             FavouritesHeader()
             HorizontalDivider(color = screenPalette().divider)
+            Spacer(Modifier.height(8.dp))
             StitchCountActions(
                 countText = summary,
                 onPlay = {
@@ -150,6 +151,8 @@ fun FavouritesScreen(
                 },
                 onSort = { showSortSheet = true },
             )
+            // Same 30dp rhythm between the action row and the first item as Library.
+            Spacer(Modifier.height(12.dp))
 
             if (state.songs.isEmpty()) {
                 Box(

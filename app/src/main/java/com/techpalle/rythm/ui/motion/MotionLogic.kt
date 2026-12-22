@@ -39,14 +39,25 @@ object MotionLogic {
         return if (distance <= 0f) 1f else (offsetPx / distance).coerceIn(0f, 1f)
     }
 
+    /** Smoothstep: zero slope at both ends, so the handoff has no visible kick. */
+    fun smoothstep(t: Float): Float {
+        val x = t.coerceIn(0f, 1f)
+        return x * x * (3f - 2f * x)
+    }
+
+    // The big title leaves earlier than the bar title arrives, so the two
+    // crossfade instead of swapping in one frame.
+    const val BIG_TITLE_FADE_START = 0.35f
+    const val BIG_TITLE_FADE_END = 0.85f
+
     fun barTitleAlpha(f: Float): Float =
-        lerp(0f, 1f, progress(f, TITLE_HANDOFF_START, TITLE_HANDOFF_END))
+        smoothstep(progress(f, TITLE_HANDOFF_START, TITLE_HANDOFF_END))
 
     fun barTitleOffsetDp(f: Float): Float =
-        lerp(BAR_TITLE_RISE_DP, 0f, progress(f, TITLE_HANDOFF_START, TITLE_HANDOFF_END))
+        lerp(BAR_TITLE_RISE_DP, 0f, smoothstep(progress(f, TITLE_HANDOFF_START, TITLE_HANDOFF_END)))
 
     fun bigTitleAlpha(f: Float): Float =
-        lerp(1f, 0f, progress(f, TITLE_HANDOFF_START, TITLE_HANDOFF_END))
+        1f - smoothstep(progress(f, BIG_TITLE_FADE_START, BIG_TITLE_FADE_END))
 
     /** Never shows both titles at full strength: the sum is at most 1 plus a tiny crossfade. */
     fun titleOverlap(f: Float): Float = barTitleAlpha(f) + bigTitleAlpha(f)

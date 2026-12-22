@@ -169,7 +169,7 @@ fun SearchScreen(
                 )
             }
             else -> LazyColumn(
-                Modifier.fillMaxSize().padding(padding),
+                Modifier.fillMaxSize().padding(padding).bottomOverscrollStretch(),
                 contentPadding = PaddingValues(bottom = listBottomPadding()),
             ) {
                 if (state.songs.isNotEmpty()) {

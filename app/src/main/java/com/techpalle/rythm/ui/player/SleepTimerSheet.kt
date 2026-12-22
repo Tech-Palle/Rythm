@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.filled.MusicNote
@@ -133,7 +134,8 @@ fun SleepTimerSheet(
                 .sheetOutline(CinemaTokens.DarkBorder)
                 .padding(horizontal = CinemaTokens.PageMargin)
                 .padding(top = 8.dp, bottom = 16.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+            .bottomOverscrollStretch(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Sheet grabber (the ModalBottomSheet drag gesture still works).

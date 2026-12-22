@@ -442,6 +442,7 @@ fun StitchBottomSheet(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .bottomOverscrollStretch()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             content = content,
         )

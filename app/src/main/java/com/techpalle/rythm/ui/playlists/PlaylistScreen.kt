@@ -560,7 +560,7 @@ private fun PlaylistList(
     if (gridView) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth().bottomOverscrollStretch(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,

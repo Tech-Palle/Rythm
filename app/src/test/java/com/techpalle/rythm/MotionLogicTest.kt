@@ -22,8 +22,11 @@ class MotionLogicTest {
     fun title_handoff_never_shows_both_titles_at_full_strength() {
         assertEquals(0f, MotionLogic.barTitleAlpha(0.65f), 0.001f)
         assertEquals(1f, MotionLogic.barTitleAlpha(0.95f), 0.001f)
-        assertEquals(1f, MotionLogic.bigTitleAlpha(0.65f), 0.001f)
-        assertEquals(0f, MotionLogic.bigTitleAlpha(0.95f), 0.001f)
+        // The big title starts leaving earlier so the two titles crossfade.
+        assertEquals(1f, MotionLogic.bigTitleAlpha(0.35f), 0.001f)
+        assertEquals(0f, MotionLogic.bigTitleAlpha(0.85f), 0.001f)
+        assertTrue(MotionLogic.bigTitleAlpha(0.65f) > 0f)
+        assertTrue(MotionLogic.bigTitleAlpha(0.65f) < 1f)
         for (i in 0..100) {
             val f = i / 100f
             assertTrue(MotionLogic.titleOverlap(f) <= 1.0001f)

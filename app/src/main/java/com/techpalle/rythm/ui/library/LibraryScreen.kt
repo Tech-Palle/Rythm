@@ -662,6 +662,8 @@ private fun DetailScreen(
                                 count = state.detailAlbums.size,
                             )
                         }
+                        // Gap between the Albums heading and the cards.
+                        item { Spacer(Modifier.height(12.dp)) }
                         item {
                             StitchAlbumCardsRow(
                                 albums = state.detailAlbums,
@@ -698,6 +700,7 @@ private fun DetailScreen(
                                 count = genreArtists.size,
                             )
                         }
+                        item { Spacer(Modifier.height(12.dp)) }
                         item {
                             StitchArtistChipRow(
                                 artists = genreArtists,
@@ -750,6 +753,7 @@ private fun DetailScreen(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
                     }
+                    item { Spacer(Modifier.height(8.dp)) }
                     item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = shufflePlay) }
                 }
 
@@ -757,7 +761,9 @@ private fun DetailScreen(
             }
 
             if (songs.isNotEmpty()) {
-                item { Spacer(Modifier.height(16.dp)) }
+                // Tight gap above the heading (owner: too much air between the
+                // album row and the Songs section); 12dp below it is kept.
+                item { Spacer(Modifier.height(8.dp)) }
                 item {
                     StitchSectionHeader(
                         title = stringResource(R.string.tab_songs),

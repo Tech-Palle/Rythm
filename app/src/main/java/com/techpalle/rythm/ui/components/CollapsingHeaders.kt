@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -106,29 +105,17 @@ fun DetailTopBar(
     onOverflow: (() -> Unit)?,
     modifier: Modifier = Modifier,
     reducedMotion: Boolean = false,
-    centeredTitle: Boolean = true,
+    // Owner feedback: the title reads beside the back arrow. One flag, one line to revert.
+    centeredTitle: Boolean = false,
 ) {
     val palette = screenPalette()
-    val surface = palette.surface
     val density = LocalDensity.current.density
     Row(
         modifier
             .fillMaxWidth()
             .height(HeaderSpacing.HEADER_HEIGHT_DP.dp)
-            .drawBehind {
-                val f = fraction()
-                val bg = surface.copy(alpha = MotionLogic.barScrimAlpha(f))
-                drawRect(bg)
-                val lineAlpha = MotionLogic.dividerAlpha(f) * 0.35f
-                if (lineAlpha > 0f) {
-                    drawLine(
-                        color = palette.glassBorder.copy(alpha = lineAlpha),
-                        start = androidx.compose.ui.geometry.Offset(0f, size.height - 1f),
-                        end = androidx.compose.ui.geometry.Offset(size.width, size.height - 1f),
-                        strokeWidth = 1f,
-                    )
-                }
-            }
+            // No bar background or divider: the album name floats alone, no box
+            // around it (owner feedback; supersedes the surface scrim of E6).
             .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -151,14 +138,10 @@ fun DetailTopBar(
             modifier = Modifier
                 .weight(1f)
                 .graphicsLayer {
+                    // Alpha + rise only: no scale, so the handoff never wobbles.
                     val f = fraction()
                     alpha = MotionLogic.barTitleAlpha(f)
                     translationY = MotionLogic.barTitleOffsetDp(f) * density
-                    if (!reducedMotion) {
-                        val s = 0.97f + 0.03f * MotionLogic.barTitleAlpha(f)
-                        scaleX = s
-                        scaleY = s
-                    }
                 }
                 .semantics { heading() },
         )
