@@ -203,7 +203,7 @@ class MainActivity : ComponentActivity() {
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
                 var songPlaylistIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
                 val addToPlaylistScope = rememberCoroutineScope()
-                val snackbarHost = com.techpalle.rythm.ui.components.LocalSnackbarHostState.current
+                val snackbar = com.techpalle.rythm.ui.components.rememberRythmSnackbarController()
                 LaunchedEffect(songToAdd?.id, playlistState.playlists) {
                     val song = songToAdd
                     if (song == null) {
@@ -286,12 +286,20 @@ class MainActivity : ComponentActivity() {
                         onAddToPlaylist = { playlist ->
                             if (playlist.id in songPlaylistIds) {
                                 addToPlaylistScope.launch {
-                                    snackbarHost.showSnackbar(getString(R.string.already_in_playlist, playlist.name))
+                                    snackbar.show(
+                                        com.techpalle.rythm.ui.components.RythmMessage(
+                                            message = getString(R.string.already_in_playlist, playlist.name),
+                                        ),
+                                    )
                                 }
                             } else {
                                 playlistVm.onEvent(PlaylistEvent.AddSong(playlist.id, song))
                                 addToPlaylistScope.launch {
-                                    snackbarHost.showSnackbar(getString(R.string.added_to_playlist))
+                                    snackbar.show(
+                                        com.techpalle.rythm.ui.components.RythmMessage(
+                                            message = getString(R.string.added_to_playlist),
+                                        ),
+                                    )
                                 }
                             }
                             songToAdd = null
@@ -300,7 +308,11 @@ class MainActivity : ComponentActivity() {
                             addToPlaylistScope.launch {
                                 val id = container.playlistRepository.create(name)
                                 container.playlistRepository.addSongs(id, listOf(song))
-                                snackbarHost.showSnackbar(getString(R.string.added_to_playlist))
+                                snackbar.show(
+                                    com.techpalle.rythm.ui.components.RythmMessage(
+                                        message = getString(R.string.added_to_playlist),
+                                    ),
+                                )
                             }
                             songToAdd = null
                         },

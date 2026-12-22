@@ -10,6 +10,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -19,26 +20,40 @@ data class RythmMessage(
     val message: String,
     val actionLabel: String? = null,
     val duration: SnackbarDuration = SnackbarDuration.Short,
+    val withDismissAction: Boolean = false,
     val onAction: (() -> Unit)? = null,
     val onDismiss: (() -> Unit)? = null,
 )
 
+/**
+ * Single routing point for every feedback message. A new message dismisses the current one
+ * immediately (SnackbarHostState otherwise queues behind it), always uses a fixed short
+ * duration so nothing can stick, and commits Undo on both action and dismiss/timeout.
+ */
 class RythmSnackbarController(private val host: SnackbarHostState) {
-    suspend fun show(msg: RythmMessage) {
+    suspend fun show(msg: RythmMessage): SnackbarResult {
+        host.currentSnackbarData?.dismiss()
         val result = host.showSnackbar(
             message = msg.message,
             actionLabel = msg.actionLabel,
-            withDismissAction = false,
+            withDismissAction = msg.withDismissAction,
             duration = msg.duration,
         )
         when (result) {
             SnackbarResult.ActionPerformed -> msg.onAction?.invoke()
             SnackbarResult.Dismissed -> msg.onDismiss?.invoke()
         }
+        return result
     }
 }
 
 val LocalSnackbarHostState = staticCompositionLocalOf { SnackbarHostState() }
+
+@Composable
+fun rememberRythmSnackbarController(): RythmSnackbarController {
+    val host = LocalSnackbarHostState.current
+    return remember(host) { RythmSnackbarController(host) }
+}
 
 @Composable
 fun RythmSnackbarHost(

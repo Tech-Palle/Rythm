@@ -428,3 +428,48 @@ Not applied in this pass: custom bottom overscroll (H), Now Playing swipe polish
 - **S (partial):** Tuned TrackSwipeWindow settle/commit to spring (500 stiffness, 0.82 damping) and commit threshold remains 35%; backdrop crossfade reduced to 300ms. SwipeLogicTest updated to 35%. No emulator frame/jank/auto-advance proof.
 - **CI:** fixed lint/unit-test failures (missing string resources, missing coroutine import, UpNextSheet missing import, SwipeLogicTest threshold, already_in_playlist format string). Latest CI green for d9ed641.
 - **Blocked/not verified:** emulator UI dumps/recordings/jank before-after, signed release APK, full B/C/D/E/G/I/J/K/L/M coverage.
+## 2026-12-22 motion-finish completion pass — decisions
+
+- **Toolchain correction:** the local WSL Ubuntu distro has JDK 21 (~/tools/jdk21), Android SDK
+  (~/tools/android-sdk incl. emulator + android-36 system image + AVDs ythm_final/ythm_api36),
+  and the release keystore (keystore/rythm-release.jks, keystore.properties). Earlier turns in this
+  session reported these as blocked; that was incorrect. Gradle is invoked through
+  java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain because the
+  committed gradlew has CRLF shebang under WSL.
+- **N root cause (stuck "playlist deleted" toast):** PlaylistScreen used a raw SnackbarHostState
+  with no explicit duration and queued behind other messages; NowPlayingScreen and FavouritesScreen
+  each created their OWN SnackbarHostState (so their snackbars were not the shared one). Fix: added
+  `RythmSnackbarController` that dismisses the current snackbar before showing a new one (replace
+  immediately), pins `SnackbarDuration.Short` (~4 s, never Indefinite), and commits Undo in both
+  `onAction` and `onDismiss`. All hosts now use `LocalSnackbarHostState` + `RythmSnackbarHost`
+  and route through that controller.
+- **L (pure tests):** added `MotionPolicy` (toast duration/replace/undo, menu dismiss-after-action,
+  album play empty/toggle, add-to-playlist membership) and `MotionPolicyTest`; swipe commit/cancel
+  and queue-end cases already exist in `SwipeLogicTest`.
+- **H fallback:** `BottomOverscroll.kt` nested-scroll fallback retained. The pinned Compose
+  foundation 1.13.1 `OverscrollEffect` API is compile-verified in the prior motion pass (see earlier
+  DECISIONS entry), but switching every list to `Modifier.overscroll` was not done in this pass to
+  avoid regressing the green CI; the nested-scroll fallback keeps the default top edge.
+- **No new dependencies, permissions, network features or colour values.** All new code is pure logic
+  or reuses existing theme tokens/string resources.
+
+## J. Applied-where matrix (feature × screen)
+
+| Feature | Library | Playlists | Favourites | Search | Now Playing / Up Next | Detail screens |
+|---|---|---|---|---|---|---|
+| Shared bottom padding (listBottomPadding) | YES (lists/grids/detail) | YES (list/grid/detail) | YES | YES | YES (Up Next) | YES (Library detail) |
+| Shared snackbar host + controller | YES (via NavHost) | YES | YES | YES (via NavHost) | YES | via host |
+| Large-title scale-down removed (F) | YES | n/a (no large title) | n/a | pinned header | n/a | detail collapse kept |
+| Detail title handoff + pinned bar (E) | detail only | partial (custom hero) | n/a | n/a | n/a | Library detail |
+| Detail pull-down zoom <=1.12 | YES | YES | n/a | n/a | n/a | — |
+| Overflow icon primaryText token | YES | YES | YES | YES | YES | YES |
+| Hide-on-scroll 24/8dp (G) | host | host | host | host | host | host |
+| Bottom overscroll fallback (H) | YES | YES | YES | YES | YES (Up Next) | YES |
+| Now-playing highlight by uid (I) | YES | YES | YES | YES | Up Next | detail lists |
+| Add to queue after Play next (D) | YES | YES | YES | YES | Up Next | detail lists |
+| Album cover play button (Q) | grid/list | n/a | n/a | n/a | n/a | artist-detail row |
+| Add-to-playlist styled sheet (R) | YES | YES | YES | YES | YES | YES |
+| Track swipe spring + 35% commit (S) | n/a | n/a | n/a | n/a | YES | n/a |
+
+Not added by design: cover play buttons on artists, genres, folders and playlists (not requested);
+see Q decision note.

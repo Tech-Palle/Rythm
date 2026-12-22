@@ -28,9 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import com.techpalle.rythm.ui.components.LocalSnackbarHostState
+import com.techpalle.rythm.ui.components.RythmMessage
 import com.techpalle.rythm.ui.components.RythmSnackbarHost
+import com.techpalle.rythm.ui.components.rememberRythmSnackbarController
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -196,23 +197,24 @@ fun RythmNavHost(
     val playNextText = stringResource(R.string.play_next)
     val undoText = stringResource(R.string.undo)
     val latestPlayerState by androidx.compose.runtime.rememberUpdatedState(playerState)
+    val snackbar = rememberRythmSnackbarController()
     val handleAddToQueue: (Song) -> Unit = { song ->
         val insertIndex = latestPlayerState.queue.size
         onPlayerEvent(PlayerEvent.AddToQueue(song))
         queueScope.launch {
-            val result = queueSnackbar.showSnackbar(
-                message = addedToQueueText,
-                actionLabel = undoText,
-                duration = SnackbarDuration.Short,
+            snackbar.show(
+                RythmMessage(
+                    message = addedToQueueText,
+                    actionLabel = undoText,
+                    duration = SnackbarDuration.Short,
+                    onAction = { onPlayerEvent(PlayerEvent.RemoveQueueItem(insertIndex)) },
+                ),
             )
-            if (result == SnackbarResult.ActionPerformed) {
-                onPlayerEvent(PlayerEvent.RemoveQueueItem(insertIndex))
-            }
         }
     }
     val handlePlayNext: (Song) -> Unit = { song ->
         onPlayNextSong(song)
-        queueScope.launch { queueSnackbar.showSnackbar(playNextText) }
+        queueScope.launch { snackbar.show(RythmMessage(message = playNextText)) }
     }
 
     val hideController = remember { HideOnScrollController() }

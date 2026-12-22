@@ -54,9 +54,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import com.techpalle.rythm.ui.components.LocalSnackbarHostState
+import com.techpalle.rythm.ui.components.RythmMessage
+import com.techpalle.rythm.ui.components.RythmSnackbarHost
+import com.techpalle.rythm.ui.components.rememberRythmSnackbarController
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -176,7 +177,8 @@ fun NowPlayingContent(
         )
     }
 
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
+    val snackbar = rememberRythmSnackbarController()
     val scope = rememberCoroutineScope()
     val removedMessage = stringResource(R.string.removed_from_favourites)
     val undoLabel = stringResource(R.string.undo)
@@ -186,13 +188,13 @@ fun NowPlayingContent(
         onToggleFavourite(song.id)
         if (wasFavourite) {
             scope.launch {
-                val result = snackbarHostState.showSnackbar(
-                    message = removedMessage,
-                    actionLabel = undoLabel,
+                snackbar.show(
+                    RythmMessage(
+                        message = removedMessage,
+                        actionLabel = undoLabel,
+                        onAction = { onToggleFavourite(song.id) },
+                    ),
                 )
-                if (result == SnackbarResult.ActionPerformed) {
-                    onToggleFavourite(song.id)
-                }
             }
         }
     }
@@ -229,7 +231,7 @@ fun NowPlayingContent(
             )
         }
 
-        SnackbarHost(
+        RythmSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)

@@ -64,7 +64,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import com.techpalle.rythm.ui.components.LocalSnackbarHostState
+import com.techpalle.rythm.ui.components.RythmMessage
+import com.techpalle.rythm.ui.components.rememberRythmSnackbarController
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -164,26 +166,29 @@ fun PlaylistScreen(
     favouriteIds: Set<Long> = emptySet(),
     onToggleFavourite: (Long) -> Unit = {},
 ) {
-    val snackbarHostState = LocalSnackbarHostState.current
+    val snackbar = rememberRythmSnackbarController()
     LaunchedEffect(state.snackbar) {
         state.snackbar?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbar.show(RythmMessage(message = it, duration = SnackbarDuration.Short))
             onEvent(PlaylistEvent.ClearSnackbar)
         }
     }
     val deletedMessage = stringResource(R.string.delete)
     val undoLabel = stringResource(R.string.undo)
+    // Root cause of the stuck toast: this used a raw SnackbarHostState with no explicit
+    // duration and queued behind other messages. The shared controller replaces immediately,
+    // pins a 4s duration and commits Undo on dismiss/timeout as well as on action.
     LaunchedEffect(state.showUndo) {
         if (state.showUndo) {
-            val result = snackbarHostState.showSnackbar(
-                message = deletedMessage,
-                actionLabel = undoLabel,
+            snackbar.show(
+                RythmMessage(
+                    message = deletedMessage,
+                    actionLabel = undoLabel,
+                    duration = SnackbarDuration.Short,
+                    onAction = { onEvent(PlaylistEvent.UndoDelete) },
+                    onDismiss = { onEvent(PlaylistEvent.DismissUndo) },
+                ),
             )
-            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                onEvent(PlaylistEvent.UndoDelete)
-            } else {
-                onEvent(PlaylistEvent.DismissUndo)
-            }
         }
     }
 
