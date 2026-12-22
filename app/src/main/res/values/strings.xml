@@ -44,7 +44,7 @@
     <string name="coming_later">Available in a later milestone.</string>
 
     <string name="play">Play</string>
-    <string name="play_album_name">Play %1</string>
+    <string name="play_album_name">Play %1$s</string>
     <string name="pause">Pause</string>
     <string name="next">Next</string>
     <string name="previous">Previous</string>
