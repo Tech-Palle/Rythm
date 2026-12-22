@@ -655,7 +655,7 @@ private fun DetailScreen(
                     item { Spacer(Modifier.height(8.dp)) }
                     item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = shufflePlay) }
                     if (state.detailAlbums.isNotEmpty()) {
-                        item { Spacer(Modifier.height(16.dp)) }
+                        item { Spacer(Modifier.height(12.dp)) }
                         item {
                             StitchSectionHeader(
                                 title = stringResource(R.string.tab_albums),
@@ -693,7 +693,7 @@ private fun DetailScreen(
                     item { Spacer(Modifier.height(8.dp)) }
                     item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = shufflePlay) }
                     if (genreArtists.isNotEmpty()) {
-                        item { Spacer(Modifier.height(16.dp)) }
+                        item { Spacer(Modifier.height(12.dp)) }
                         item {
                             StitchSectionHeader(
                                 title = stringResource(R.string.tab_artists),
@@ -1409,7 +1409,7 @@ private fun StitchAlbumCardsRow(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = listBottomPadding()),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(albums, key = { it.id }) { album ->
@@ -1552,7 +1552,7 @@ private fun StitchArtistChipRow(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = listBottomPadding()),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(artists, key = { it.id }) { artist ->
