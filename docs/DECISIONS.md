@@ -473,3 +473,16 @@ Not applied in this pass: custom bottom overscroll (H), Now Playing swipe polish
 
 Not added by design: cover play buttons on artists, genres, folders and playlists (not requested);
 see Q decision note.
+## 2026-12-22 final verification decisions
+
+- **Toolchain:** WSL Ubuntu JDK21 + Android SDK + AVD rythm_final + keystore used for local build,
+  signed release and headless emulator verification. Windows adb (scrcpy-bundled) was the sole adb.
+- **Emulator-found defects fixed:** play_album_name Play %1 -> Play %1$s (crash on Library draw);
+  snackbar controllers in NavHost and MainActivity bound to concrete displayed SnackbarHostState
+  (they were previously created outside LocalSnackbarHostState's provider).
+- **N (toast):** single RythmSnackbarController dismisses current message before showing next
+  (immediate replace), pins SnackbarDuration.Short (~4s), and commits Undo on action and dismiss.
+- **Jank (not 2000-file):** 30-song fixture on swiftshader; origin/main 90.72% janky/p90 200ms/p95 300ms,
+  this branch 70.37% janky/p90 150ms/p95 150ms. Not claimed as a 2000-file measurement.
+- **Delivery:** C:\Users\srinivas\Desktop\rythm-final\motion-pass\ (debug, baseline debug, signed release
+  APKs, SHA256SUMS, UI dumps/screenshots, jank dumps, MOTION_AUDIT.md, REPORT.txt); not committed.
