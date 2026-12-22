@@ -737,7 +737,7 @@ private fun DetailScreen(
                             )
                         }
                     }
-                    item {
+                    if (detail.path.trimEnd('/').substringAfterLast('/') != detail.path) item {
                         Text(
                             text = detail.path,
                             style = TextStyle(

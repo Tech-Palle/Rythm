@@ -529,3 +529,26 @@ see Q decision note.
 - Not changed: F translation-only scroll-away (header restructure not verifiable visually
   right now; scale removal remains the implemented part) and H platform OverscrollEffect
   (nested-scroll fallback kept, documented).
+## 2026-12-22 owner feedback batch (feat/ui-motion-finish, PR #36)
+
+- **Detail bar, no box:** removed the surface scrim and hairline divider from `DetailTopBar`
+  (owner: "album name alone, no boxes"). This supersedes E6's ~92% surface background.
+- **Detail bar title:** switched the single `centeredTitle` flag to start-aligned beside the
+  back arrow (owner: "header beside the arrow button"); one line reverts it.
+- **Smoother handoff:** smoothstep instead of linear progress; the big title now fades over
+  f=0.35..0.85 and the bar title rises over f=0.65..0.95, so they crossfade. Removed the
+  0.97..1.0 scale wobble on the bar title.
+- **Detail spacing:** 8dp above the Songs heading (was 16dp); 12dp between the Albums/Artists
+  heading and the cards/chips; 8dp before the folder play row.
+- **Favourites spacing:** 8dp above and 12dp below the count/action row, matching the Library
+  rhythm measured from UI dumps.
+- **Now Playing swipe:** `ArtworkSwipeState` owned by `PlayerSheet` and keyed by track uid
+  (resets in the same composition as the new artwork, so no flicker). The shared artwork
+  translates with the finger and the neighbour covers are drawn one width to each side
+  while a swipe is active. Commit = 35% or fling velocity; settle is a spring that carries the
+  release velocity; queue ends damp to 0.35x; a commit with no track change springs back
+  after `TRANSITION_TIMEOUT_MS`. Frame translation is read in the draw phase only.
+- **Emulator:** committed persistent launcher scripts (`open.ps1`, `close.ps1`,
+  `emulator-host.ps1`, `launch-session.sh`). Two root causes found while bringing it up:
+  a WSL-side adb server steals the device from Windows adb (`pkill adb` in WSL fixes it), and
+  the `rythm_final` AVD userdata got corrupted by crashed runs (fresh `rythm_live` created).
