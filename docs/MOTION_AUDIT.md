@@ -153,3 +153,32 @@ Read-only code audit on `origin/main` / `feat/ui-motion-finish` base (`bab26a8`,
 
 ## Audit conclusion
 Most items are PARTIAL/MISSING. Highest-risk unfinished areas: H (overscroll effect/API), S (now playing swipe), N/R (shared toast + add-to-playlist sheet refactor), O (bottom inset reachability across all lists), F (remove large-title minimise per latest feedback), emulator evidence/jank/baseline.
+
+## Final status (2026-12-22) — build + emulator evidence
+
+Build/toolchain: WSL JDK21 + SDK; ssembleDebug testDebugUnitTest lintDebug — BUILD SUCCESSFUL; 144 unit tests, 0 failures; lint 0 errors.
+CI: GitHub Actions green for 5dc39dc (run 50986247506) and d6cb20 (run 50987183205).
+Emulator: WSL AVD ythm_final, headless, Windows adb only, 1080x2400@420, font_scale 1.0, app PID alive. Evidence in docs/design/screens/impl/motion-pass/.
+
+| Item | Final status | Evidence / note |
+|---|---|---|
+| A audit | DONE | docs/MOTION_AUDIT.md (this file), written before code edits |
+| B capsules/pager | PARTIAL | pure indicators/tests in MotionLogic; no frame-level UI proof |
+| C sort sheets | PARTIAL |  4-sort-sheet.xml shows 48dp row pitch and no overlapping visible rectangles; drawn overlay bounds not exposed by uiautomator |
+| D overflow/Add to queue | DONE (verified subset) |  7-song-sheet.xml shows Play next then Add to queue directly; primaryText tint in shared component |
+| E detail screens | DONE (verified subset) |  5/06-detail-*.xml: Back bounds [53,147][179,273] identical before/after scroll; title centre x=540.5 == hero centre x=540.5; count appears once in hero subtitle; bar title only after scroll |
+| F home title | PARTIAL | scale-down removed; Library title still in pinned column |
+| G hide on scroll | PARTIAL | 24/8dp hysteresis in MotionLogic; host flags still not fully wired |
+| H bottom overscroll | PARTIAL | nested-scroll fallback on all main scrollables; not platform OverscrollEffect; no frame proof |
+| I highlight by uid | PARTIAL | pure resolver + tests; UI proof while paused not captured |
+| J applied-where | DONE | matrix in docs/DECISIONS.md |
+| K edge cases | not verified | no font-scale 1.3/2.0, rotation, TalkBack or 2000-file pass |
+| L pure tests | DONE (partial coverage) | 144 tests incl. MotionPolicyTest, SwipeLogicTest; some requested cases still absent |
+| N one toast style | PARTIAL | all hosts route through RythmSnackbarController; host-state binding bug found on emulator and fixed; re-verification pending |
+| O bottom padding | PARTIAL | shared helper applied to all main scrollables; grid end with >1 row not available in this fixture |
+| P menu dismissal | DONE (code+test) | shared dismissAnd wraps all actions; MotionPolicyTest.every_menu_action_dismisses_in_the_shared_component |
+| Q album play button | DONE (code) | grid/list/artist cards; runtime crash from malformed play_album_name found on emulator and fixed |
+| R add-to-playlist sheet | PARTIAL | styled sheet + membership + confirmations; rotation/100-playlists proof absent |
+| S track swipe | PARTIAL | spring settle + 35% commit + 300ms backdrop; frame recording/jank proof not captured |
+
+Runtime defect found and fixed on emulator: UnknownFormatConversionException from play_album_name = "Play %1" (invalid format string) crashed the Library on first draw; corrected to Play %1\.

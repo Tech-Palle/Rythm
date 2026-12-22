@@ -30,8 +30,8 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import com.techpalle.rythm.ui.components.LocalSnackbarHostState
 import com.techpalle.rythm.ui.components.RythmMessage
+import com.techpalle.rythm.ui.components.RythmSnackbarController
 import com.techpalle.rythm.ui.components.RythmSnackbarHost
-import com.techpalle.rythm.ui.components.rememberRythmSnackbarController
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -197,7 +197,9 @@ fun RythmNavHost(
     val playNextText = stringResource(R.string.play_next)
     val undoText = stringResource(R.string.undo)
     val latestPlayerState by androidx.compose.runtime.rememberUpdatedState(playerState)
-    val snackbar = rememberRythmSnackbarController()
+    // Created outside LocalSnackbarHostState's provider, so bind the concrete host directly;
+    // reading the Local here would silently use a different, undisplayed host state.
+    val snackbar = remember(queueSnackbar) { RythmSnackbarController(queueSnackbar) }
     val handleAddToQueue: (Song) -> Unit = { song ->
         val insertIndex = latestPlayerState.queue.size
         onPlayerEvent(PlayerEvent.AddToQueue(song))
