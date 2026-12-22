@@ -939,8 +939,14 @@ private fun PlaylistDetail(
         ) {
             item(key = "hero") {
                 val collageUris = playlistCollageUris(songs, songById)
-                val heroScale = MotionLogic.heroPullZoomScale(zoomPx.value, heroHeightPx)
-                Box(Modifier.graphicsLayer { scaleX = heroScale; scaleY = heroScale }) {
+                Box(
+                    Modifier.graphicsLayer {
+                        // Draw-phase read: a pull frame never recomposes the list.
+                        val heroScale = MotionLogic.heroZoom(-zoomPx.value, heroHeightPx, false)
+                        scaleX = heroScale
+                        scaleY = heroScale
+                    },
+                ) {
                     PlaylistHero(
                         artworkUri = playlist?.artworkUri,
                         collageUris = collageUris,
@@ -1165,16 +1171,20 @@ private fun PlaylistHero(
             }
         }
 
+        // E1: name and count centred under the artwork, like Album/Artist/Genre detail.
         Column(
             Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = title,
                 style = StitchType.detailTitle,
                 color = screenPalette().primaryText,
-                maxLines = 1,
+                maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(6.dp))
@@ -1184,6 +1194,7 @@ private fun PlaylistHero(
                 } · ${formatDuration(totalDurationMs)}",
                 style = StitchType.body,
                 color = screenPalette().secondaryText,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 maxLines = 1,
             )
         }
@@ -1314,7 +1325,6 @@ private fun PlaylistDetailSongRow(
                 playlistSong = item,
                 onMoveUp = null,
                 onMoveDown = null,
-                tint = screenPalette().secondaryText,
             )
         },
         onPlay = onClick,

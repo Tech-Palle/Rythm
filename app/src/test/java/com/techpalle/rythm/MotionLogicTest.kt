@@ -162,10 +162,28 @@ class MotionLogicTest {
     }
 
     @Test
+    fun sort_option_overlays_never_intersect_order_buttons_or_each_other() {
+        val orderRect = MotionLogic.orderOverlay(0, orderRowTopDp = 0f, orderRowPitchDp = 52f)
+        val firstTop = MotionLogic.firstOptionTop(orderRowTopDp = 0f, orderRowHeightDp = 52f)
+        val optionRects = (0..5)
+            .map { MotionLogic.optionOverlay(it, rowPitchDp = 56f) }
+            .map { MotionLogic.Rect(it.top + firstTop, it.bottom + firstTop) }
+
+        optionRects.forEach { assertFalse(orderRect.intersects(it)) }
+        optionRects.indices.forEach { i ->
+            ((i + 1) until optionRects.size).forEach { j ->
+                assertFalse(optionRects[i].intersects(optionRects[j]))
+            }
+        }
+        // Overlay stays inside its 48dp row.
+        optionRects.forEach { assertEquals(40f, it.height, 0.001f) }
+    }
+
+    @Test
     fun hero_pull_zoom_clamps_to_1_12() {
-        assertEquals(1f, MotionLogic.heroPullZoomScale(0f, 300f), 0.001f)
-        assertEquals(1f, MotionLogic.heroPullZoomScale(-10f, 300f), 0.001f)
-        assertTrue(MotionLogic.heroPullZoomScale(100f, 300f) > 1f)
-        assertEquals(1.12f, MotionLogic.heroPullZoomScale(1000f, 300f), 0.001f)
+        assertEquals(1f, MotionLogic.heroZoom(0f, 300f, false), 0.001f)
+        assertTrue(MotionLogic.heroZoom(-100f, 300f, false) > 1f)
+        assertEquals(1.12f, MotionLogic.heroZoom(-1000f, 300f, false), 0.001f)
+        assertEquals(1.12f, MotionLogic.HERO_MAX_ZOOM, 0.001f)
     }
 }

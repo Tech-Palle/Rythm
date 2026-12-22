@@ -97,6 +97,7 @@ import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.LargeTitleHeader
 import com.techpalle.rythm.ui.motion.MotionLogic
+import com.techpalle.rythm.ui.components.LocalTogglePlayPause
 import com.techpalle.rythm.ui.theme.RythmMotion
 import com.techpalle.rythm.ui.theme.rememberAnimationsEnabled
 import com.techpalle.rythm.ui.navigation.ScreenBreakpoints
@@ -602,8 +603,9 @@ private fun DetailScreen(
                 }
             }
         }
-        val heroScale = MotionLogic.heroPullZoomScale(zoomPx.value, heroHeightPx)
         val heroMotion = Modifier.graphicsLayer {
+            // Draw-phase read: a pull frame never recomposes the list.
+            val heroScale = MotionLogic.heroZoom(-zoomPx.value, heroHeightPx, !animationsEnabled)
             translationY = MotionLogic.heroParallaxPx(collapseFraction, heroHeightPx, !animationsEnabled)
             alpha = MotionLogic.heroAlpha(collapseFraction)
             scaleX = heroScale
@@ -706,6 +708,32 @@ private fun DetailScreen(
                 }
 
                 is LibraryDetail.FolderDetail -> {
+                    // E1: same rule as Album/Artist/Genre - name and count under the header,
+                    // centred, count only once.
+                    item {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = detail.path.trimEnd('/').substringAfterLast('/'),
+                                style = StitchType.detailTitle,
+                                color = StitchPalette.primaryText,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "$songCountText · ${formatDuration(totalDuration)}",
+                                style = StitchType.body,
+                                color = StitchPalette.secondaryText,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
                     item {
                         Text(
                             text = detail.path,
@@ -853,12 +881,13 @@ private fun AlbumList(
         items(albums, key = { it.id }) { album ->
             val albumSongs = songs.filter { it.albumId == album.id }
             val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
+            val togglePlayPause = LocalTogglePlayPause.current
             AlbumRow(
                 album = album,
                 year = albumYear(album, songs),
                 albumPlaying = albumPlaying,
                 hasSongs = albumSongs.isNotEmpty(),
-                onPlay = { onPlayAlbum(album) },
+                onPlay = { if (albumPlaying) togglePlayPause() else onPlayAlbum(album) },
                 onClick = { onClick(album.id) },
             )
         }
@@ -902,6 +931,7 @@ private fun AlbumGrid(
                     )
                     val albumSongs = songs.filter { it.albumId == album.id }
                     val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
+                    val togglePlayPause = LocalTogglePlayPause.current
                     Box(
                         Modifier
                             .align(Alignment.BottomEnd)
@@ -909,7 +939,7 @@ private fun AlbumGrid(
                             .size(48.dp)
                             .clickable(
                                 enabled = albumSongs.isNotEmpty(),
-                                onClick = { onPlayAlbum(album) },
+                                onClick = { if (albumPlaying) togglePlayPause() else onPlayAlbum(album) },
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1396,12 +1426,15 @@ private fun StitchAlbumCardsRow(
                     )
                     val albumSongs = songs.filter { it.albumId == album.id }
                     val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
+                    val togglePlayPause = LocalTogglePlayPause.current
                     Box(
                         Modifier
                             .align(Alignment.BottomEnd)
                             .padding(2.dp)
                             .size(48.dp)
-                            .clickable(enabled = albumSongs.isNotEmpty()) { onPlayAlbum(album) },
+                            .clickable(enabled = albumSongs.isNotEmpty()) {
+                                if (albumPlaying) togglePlayPause() else onPlayAlbum(album)
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(

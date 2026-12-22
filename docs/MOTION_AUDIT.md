@@ -182,3 +182,26 @@ Emulator: WSL AVD ythm_final, headless, Windows adb only, 1080x2400@420, font_s
 | S track swipe | PARTIAL | spring settle + 35% commit + 300ms backdrop; frame recording/jank proof not captured |
 
 Runtime defect found and fixed on emulator: UnknownFormatConversionException from play_album_name = "Play %1" (invalid format string) crashed the Library on first draw; corrected to Play %1\.
+## 2026-12-22 checklist continuation (code complete, CI pending)
+
+Batch after the first emulator-verified pass. Local WSL build: assembleDebug + testDebugUnitTest + lintDebug PASS
+(see verification log below); CI status for this batch is recorded in the final reply.
+
+| Item | Status now | What changed |
+|---|---|---|
+| B5/B6 | DONE (code) | Pager pages already apply pageBlendAlpha + pageBlendScale with reduced-motion guard (verified in code, LibraryScreen HorizontalPager). |
+| C4 | PARTIAL | 04-sort-sheet.xml shows 48dp pitch and non-overlapping visible rows; drawn overlay bounds are not exposed by uiautomator. New pure test proves option overlays never intersect the order row or each other. |
+| D1 | DONE (code) | Last secondaryText overflow tint (playlist detail) removed; every overflow icon uses primaryText. |
+| D3 | DONE (no-op) | No collection menu has "Play next", so none needs "Add to queue" (logged). |
+| E1 (Playlist) | PARTIAL | Hero text centred at BottomCenter, 2-line title, count once. |
+| E1 (Folder) | PARTIAL | Centred folder name + single count/duration line above the path. |
+| E4 | DONE (code) | Pull-down zoom clamped at 1.12 with spring back, driven by one helper (heroZoom), applied on Library and Playlist detail. |
+| G4 | DONE (code) | One animated chromeFraction moves the nav pill and the mini player together. |
+| G5 | DONE (code) | Nav pill always keeps its layout slot; list content padding is constant (no per-frame relayout). |
+| G6 | PARTIAL | Touch exploration disables hiding; content that fits cannot hide (zero consumed delta). Nav-pill drag flag not wired. |
+| N4 | DONE (code) | RythmSnackbar is a polite live region; single host and controller everywhere. |
+| Q2 | DONE (code) | Cover play button toggles pause when that album is playing (same queue path as detail Play). |
+| S2 | PARTIAL | Landscape title/artist crossfade added (portrait already had AnimatedContent); backdrop crossfade 300ms. Frame-recording proof still missing. |
+| L | DONE (coverage) | Added sort-overlay intersection test; MotionPolicyTest covers toast policy, menu dismissal, album play and add-to-playlist membership. |
+| F1 | PARTIAL | Scale-down removed (the explicit CHANGED requirement); translation-only scroll-away not implemented because the header restructure could not be visually verified. |
+| H3 | PARTIAL (fallback) | Nested-scroll bottom overscroll fallback kept and logged; platform OverscrollEffect not wired. |

@@ -486,3 +486,46 @@ see Q decision note.
   this branch 70.37% janky/p90 150ms/p95 150ms. Not claimed as a 2000-file measurement.
 - **Delivery:** C:\Users\srinivas\Desktop\rythm-final\motion-pass\ (debug, baseline debug, signed release
   APKs, SHA256SUMS, UI dumps/screenshots, jank dumps, MOTION_AUDIT.md, REPORT.txt); not committed.
+## 2026-12-22 desktop emulator launcher (owner request)
+
+- **Why a Scheduled Task:** the emulator must outlive the shortcut window. A task
+  ("RythmEmulator", unlimited execution time) runs `emulator-host.ps1` which blocks on
+  `wsl -e bash launch-session.sh` for the emulator's whole lifetime, so the emulator is
+  never a child of a short-lived process. `open.ps1` only prepares display/app/UI.
+- **Display:** WSL has no GUI, so the emulator stays headless (`-no-window`) and the
+  visible window is Windows `scrcpy` (60 fps cap).
+- **Stable emulator flags:** cold boot with `-no-snapshot-load -no-snapshot-save` and
+  `-memory 2048`. Quickboot snapshot loading segfaulted (exit 139) on AVD `rythm_final`.
+- **GPU:** `swiftshader_indirect` is the proven mode in WSL; `-gpu host` did not
+  publish adb reliably.
+- **Graceful close:** `close.ps1` closes only the Rythm scrcpy window, resets
+  size/density/font/theme, runs `adb emu kill` (clean AVD shutdown), ends the task,
+  kills the Windows adb server and verifies no leftover window/device/qemu process.
+- **Predictive back (K):** `enableOnBackInvokedCallback="false"` is already set explicitly in
+  the manifest; kept as-is (enabling it changes system back behaviour and needs a full
+  device pass). Checked, documented, not changed.
+## 2026-12-22 checklist completion batch (feat/ui-motion-finish)
+
+- **G4 one fraction:** nav pill and mini player now read ONE animated `chromeFraction`;
+  the pill is always in layout (graphicsLayer translate/alpha), so list content padding is
+  constant (G5) instead of shrinking per frame with AnimatedVisibility.
+- **G6 accessibility:** touch-exploration state from the platform AccessibilityManager is
+  passed to the hide-on-scroll connection; content that fits already cannot hide because
+  scroll deltas are zero (edge heuristic). Nav-pill drag flag remains unwired (PARTIAL).
+- **D1:** last secondaryText overflow tint on playlist detail removed; every overflow icon
+  now uses `primaryText`. D3: no collection menu has "Play next", so none needs
+  "Add to queue" (logged, no code change).
+- **E1:** Playlist hero text moved to BottomCenter, centred, 2-line title, count once.
+  Folder detail got a centred name + single count/duration line above the path.
+- **N4:** RythmSnackbar is a polite live region. Playlist delete commits immediately and
+  Undo reverses it, so timeout/dismiss keeps the delete (no stuck toast).
+- **S2:** landscape track title/artist wrapped in AnimatedContent crossfade (portrait
+  already had one).
+- **Q2:** album cover play buttons toggle pause when that album is playing
+  (LocalTogglePlayPause), same queue path as detail Play.
+- **B5/B6:** pager page blend alpha/scale were already applied with reduced-motion guard
+  (verified in code).
+- **L:** added sort-overlay non-intersection test (options vs order row and each other).
+- Not changed: F translation-only scroll-away (header restructure not verifiable visually
+  right now; scale removal remains the implemented part) and H platform OverscrollEffect
+  (nested-scroll fallback kept, documented).

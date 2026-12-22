@@ -6,6 +6,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -1365,22 +1369,31 @@ private fun PlayerControls(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = horizontalAlignment,
     ) {
-        Text(
-            text = song.title,
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.fillMaxWidth().basicMarquee(),
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = song.artist,
-            style = NowPlayingTokens.NowPlayingArtist,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.fillMaxWidth().basicMarquee(),
-        )
+        // S2: title/artist crossfade on track change (no instant swap).
+        AnimatedContent(
+            targetState = song,
+            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+            label = "trackMeta",
+        ) { current ->
+            Column(horizontalAlignment = horizontalAlignment) {
+                Text(
+                    text = current.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth().basicMarquee(),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = current.artist,
+                    style = NowPlayingTokens.NowPlayingArtist,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth().basicMarquee(),
+                )
+            }
+        }
         Spacer(Modifier.height(24.dp))
 
         ProgressSection(

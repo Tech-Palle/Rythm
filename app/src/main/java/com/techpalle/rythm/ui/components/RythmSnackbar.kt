@@ -13,6 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.techpalle.rythm.ui.theme.screenPalette
 
@@ -73,7 +76,10 @@ fun RythmSnackbar(
 ) {
     val palette = screenPalette()
     Snackbar(
-        modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        // N4: announced to accessibility services as a polite live region.
+        modifier = modifier
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
         action = data.visuals.actionLabel?.let { label ->
             {
                 TextButton(onClick = { data.performAction() }) {
