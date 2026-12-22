@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -36,8 +35,8 @@ import com.techpalle.rythm.ui.theme.libraryPalette
 import com.techpalle.rythm.ui.theme.screenPalette
 
 /**
- * Large "Library" title that scales into a compact title via graphicsLayer only.
- * [progress] is read inside graphicsLayer/drawBehind, so scrolling never re-measures text.
+ * Home title header. Per latest feedback (F): title stays normal size and does not scale down
+ * while scrolling. Search stays. Subtitle (if used) remains readable; no large-title snap.
  */
 @Composable
 fun LargeTitleHeader(
@@ -70,12 +69,6 @@ fun LargeTitleHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .graphicsLayer {
-                        val p = progress()
-                        scaleX = MotionLogic.titleScale(p, reducedMotion)
-                        scaleY = scaleX
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                    }
                     .semantics { heading() },
             )
             Spacer(Modifier.width(8.dp))
@@ -94,9 +87,7 @@ fun LargeTitleHeader(
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .graphicsLayer { alpha = MotionLogic.subtitleAlpha(progress()) },
+                modifier = Modifier.align(Alignment.BottomStart),
             )
         }
     }
@@ -114,14 +105,17 @@ fun DetailTopBar(
     onOverflow: (() -> Unit)?,
     modifier: Modifier = Modifier,
     reducedMotion: Boolean = false,
+    // Owner feedback: the title reads beside the back arrow. One flag, one line to revert.
+    centeredTitle: Boolean = false,
 ) {
     val palette = screenPalette()
-    val surface = palette.surface
     val density = LocalDensity.current.density
     Row(
         modifier
             .fillMaxWidth()
             .height(HeaderSpacing.HEADER_HEIGHT_DP.dp)
+            // No bar background or divider: the album name floats alone, no box
+            // around it (owner feedback; supersedes the surface scrim of E6).
             .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -140,17 +134,14 @@ fun DetailTopBar(
             fontSize = 20.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            textAlign = if (centeredTitle) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
             modifier = Modifier
                 .weight(1f)
                 .graphicsLayer {
+                    // Alpha + rise only: no scale, so the handoff never wobbles.
                     val f = fraction()
                     alpha = MotionLogic.barTitleAlpha(f)
                     translationY = MotionLogic.barTitleOffsetDp(f) * density
-                    if (!reducedMotion) {
-                        val s = 0.97f + 0.03f * MotionLogic.barTitleAlpha(f)
-                        scaleX = s
-                        scaleY = s
-                    }
                 }
                 .semantics { heading() },
         )

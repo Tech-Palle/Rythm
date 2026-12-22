@@ -44,6 +44,7 @@
     <string name="coming_later">Available in a later milestone.</string>
 
     <string name="play">Play</string>
+    <string name="play_album_name">Play %1$s</string>
     <string name="pause">Pause</string>
     <string name="next">Next</string>
     <string name="previous">Previous</string>
@@ -99,7 +100,7 @@
     <string name="switch_on">On</string>
     <string name="switch_off">Off</string>
 
-    <string name="already_in_playlist">Already in playlist</string>
+    <string name="already_in_playlist">Already in %1$s</string>
     <string name="create_playlist">New playlist</string>
     <string name="list">List</string>
     <string name="grid">Grid</string>

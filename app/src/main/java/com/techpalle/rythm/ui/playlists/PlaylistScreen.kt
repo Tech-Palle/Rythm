@@ -10,6 +10,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,8 +64,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
+import com.techpalle.rythm.ui.components.RythmMessage
+import com.techpalle.rythm.ui.components.rememberRythmSnackbarController
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -71,6 +74,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,6 +87,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -107,8 +116,11 @@ import com.techpalle.rythm.ui.components.StitchSongRow
 import com.techpalle.rythm.ui.components.formatDuration
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
+import com.techpalle.rythm.ui.components.listBottomPadding
+import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.player.UpNextReorderLogic
 import com.techpalle.rythm.ui.theme.RythmMotion
+import com.techpalle.rythm.ui.motion.MotionLogic
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.screenPalette
@@ -154,26 +166,29 @@ fun PlaylistScreen(
     favouriteIds: Set<Long> = emptySet(),
     onToggleFavourite: (Long) -> Unit = {},
 ) {
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbar = rememberRythmSnackbarController()
     LaunchedEffect(state.snackbar) {
         state.snackbar?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbar.show(RythmMessage(message = it, duration = SnackbarDuration.Short))
             onEvent(PlaylistEvent.ClearSnackbar)
         }
     }
     val deletedMessage = stringResource(R.string.delete)
     val undoLabel = stringResource(R.string.undo)
+    // Root cause of the stuck toast: this used a raw SnackbarHostState with no explicit
+    // duration and queued behind other messages. The shared controller replaces immediately,
+    // pins a 4s duration and commits Undo on dismiss/timeout as well as on action.
     LaunchedEffect(state.showUndo) {
         if (state.showUndo) {
-            val result = snackbarHostState.showSnackbar(
-                message = deletedMessage,
-                actionLabel = undoLabel,
+            snackbar.show(
+                RythmMessage(
+                    message = deletedMessage,
+                    actionLabel = undoLabel,
+                    duration = SnackbarDuration.Short,
+                    onAction = { onEvent(PlaylistEvent.UndoDelete) },
+                    onDismiss = { onEvent(PlaylistEvent.DismissUndo) },
+                ),
             )
-            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                onEvent(PlaylistEvent.UndoDelete)
-            } else {
-                onEvent(PlaylistEvent.DismissUndo)
-            }
         }
     }
 
@@ -268,12 +283,6 @@ fun PlaylistScreen(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        SnackbarHost(
-            snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = LocalMiniPlayerInset.current + 16.dp),
-        )
     }
 
     if (showSortSheet) {
@@ -551,12 +560,12 @@ private fun PlaylistList(
     if (gridView) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth().bottomOverscrollStretch(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = LocalMiniPlayerInset.current + 16.dp,
+                bottom = listBottomPadding(),
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -573,8 +582,8 @@ private fun PlaylistList(
         }
     } else {
         LazyColumn(
-            modifier = modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+            modifier = modifier.fillMaxWidth().bottomOverscrollStretch(),
+            contentPadding = PaddingValues(bottom = listBottomPadding()),
         ) {
             itemsIndexed(playlists, key = { _, item -> item.id }) { _, playlist ->
                 PlaylistRow(
@@ -761,7 +770,7 @@ private fun PlaylistRow(
                 Icon(
                     imageVector = Icons.Filled.MoreVert,
                     contentDescription = stringResource(R.string.playlist_options),
-                    tint = screenPalette().secondaryText,
+                    tint = screenPalette().primaryText,
                 )
             }
             DropdownMenu(
@@ -889,6 +898,30 @@ private fun PlaylistDetail(
     var menuExpanded by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val heroHeightPx = with(density) { (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.33f).toPx() }
+    val zoomPx = remember { Animatable(0f) }
+    val zoomScope = rememberCoroutineScope()
+    val zoomConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f && source == NestedScrollSource.UserInput &&
+                    listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                ) {
+                    val newVal = (zoomPx.value + available.y * 0.45f).coerceAtMost(with(density) { 180.dp.toPx() })
+                    zoomScope.launch { zoomPx.snapTo(newVal) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (zoomPx.value > 0f) {
+                    zoomScope.launch { zoomPx.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 420f)) }
+                }
+                return Velocity.Zero
+            }
+        }
+    }
 
     // Transparent header floats over the hero inside the list.
     Box(
@@ -899,20 +932,31 @@ private fun PlaylistDetail(
         LazyColumn(
             state = listState,
             modifier = Modifier
-                .fillMaxSize(),
-            contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+                .fillMaxSize()
+                .nestedScroll(zoomConnection)
+                .bottomOverscrollStretch(),
+            contentPadding = PaddingValues(bottom = listBottomPadding()),
         ) {
             item(key = "hero") {
                 val collageUris = playlistCollageUris(songs, songById)
-                PlaylistHero(
-                    artworkUri = playlist?.artworkUri,
-                    collageUris = collageUris,
-                    title = playlist?.name ?: "",
-                    songCount = songs.size,
-                    totalDurationMs = playlist?.totalDurationMs ?: 0L,
-                    onBack = onBack,
-                    onMenu = { menuExpanded = true },
-                )
+                Box(
+                    Modifier.graphicsLayer {
+                        // Draw-phase read: a pull frame never recomposes the list.
+                        val heroScale = MotionLogic.heroZoom(-zoomPx.value, heroHeightPx, false)
+                        scaleX = heroScale
+                        scaleY = heroScale
+                    },
+                ) {
+                    PlaylistHero(
+                        artworkUri = playlist?.artworkUri,
+                        collageUris = collageUris,
+                        title = playlist?.name ?: "",
+                        songCount = songs.size,
+                        totalDurationMs = playlist?.totalDurationMs ?: 0L,
+                        onBack = onBack,
+                        onMenu = { menuExpanded = true },
+                    )
+                }
             }
             item(key = "actions") {
                 val hasSongs = queueSongs.isNotEmpty()
@@ -1127,16 +1171,20 @@ private fun PlaylistHero(
             }
         }
 
+        // E1: name and count centred under the artwork, like Album/Artist/Genre detail.
         Column(
             Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = title,
                 style = StitchType.detailTitle,
                 color = screenPalette().primaryText,
-                maxLines = 1,
+                maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(6.dp))
@@ -1146,6 +1194,7 @@ private fun PlaylistHero(
                 } · ${formatDuration(totalDurationMs)}",
                 style = StitchType.body,
                 color = screenPalette().secondaryText,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 maxLines = 1,
             )
         }
@@ -1276,7 +1325,6 @@ private fun PlaylistDetailSongRow(
                 playlistSong = item,
                 onMoveUp = null,
                 onMoveDown = null,
-                tint = screenPalette().secondaryText,
             )
         },
         onPlay = onClick,

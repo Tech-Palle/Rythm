@@ -1,13 +1,10 @@
 package com.techpalle.rythm.ui.navigation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +24,11 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import com.techpalle.rythm.ui.components.LocalSnackbarHostState
+import com.techpalle.rythm.ui.components.RythmMessage
+import com.techpalle.rythm.ui.components.RythmSnackbarController
+import com.techpalle.rythm.ui.components.RythmSnackbarHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -86,6 +86,7 @@ import com.techpalle.rythm.ui.search.SearchScreen
 import com.techpalle.rythm.ui.search.SearchUiState
 import com.techpalle.rythm.ui.components.HideOnScrollController
 import com.techpalle.rythm.ui.components.LocalAddToQueue
+import com.techpalle.rythm.ui.components.LocalTogglePlayPause
 import com.techpalle.rythm.ui.components.hideOnScrollConnection
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -191,21 +192,29 @@ fun RythmNavHost(
     val queueSnackbar = remember { SnackbarHostState() }
     val queueScope = rememberCoroutineScope()
     val addedToQueueText = stringResource(R.string.added_to_queue)
+    val playNextText = stringResource(R.string.play_next)
     val undoText = stringResource(R.string.undo)
     val latestPlayerState by androidx.compose.runtime.rememberUpdatedState(playerState)
+    // Created outside LocalSnackbarHostState's provider, so bind the concrete host directly;
+    // reading the Local here would silently use a different, undisplayed host state.
+    val snackbar = remember(queueSnackbar) { RythmSnackbarController(queueSnackbar) }
     val handleAddToQueue: (Song) -> Unit = { song ->
         val insertIndex = latestPlayerState.queue.size
         onPlayerEvent(PlayerEvent.AddToQueue(song))
         queueScope.launch {
-            val result = queueSnackbar.showSnackbar(
-                message = addedToQueueText,
-                actionLabel = undoText,
-                duration = SnackbarDuration.Short,
+            snackbar.show(
+                RythmMessage(
+                    message = addedToQueueText,
+                    actionLabel = undoText,
+                    duration = SnackbarDuration.Short,
+                    onAction = { onPlayerEvent(PlayerEvent.RemoveQueueItem(insertIndex)) },
+                ),
             )
-            if (result == SnackbarResult.ActionPerformed) {
-                onPlayerEvent(PlayerEvent.RemoveQueueItem(insertIndex))
-            }
         }
+    }
+    val handlePlayNext: (Song) -> Unit = { song ->
+        onPlayNextSong(song)
+        queueScope.launch { snackbar.show(RythmMessage(message = playNextText)) }
     }
 
     val hideController = remember { HideOnScrollController() }
@@ -213,19 +222,22 @@ fun RythmNavHost(
     LaunchedEffect(currentDestination) { hideController.show() }
     LaunchedEffect(playerExpanded) { if (playerExpanded) hideController.show() }
     val density = LocalDensity.current
+    val context = LocalContext.current
     val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var tabBarHeightPx by remember { mutableIntStateOf(0) }
     val tabBarHeightDp = with(density) { tabBarHeightPx.toDp() }
 
     val miniInsetDp = miniPlayerInsetDp(miniVisible).dp
 
-    val navChromeVisible = showTabBar && hideController.visible
-    val targetMiniBottomDp = if (navChromeVisible) (tabBarHeightDp + navBarInset) else navBarInset
-    val animatedMiniBottomDp by animateDpAsState(
-        targetValue = targetMiniBottomDp,
+    // G4: ONE animated visibility fraction moves the nav pill and the mini player together.
+    val navChromeTarget = showTabBar && hideController.visible
+    val chromeFraction by animateFloatAsState(
+        targetValue = if (navChromeTarget) 1f else 0f,
         animationSpec = tween(durationMillis = 280),
-        label = "miniBottomOffset",
+        label = "navChromeFraction",
     )
+    // Derived from the same fraction, so nav and mini player can never drift apart.
+    val miniBottomDp = navBarInset + tabBarHeightDp * chromeFraction
 
     fun openAlbumDetail(id: Long) {
         onLibraryEvent(LibraryEvent.OpenAlbum(id))
@@ -276,7 +288,7 @@ fun RythmNavHost(
             onEvent = handleLibraryDetailEvent,
             onSongClick = playLibrarySong,
             onAddToPlaylist = onAddToPlaylist,
-            onPlayNext = onPlayNextSong,
+            onPlayNext = handlePlayNext,
             onShareSong = onShareSong,
             onDeleteSong = onDeleteSong,
             favouriteIds = favouriteIds,
@@ -291,7 +303,7 @@ fun RythmNavHost(
             Scaffold(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                snackbarHost = { SnackbarHost(queueSnackbar) },
+                snackbarHost = { RythmSnackbarHost(queueSnackbar) },
                 bottomBar = {
                     Column(
                         modifier = Modifier
@@ -307,22 +319,22 @@ fun RythmNavHost(
                             )
                         }
 
-                        AnimatedVisibility(
-                            visible = showTabBar && hideController.visible,
-                            enter = slideInVertically(animationSpec = tween(280)) { it } + fadeIn(tween(220)),
-                            exit = slideOutVertically(animationSpec = tween(260)) { it } + fadeOut(tween(180)),
+                        // G5: the pill always keeps its layout slot (constant list padding);
+                        // only the draw phase moves it, driven by the shared fraction.
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { if (it.height > 0) tabBarHeightPx = it.height }
+                                .graphicsLayer {
+                                    translationY = size.height * (1f - chromeFraction)
+                                    alpha = chromeFraction
+                                }
                         ) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .onSizeChanged { if (it.height > 0) tabBarHeightPx = it.height }
-                            ) {
-                                GlassBottomNav(
-                                    items = TOP_LEVEL.map { BottomNavItem(it.route, it.labelRes, it.icon) },
-                                    selectedRoute = selectedTopLevel,
-                                    onSelect = { route -> navController.navigateTopLevel(route) },
-                                )
-                            }
+                            GlassBottomNav(
+                                items = TOP_LEVEL.map { BottomNavItem(it.route, it.labelRes, it.icon) },
+                                selectedRoute = selectedTopLevel,
+                                onSelect = { route -> navController.navigateTopLevel(route) },
+                            )
                         }
                     }
                 },
@@ -332,12 +344,20 @@ fun RythmNavHost(
                 CompositionLocalProvider(
                     LocalMiniPlayerInset provides bottomInset,
                     LocalAddToQueue provides handleAddToQueue,
+                    LocalTogglePlayPause provides { onPlayerEvent(PlayerEvent.TogglePlayPause) },
+                    LocalSnackbarHostState provides queueSnackbar,
                 ) {
                     val navNestedScroll = remember(hideController, density, playerExpanded) {
                         hideOnScrollConnection(
                             controller = hideController,
                             density = density,
                             overlayOpen = { playerExpanded },
+                            // G6: never hide for touch exploration / TalkBack users.
+                            accessibilityEnabled = {
+                                val am = context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE)
+                                    as? android.view.accessibility.AccessibilityManager
+                                am?.isTouchExplorationEnabled == true
+                            },
                         )
                     }
                     NavHost(
@@ -403,7 +423,7 @@ fun RythmNavHost(
                                 onShuffleAllLibrary = onShuffleAllLibrary,
                                 currentSongId = playerState.currentSong?.id,
                                 isPlaying = playerState.isPlaying,
-                                onPlayNext = onPlayNextSong,
+                                onPlayNext = handlePlayNext,
                                 onShareSong = onShareSong,
                                 onDeleteSong = onDeleteSong,
                                 onSearchClick = { navController.navigateForward(SearchRoute) },
@@ -451,7 +471,7 @@ fun RythmNavHost(
                                 onGoToAlbum = { album -> openAlbumDetail(album.id) },
                                 onGoToArtist = { artist -> openArtistDetail(artist.id) },
                                 onAddToPlaylist = onAddToPlaylist,
-                                onPlayNext = onPlayNextSong,
+                                onPlayNext = handlePlayNext,
                                 onShare = onShareSong,
                                 onDelete = onDeleteSong,
                                 currentSongId = playerState.currentSong?.id,
@@ -478,7 +498,7 @@ fun RythmNavHost(
                                 onGoToAlbum = { album -> openAlbumDetail(album.id) },
                                 onGoToArtist = { artist -> openArtistDetail(artist.id) },
                                 onAddToPlaylist = onAddToPlaylist,
-                                onPlayNext = onPlayNextSong,
+                                onPlayNext = handlePlayNext,
                                 onShare = onShareSong,
                                 onDelete = onDeleteSong,
                                 currentSongId = playerState.currentSong?.id,
@@ -496,7 +516,7 @@ fun RythmNavHost(
                                 },
                                 onPlayAll = onPlayAll,
                                 onShuffleAll = onShuffleAll,
-                                onPlayNext = onPlayNextSong,
+                                onPlayNext = handlePlayNext,
                                 onGoToAlbum = { album -> openAlbumDetail(album.id) },
                                 onGoToArtist = { artist -> openArtistDetail(artist.id) },
                                 onAddToPlaylist = onAddToPlaylist,
@@ -521,7 +541,7 @@ fun RythmNavHost(
                                 onGoToArtist = { artist -> openArtistDetail(artist.id) },
                                 onGoToGenre = { genre -> openGenreDetail(genre.id) },
                                 onAddToPlaylist = onAddToPlaylist,
-                                onPlayNext = onPlayNextSong,
+                                onPlayNext = handlePlayNext,
                                 onShare = onShareSong,
                                 onDelete = onDeleteSong,
                                 currentSongId = playerState.currentSong?.id,
@@ -532,7 +552,7 @@ fun RythmNavHost(
                 }
             }
 
-            val miniBottomBarHeightPx = with(density) { animatedMiniBottomDp.toPx() }
+            val miniBottomBarHeightPx = with(density) { miniBottomDp.toPx() }
             PlayerSheet(
                 state = playerState,
                 positionMs = positionMs,

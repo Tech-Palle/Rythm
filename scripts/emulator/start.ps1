@@ -14,7 +14,9 @@ param(
   [switch]$NoScrcpy
 )
 
-$ErrorActionPreference = 'Stop'
+# WSL/systemd and adb emit harmless startup notices on stderr; critical failures
+# are checked explicitly below and throw. Do not let stderr notices abort early.
+$ErrorActionPreference = 'Continue'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 if (-not $Apk) { $Apk = Join-Path $repo 'app\build\outputs\apk\debug\app-debug.apk' }
 if (-not $SongsPath) { $SongsPath = Join-Path $env:TEMP 'opencode\test_songs' }
@@ -39,9 +41,14 @@ Start-Sleep -Seconds 3
 # --- 2. Windows adb is the ONLY adb server ---------------------------------
 # Never run `adb` inside WSL in this workflow: a WSL adb server grabs the
 # emulator and Windows adb/scrcpy then see nothing.
+# adb prints "daemon not running; starting now" to stderr on a cold start; do not
+# let PowerShell's $ErrorActionPreference = 'Stop' treat that as a fatal error.
+$savedErrorPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 & $adb kill-server 2>$null | Out-Null
 Start-Sleep -Seconds 1
-& $adb start-server | Out-Null
+& $adb start-server 2>$null | Out-Null
+$ErrorActionPreference = $savedErrorPreference
 
 # --- 3. launch emulator detached from the tool/terminal ---------------------
 $wslScript = (& wsl -e wslpath "$PSScriptRoot\launch-headless.sh" 2>$null).Trim()

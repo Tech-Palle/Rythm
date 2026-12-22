@@ -39,14 +39,25 @@ object MotionLogic {
         return if (distance <= 0f) 1f else (offsetPx / distance).coerceIn(0f, 1f)
     }
 
+    /** Smoothstep: zero slope at both ends, so the handoff has no visible kick. */
+    fun smoothstep(t: Float): Float {
+        val x = t.coerceIn(0f, 1f)
+        return x * x * (3f - 2f * x)
+    }
+
+    // The big title leaves earlier than the bar title arrives, so the two
+    // crossfade instead of swapping in one frame.
+    const val BIG_TITLE_FADE_START = 0.35f
+    const val BIG_TITLE_FADE_END = 0.85f
+
     fun barTitleAlpha(f: Float): Float =
-        lerp(0f, 1f, progress(f, TITLE_HANDOFF_START, TITLE_HANDOFF_END))
+        smoothstep(progress(f, TITLE_HANDOFF_START, TITLE_HANDOFF_END))
 
     fun barTitleOffsetDp(f: Float): Float =
-        lerp(BAR_TITLE_RISE_DP, 0f, progress(f, TITLE_HANDOFF_START, TITLE_HANDOFF_END))
+        lerp(BAR_TITLE_RISE_DP, 0f, smoothstep(progress(f, TITLE_HANDOFF_START, TITLE_HANDOFF_END)))
 
     fun bigTitleAlpha(f: Float): Float =
-        lerp(1f, 0f, progress(f, TITLE_HANDOFF_START, TITLE_HANDOFF_END))
+        1f - smoothstep(progress(f, BIG_TITLE_FADE_START, BIG_TITLE_FADE_END))
 
     /** Never shows both titles at full strength: the sum is at most 1 plus a tiny crossfade. */
     fun titleOverlap(f: Float): Float = barTitleAlpha(f) + bigTitleAlpha(f)
@@ -68,29 +79,10 @@ object MotionLogic {
     fun dividerAlpha(f: Float): Float = progress(f, 0.85f, 1f)
 
     // ---------------------------------------------------------------------------
-    // 3.6 large title collapse
-    // ---------------------------------------------------------------------------
-    const val LARGE_TITLE_SNAP_VELOCITY_DP = 180f
-    const val LARGE_TITLE_MIN_SCALE = 0.72f
-
-    /** True means settle collapsed. velocity is dp/s, positive = finger moving down (expand). */
-    fun snapCollapsed(fraction: Float, velocityDpPerSec: Float): Boolean = when {
-        velocityDpPerSec < -LARGE_TITLE_SNAP_VELOCITY_DP -> true
-        velocityDpPerSec > LARGE_TITLE_SNAP_VELOCITY_DP -> false
-        else -> fraction >= 0.5f
-    }
-
-    fun titleScale(fraction: Float, reducedMotion: Boolean): Float =
-        if (reducedMotion) 1f else lerp(1f, LARGE_TITLE_MIN_SCALE, fraction)
-
-    fun subtitleAlpha(fraction: Float): Float =
-        lerp(1f, 0f, progress(fraction, 0f, 0.4f))
-
-    // ---------------------------------------------------------------------------
     // 3.7 hide on scroll
     // ---------------------------------------------------------------------------
-    const val HIDE_THRESHOLD_DP = 10f
-    const val SHOW_THRESHOLD_DP = 4f
+    const val HIDE_THRESHOLD_DP = 24f
+    const val SHOW_THRESHOLD_DP = 8f
 
     data class HideState(val visible: Boolean = true, val accumulatedDp: Float = 0f)
 
@@ -237,6 +229,24 @@ object MotionLogic {
     /** Stable tie-breaker so duplicate songs with different uids highlight only one row. */
     fun resolveDuplicateHighlight(uids: List<String>, currentUid: String?): Int =
         if (currentUid == null) -1 else uids.indexOf(currentUid)
+
+    // ---------------------------------------------------------------------------
+    // O. bottom padding helper (pure)
+    // ---------------------------------------------------------------------------
+    const val NAV_HEIGHT_DP = 88f
+    const val MINI_PLAYER_HEIGHT_DP = 64f
+    const val LIST_BOTTOM_EXTRA_DP = 16f
+
+    fun listBottomPaddingDp(
+        navBarInsetDp: Float,
+        navVisible: Boolean,
+        miniPlayerVisible: Boolean,
+        extraDp: Float = LIST_BOTTOM_EXTRA_DP,
+    ): Float {
+        val nav = if (navVisible) NAV_HEIGHT_DP else 0f
+        val mini = if (miniPlayerVisible) MINI_PLAYER_HEIGHT_DP else 0f
+        return navBarInsetDp + nav + mini + extraDp
+    }
 
     // ---------------------------------------------------------------------------
     // helpers

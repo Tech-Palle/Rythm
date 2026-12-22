@@ -50,6 +50,7 @@ import com.techpalle.rythm.R
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.playback.SleepTimerState
 import com.techpalle.rythm.playback.UpNextLogic
+import com.techpalle.rythm.playback.TrackWindow
 import com.techpalle.rythm.ui.theme.CinemaTokens
 
 /** Fraction of the expansion past which the mini tap no longer expands the player. */
@@ -180,6 +181,10 @@ fun PlayerSheet(
             )
         }
 
+        // One artwork-swipe holder per track: the key change resets the offset in the
+        // same composition as the new artwork, so a committed swipe never flickers.
+        val artworkSwipe = remember(window.current?.uid) { ArtworkSwipeState() }
+
         // Read once in the composition; the draw phase only interpolates between the two.
         val palette = com.techpalle.rythm.ui.theme.libraryPalette()
         val miniSurface = palette.miniFill
@@ -259,6 +264,8 @@ fun PlayerSheet(
                 val artworkLayer: @Composable () -> Unit = {
                     SharedArtwork(
                         artworkUri = song.artworkUri,
+                        window = window,
+                        swipe = artworkSwipe,
                         requestSizePx = artworkRequestSizePx(geometry.expandedArtSize),
                         frame = frame,
                         isPortrait = !geometry.isLandscape,
@@ -278,6 +285,7 @@ fun PlayerSheet(
                         ) {
                             NowPlayingContent(
                                 state = state,
+                                artworkSwipe = artworkSwipe,
                                 positionMs = positionMs,
                                 onEvent = onEvent,
                                 isFavourite = isFavourite,
@@ -337,27 +345,43 @@ fun PlayerSheet(
     }
 }
 
-/** The single artwork: one request, one composable, positioned by the current morph frame. */
+/**
+ * The single artwork: one request, one composable, positioned by the current morph frame.
+ * While a horizontal swipe is active the cover follows the finger and the neighbour
+ * cover slides in from the matching side.
+ */
 @Composable
 private fun SharedArtwork(
     artworkUri: String?,
+    window: TrackWindow,
+    swipe: ArtworkSwipeState,
     requestSizePx: Int,
     frame: () -> PlayerFrame,
     isPortrait: Boolean,
     fallbackColor: Color,
 ) {
     val context = LocalContext.current
-    val request = remember(artworkUri, requestSizePx) {
-        ImageRequest.Builder(context)
-            .data(artworkUri ?: R.drawable.default_artwork)
-            .size(requestSizePx)
-            .precision(Precision.INEXACT)
-            .crossfade(false)
-            // A missing or stale artwork URI never leaves the cover blank/grey.
-            .placeholder(R.drawable.default_artwork)
-            .error(R.drawable.default_artwork)
-            .fallback(R.drawable.default_artwork)
-            .build()
+    fun artRequest(uri: String?) = ImageRequest.Builder(context)
+        .data(uri ?: R.drawable.default_artwork)
+        .size(requestSizePx)
+        .precision(Precision.INEXACT)
+        .crossfade(false)
+        // A missing or stale artwork URI never leaves the cover blank/grey.
+        .placeholder(R.drawable.default_artwork)
+        .error(R.drawable.default_artwork)
+        .fallback(R.drawable.default_artwork)
+        .build()
+    val request = remember(artworkUri, requestSizePx) { artRequest(artworkUri) }
+    // Neighbour requests exist only while a swipe is active (composition-level flag).
+    val prevRequest = if (swipe.active) {
+        remember(window.previous?.uid, requestSizePx) { artRequest(window.previous?.artworkUri) }
+    } else {
+        null
+    }
+    val nextRequest = if (swipe.active) {
+        remember(window.next?.uid, requestSizePx) { artRequest(window.next?.artworkUri) }
+    } else {
+        null
     }
     val description = stringResource(R.string.album_art)
     Box(Modifier.fillMaxSize()) {
@@ -385,11 +409,35 @@ private fun SharedArtwork(
                     style = Stroke(width = stroke),
                 )
             }
+        // Neighbour covers sit exactly one artwork width to each side; the current
+        // cover's translation is the finger offset (draw-phase reads only).
+        if (prevRequest != null) {
+            AsyncImage(
+                model = prevRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = artModifier
+                    .graphicsLayer { translationX = swipe.offsetPx - size.width }
+                    .background(fallbackColor),
+            )
+        }
+        if (nextRequest != null) {
+            AsyncImage(
+                model = nextRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = artModifier
+                    .graphicsLayer { translationX = swipe.offsetPx + size.width }
+                    .background(fallbackColor),
+            )
+        }
         AsyncImage(
             model = request,
             contentDescription = description,
             contentScale = ContentScale.Crop,
-            modifier = artModifier.background(fallbackColor),
+            modifier = artModifier
+                .graphicsLayer { translationX = swipe.offsetPx }
+                .background(fallbackColor),
         )
     }
 }

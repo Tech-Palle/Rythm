@@ -234,7 +234,7 @@ fun StitchPill(
 @Composable
 fun StitchSectionHeader(
     title: String,
-    count: Int,
+    count: Int? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -242,8 +242,10 @@ fun StitchSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text = title, style = StitchType.sectionTitle, color = screenPalette().primaryText)
-        Spacer(Modifier.weight(1f))
-        Text(text = count.toString(), style = StitchType.meta, color = screenPalette().secondaryText)
+        if (count != null) {
+            Spacer(Modifier.weight(1f))
+            Text(text = count.toString(), style = StitchType.meta, color = screenPalette().secondaryText)
+        }
     }
 }
 
@@ -440,6 +442,7 @@ fun StitchBottomSheet(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .bottomOverscrollStretch()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             content = content,
         )
@@ -461,19 +464,25 @@ fun StitchActionRow(
     label: String,
     onClick: () -> Unit,
     tint: Color = Color.Unspecified,
+    enabled: Boolean = true,
 ) {
-    val resolvedTint = if (tint == Color.Unspecified) screenPalette().primaryText else tint
+    val palette = screenPalette()
+    val resolvedTint = when {
+        !enabled -> palette.secondaryText.copy(alpha = 0.45f)
+        tint == Color.Unspecified -> palette.primaryText
+        else -> tint
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 4.dp),
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 14.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = resolvedTint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
-        Text(text = label, style = StitchType.body, color = tint)
+        Text(text = label, style = StitchType.body, color = resolvedTint)
     }
 }
 

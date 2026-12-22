@@ -16,6 +16,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
@@ -159,14 +161,14 @@ fun StitchSongOptionsSheet(
         }
         if (onMoveUp != null) {
             StitchActionRow(
-                icon = Icons.Filled.Info,
+                icon = Icons.Filled.ArrowUpward,
                 label = stringResource(R.string.move_up),
                 onClick = onMoveUp,
             )
         }
         if (onMoveDown != null) {
             StitchActionRow(
-                icon = Icons.Filled.Info,
+                icon = Icons.Filled.ArrowDownward,
                 label = stringResource(R.string.move_down),
                 onClick = onMoveDown,
             )

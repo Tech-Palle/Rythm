@@ -429,3 +429,36 @@ screens; no redesign and no changes to protected screens.
 - [ ] Owner device pass: verify header spacing with status bar/cutout, icon
       toggle persistence, sort sheet, empty/non-empty collage updates, and
       list-row overflow menu in light/dark themes.
+
+## 2026-12-22 — Motion finish pass completion (eat/ui-motion-finish, PR #36)
+
+- Toolchain: WSL Ubuntu has JDK21, Android SDK (platform 37.2, build-tools 36.0.0),
+  emulator + AVD ythm_final, and release keystore keystore/rythm-release.jks.
+  Gradle invoked via java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain
+  (repo gradlew has CRLF shebang under WSL).
+- Local verification: ssembleDebug testDebugUnitTest lintDebug PASS (144 tests,
+  0 failures, lint 0 errors); ssembleRelease PASS, signed CN=Rythm,
+  SHA-256 1716a02ff09104a97fd57d0c7ca06bca74a7398aa964bf1b88af782d4e276209.
+- CI: green for 5dc39dc (50986247506), d6cb20 (50987183205), 521426 (50989066924).
+- N (one toast style): found and fixed root cause of missing/stuck snackbars —
+  PlaylistScreen used a raw SnackbarHostState with no explicit duration and queued
+  messages; NowPlayingScreen and FavouritesScreen created their own host states;
+  NavHost/MainActivity built controllers outside LocalSnackbarHostState's provider.
+  All now route through RythmSnackbarController bound to the concrete displayed host,
+  with immediate replacement, fixed 4s duration and Undo commit on dismiss.
+- Runtime defects found on emulator and fixed: play_album_name = "Play %1" invalid
+  format string crashed Library on first draw (UnknownFormatConversionException);
+  repaired to Play %1$s.
+- L: added MotionPolicy + MotionPolicyTest (toast policy, menu dismiss-after-action,
+  album play empty/toggle, add-to-playlist membership).
+- Emulator evidence (docs/design/screens/impl/motion-pass/): detail Back bounds
+  identical before/after scroll [53,147][179,273], hero/title centre x=540.5,
+  count once in hero subtitle, bar title only after scroll; "Add to queue" directly
+  after "Play next"; "Added to queue" snackbar with Undo at y=1810-1860 and gone
+  after 5s; sort sheet 48dp pitch.
+- Jank (30-song fixture, swiftshader emulator, NOT 2000 files): baseline origin/main
+  90.72% janky / p90 200ms / p95 300ms; this branch 70.37% janky / p90 150ms / p95 150ms.
+- Delivery: C:\Users\srinivas\Desktop\rythm-final\motion-pass\ (debug, baseline debug,
+  signed release APKs, SHA256SUMS, evidence, MOTION_AUDIT.md, REPORT.txt).
+- Not verified: 2000-file fixture, font-scale 1.3/2.0, TalkBack, rotation during
+  gestures, track-swipe frame recording, full B/C/F/G/H/I/K/O/R/S visual proof.

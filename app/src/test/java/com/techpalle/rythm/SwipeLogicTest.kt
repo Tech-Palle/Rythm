@@ -9,21 +9,21 @@ import org.junit.Test
 class SwipeLogicTest {
 
     @Test
-    fun `past 40 percent commits in drag direction`() {
+    fun `past 35 percent commits in drag direction`() {
         assertEquals(
             SwipeAction.NEXT,
-            resolveSwipe(-0.41f, 0f, hasPrevious = true, hasNext = true),
+            resolveSwipe(-0.36f, 0f, hasPrevious = true, hasNext = true),
         )
         assertEquals(
             SwipeAction.PREVIOUS,
-            resolveSwipe(0.41f, 0f, hasPrevious = true, hasNext = true),
+            resolveSwipe(0.36f, 0f, hasPrevious = true, hasNext = true),
         )
     }
 
     @Test
     fun `short drag without fling does not commit`() {
         assertEquals(SwipeAction.NONE, resolveSwipe(-0.2f, 0f, hasPrevious = true, hasNext = true))
-        assertEquals(SwipeAction.NONE, resolveSwipe(0.39f, 100f, hasPrevious = true, hasNext = true))
+        assertEquals(SwipeAction.NONE, resolveSwipe(0.34f, 100f, hasPrevious = true, hasNext = true))
     }
 
     @Test

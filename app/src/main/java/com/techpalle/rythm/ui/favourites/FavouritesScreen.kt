@@ -26,10 +26,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import com.techpalle.rythm.ui.components.LocalSnackbarHostState
+import com.techpalle.rythm.ui.components.RythmMessage
+import com.techpalle.rythm.ui.components.RythmSnackbarHost
+import com.techpalle.rythm.ui.components.rememberRythmSnackbarController
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,6 +65,8 @@ import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.library.SortChoice
 import com.techpalle.rythm.ui.library.librarySortIcon
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
+import com.techpalle.rythm.ui.components.listBottomPadding
+import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.screenPalette
@@ -91,7 +93,8 @@ fun FavouritesScreen(
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
     var moreSong by remember { mutableStateOf<Song?>(null) }
     var showSortSheet by rememberSaveable { mutableStateOf(false) }
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
+    val snackbar = rememberRythmSnackbarController()
     val scope = rememberCoroutineScope()
     val removedMessage = stringResource(R.string.removed_from_favourites)
     val undoLabel = stringResource(R.string.undo)
@@ -102,13 +105,13 @@ fun FavouritesScreen(
     fun toggleWithUndo(song: Song) {
         onEvent(FavouriteEvent.Toggle(song.id))
         scope.launch {
-            val result = snackbarHostState.showSnackbar(
-                message = removedMessage,
-                actionLabel = undoLabel,
+            snackbar.show(
+                RythmMessage(
+                    message = removedMessage,
+                    actionLabel = undoLabel,
+                    onAction = { onEvent(FavouriteEvent.Toggle(song.id)) },
+                ),
             )
-            if (result == SnackbarResult.ActionPerformed) {
-                onEvent(FavouriteEvent.Toggle(song.id))
-            }
         }
     }
 
@@ -123,16 +126,7 @@ fun FavouritesScreen(
         containerColor = screenPalette().background,
         // RythmNavHost already consumed the status-bar inset exactly once.
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-        snackbarHost = {
-            SnackbarHost(snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = screenPalette().surfaceHigh,
-                    contentColor = screenPalette().primaryText,
-                    actionColor = screenPalette().accent,
-                )
-            }
-        },
+        snackbarHost = { RythmSnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -142,6 +136,7 @@ fun FavouritesScreen(
         ) {
             FavouritesHeader()
             HorizontalDivider(color = screenPalette().divider)
+            Spacer(Modifier.height(8.dp))
             StitchCountActions(
                 countText = summary,
                 onPlay = {
@@ -156,6 +151,8 @@ fun FavouritesScreen(
                 },
                 onSort = { showSortSheet = true },
             )
+            // Same 30dp rhythm between the action row and the first item as Library.
+            Spacer(Modifier.height(12.dp))
 
             if (state.songs.isEmpty()) {
                 Box(
@@ -172,7 +169,8 @@ fun FavouritesScreen(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+                    modifier = Modifier.bottomOverscrollStretch(),
+                    contentPadding = PaddingValues(bottom = listBottomPadding()),
                 ) {
                     items(state.songs, key = { it.id }) { song ->
                         StitchSongRow(

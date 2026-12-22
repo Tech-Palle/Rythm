@@ -26,7 +26,7 @@ object PlayerGestureConfig {
     const val EXPANDED_CONTENT_FADE_START = 0.35f
 
     /** Fraction of page width past which a horizontal swipe commits. */
-    const val SWIPE_COMMIT_FRACTION = 0.4f
+    const val SWIPE_COMMIT_FRACTION = 0.35f
 
     /** Horizontal fling velocity (dp/s) that commits a swipe regardless of distance. */
     const val SWIPE_FLING_DP_PER_SEC = 500f

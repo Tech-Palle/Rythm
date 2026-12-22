@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
@@ -69,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -91,8 +93,11 @@ import com.techpalle.rythm.ui.components.RythmScreenScaffold
 import com.techpalle.rythm.ui.library.LibraryTabStrip
 import com.techpalle.rythm.ui.components.LocalAddToQueue
 import com.techpalle.rythm.ui.components.DetailTopBar
+import com.techpalle.rythm.ui.components.listBottomPadding
+import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.LargeTitleHeader
 import com.techpalle.rythm.ui.motion.MotionLogic
+import com.techpalle.rythm.ui.components.LocalTogglePlayPause
 import com.techpalle.rythm.ui.theme.RythmMotion
 import com.techpalle.rythm.ui.theme.rememberAnimationsEnabled
 import com.techpalle.rythm.ui.navigation.ScreenBreakpoints
@@ -124,8 +129,6 @@ import com.techpalle.rythm.ui.library.LibrarySortSheet
 import com.techpalle.rythm.ui.library.LibrarySortUiOption
 import com.techpalle.rythm.ui.library.librarySortIcon
 import com.techpalle.rythm.ui.components.StitchSongOptionsSheet
-import androidx.compose.ui.platform.LocalContext
-import android.widget.Toast
 
 private val TAB_LABELS = listOf(
     R.string.tab_songs,
@@ -170,12 +173,11 @@ fun LibraryScreen(
 ) {
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
-    val context = LocalContext.current
     val handlers = SongRowHandlers(
-        onPlayNext = { song -> onPlayNext(song); Toast.makeText(context, R.string.play_next, Toast.LENGTH_SHORT).show() },
+        onPlayNext = onPlayNext,
         onGoToAlbum = { onEvent(LibraryEvent.OpenAlbum(it.id)) },
         onGoToArtist = { onEvent(LibraryEvent.OpenArtist(it.id)) },
-        onAddToPlaylist = { song -> onAddToPlaylist(song); Toast.makeText(context, R.string.added_to_playlist, Toast.LENGTH_SHORT).show() },
+        onAddToPlaylist = onAddToPlaylist,
         onDetails = { detailsSong = it },
         onShare = onShareSong,
         onDelete = { deleteCandidate = it },
@@ -368,8 +370,27 @@ private fun LibraryHome(
                             0 -> SongList(songs, onSongClick, handlers, currentSongId, isPlaying, songsListState)
                             1 -> Crossfade(targetState = state.albumViewMode, label = "albumsView") { mode ->
                                 when (mode) {
-                                    LibraryViewMode.GRID -> AlbumGrid(albums, songs) { onEvent(LibraryEvent.OpenAlbum(it)) }
-                                    LibraryViewMode.LIST -> AlbumList(albums, songs, albumsListState) { onEvent(LibraryEvent.OpenAlbum(it)) }
+                                    LibraryViewMode.GRID -> AlbumGrid(
+                                        albums = albums,
+                                        songs = songs,
+                                        currentSongId = currentSongId,
+                                        isPlaying = isPlaying,
+                                        onPlayAlbum = { album ->
+                                            val albumSongs = songs.filter { it.albumId == album.id }
+                                            if (albumSongs.isNotEmpty()) onSongClick(albumSongs.first(), albumSongs, QueueSource.ALBUM)
+                                        },
+                                    ) { onEvent(LibraryEvent.OpenAlbum(it)) }
+                                    LibraryViewMode.LIST -> AlbumList(
+                                        albums = albums,
+                                        songs = songs,
+                                        currentSongId = currentSongId,
+                                        isPlaying = isPlaying,
+                                        listState = albumsListState,
+                                        onPlayAlbum = { album ->
+                                            val albumSongs = songs.filter { it.albumId == album.id }
+                                            if (albumSongs.isNotEmpty()) onSongClick(albumSongs.first(), albumSongs, QueueSource.ALBUM)
+                                        },
+                                    ) { onEvent(LibraryEvent.OpenAlbum(it)) }
                                 }
                             }
                             2 -> ArtistList(artists, artistsListState) { onEvent(LibraryEvent.OpenArtist(it)) }
@@ -457,12 +478,11 @@ fun LibraryDetailScreen(
 ) {
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
-    val context = LocalContext.current
     val handlers = SongRowHandlers(
-        onPlayNext = { song -> onPlayNext(song); Toast.makeText(context, R.string.play_next, Toast.LENGTH_SHORT).show() },
+        onPlayNext = onPlayNext,
         onGoToAlbum = { onEvent(LibraryEvent.OpenAlbum(it.id)) },
         onGoToArtist = { onEvent(LibraryEvent.OpenArtist(it.id)) },
-        onAddToPlaylist = { song -> onAddToPlaylist(song); Toast.makeText(context, R.string.added_to_playlist, Toast.LENGTH_SHORT).show() },
+        onAddToPlaylist = onAddToPlaylist,
         onDetails = { detailsSong = it },
         onShare = onShareSong,
         onDelete = { deleteCandidate = it },
@@ -547,6 +567,28 @@ private fun DetailScreen(
         val heroHeightPx = with(density) { 300.dp.toPx() }
         val barHeightPx = with(density) { 56.dp.toPx() }
         val animationsEnabled = rememberAnimationsEnabled()
+        val zoomPx = remember { androidx.compose.animation.core.Animatable(0f) }
+        val zoomScope = rememberCoroutineScope()
+        val zoomConnection = remember {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                    if (available.y > 0f && source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput &&
+                        detailListState.firstVisibleItemIndex == 0 && detailListState.firstVisibleItemScrollOffset == 0
+                    ) {
+                        val newVal = (zoomPx.value + available.y * 0.45f).coerceAtMost(with(density) { 180.dp.toPx() })
+                        zoomScope.launch { zoomPx.snapTo(newVal) }
+                        return androidx.compose.ui.geometry.Offset(0f, available.y)
+                    }
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
+                override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                    if (zoomPx.value > 0f) {
+                        zoomScope.launch { zoomPx.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 420f)) }
+                    }
+                    return androidx.compose.ui.unit.Velocity.Zero
+                }
+            }
+        }
         val collapseFraction by remember {
             androidx.compose.runtime.derivedStateOf {
                 if (detailListState.firstVisibleItemIndex > 0) {
@@ -562,13 +604,17 @@ private fun DetailScreen(
             }
         }
         val heroMotion = Modifier.graphicsLayer {
+            // Draw-phase read: a pull frame never recomposes the list.
+            val heroScale = MotionLogic.heroZoom(-zoomPx.value, heroHeightPx, !animationsEnabled)
             translationY = MotionLogic.heroParallaxPx(collapseFraction, heroHeightPx, !animationsEnabled)
             alpha = MotionLogic.heroAlpha(collapseFraction)
+            scaleX = heroScale
+            scaleY = heroScale
         }
         LazyColumn(
             state = detailListState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+            modifier = Modifier.fillMaxSize().nestedScroll(zoomConnection).bottomOverscrollStretch(),
+            contentPadding = PaddingValues(bottom = listBottomPadding()),
         ) {
             item { Spacer(Modifier.height(56.dp)) }
 
@@ -609,17 +655,26 @@ private fun DetailScreen(
                     item { Spacer(Modifier.height(8.dp)) }
                     item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = shufflePlay) }
                     if (state.detailAlbums.isNotEmpty()) {
-                        item { Spacer(Modifier.height(16.dp)) }
+                        item { Spacer(Modifier.height(12.dp)) }
                         item {
                             StitchSectionHeader(
                                 title = stringResource(R.string.tab_albums),
                                 count = state.detailAlbums.size,
                             )
                         }
+                        // Gap between the Albums heading and the cards.
+                        item { Spacer(Modifier.height(12.dp)) }
                         item {
                             StitchAlbumCardsRow(
                                 albums = state.detailAlbums,
                                 yearById = albumYearById,
+                                songs = songs,
+                                currentSongId = currentSongId,
+                                isPlaying = isPlaying,
+                                onPlayAlbum = { album ->
+                                    val albumSongs = songs.filter { it.albumId == album.id }
+                                    if (albumSongs.isNotEmpty()) onSongClick(albumSongs.first(), albumSongs, QueueSource.ALBUM)
+                                },
                                 onClick = { onEvent(LibraryEvent.OpenAlbum(it.id)) },
                             )
                         }
@@ -638,13 +693,14 @@ private fun DetailScreen(
                     item { Spacer(Modifier.height(8.dp)) }
                     item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = shufflePlay) }
                     if (genreArtists.isNotEmpty()) {
-                        item { Spacer(Modifier.height(16.dp)) }
+                        item { Spacer(Modifier.height(12.dp)) }
                         item {
                             StitchSectionHeader(
                                 title = stringResource(R.string.tab_artists),
                                 count = genreArtists.size,
                             )
                         }
+                        item { Spacer(Modifier.height(12.dp)) }
                         item {
                             StitchArtistChipRow(
                                 artists = genreArtists,
@@ -655,7 +711,33 @@ private fun DetailScreen(
                 }
 
                 is LibraryDetail.FolderDetail -> {
+                    // E1: same rule as Album/Artist/Genre - name and count under the header,
+                    // centred, count only once.
                     item {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = detail.path.trimEnd('/').substringAfterLast('/'),
+                                style = StitchType.detailTitle,
+                                color = StitchPalette.primaryText,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "$songCountText · ${formatDuration(totalDuration)}",
+                                style = StitchType.body,
+                                color = StitchPalette.secondaryText,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
+                    if (detail.path.trimEnd('/').substringAfterLast('/') != detail.path) item {
                         Text(
                             text = detail.path,
                             style = TextStyle(
@@ -671,6 +753,7 @@ private fun DetailScreen(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
                     }
+                    item { Spacer(Modifier.height(8.dp)) }
                     item { StitchPlayShuffleRow(onPlay = playFirst, onShuffle = shufflePlay) }
                 }
 
@@ -678,11 +761,12 @@ private fun DetailScreen(
             }
 
             if (songs.isNotEmpty()) {
-                item { Spacer(Modifier.height(16.dp)) }
+                // Tight gap above the heading (owner: too much air between the
+                // album row and the Songs section); 12dp below it is kept.
+                item { Spacer(Modifier.height(8.dp)) }
                 item {
                     StitchSectionHeader(
                         title = stringResource(R.string.tab_songs),
-                        count = songs.size,
                     )
                 }
                 // 12dp clear gap so the highlighted row never touches the heading.
@@ -726,7 +810,8 @@ private fun SongList(
     val palette = libraryPalette()
     LazyColumn(
         state = state,
-        contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+        modifier = Modifier.bottomOverscrollStretch(),
+        contentPadding = PaddingValues(bottom = listBottomPadding()),
     ) {
         items(songs, key = { it.id }) { song ->
             // Stable keys + animateItem give a smooth one-shot reorder when a
@@ -784,19 +869,33 @@ private fun LibrarySongRow(
 private fun AlbumList(
     albums: List<Album>,
     songs: List<Song>,
+    currentSongId: Long?,
+    isPlaying: Boolean,
     listState: LazyListState? = null,
+    onPlayAlbum: (Album) -> Unit,
     onClick: (Long) -> Unit,
 ) {
     val state = listState ?: rememberLazyListState()
     LazyColumn(
         state = state,
-        contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+        modifier = Modifier.bottomOverscrollStretch(),
+        contentPadding = PaddingValues(bottom = listBottomPadding()),
     ) {
         if (albums.isEmpty()) {
             item { EmptySection(stringResource(R.string.empty_albums)) }
         }
         items(albums, key = { it.id }) { album ->
-            AlbumRow(album, albumYear(album, songs)) { onClick(album.id) }
+            val albumSongs = songs.filter { it.albumId == album.id }
+            val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
+            val togglePlayPause = LocalTogglePlayPause.current
+            AlbumRow(
+                album = album,
+                year = albumYear(album, songs),
+                albumPlaying = albumPlaying,
+                hasSongs = albumSongs.isNotEmpty(),
+                onPlay = { if (albumPlaying) togglePlayPause() else onPlayAlbum(album) },
+                onClick = { onClick(album.id) },
+            )
         }
     }
 }
@@ -805,6 +904,9 @@ private fun AlbumList(
 private fun AlbumGrid(
     albums: List<Album>,
     songs: List<Song>,
+    currentSongId: Long?,
+    isPlaying: Boolean,
+    onPlayAlbum: (Album) -> Unit,
     onClick: (Long) -> Unit,
 ) {
     val palette = libraryPalette()
@@ -812,7 +914,8 @@ private fun AlbumGrid(
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.bottomOverscrollStretch(),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = listBottomPadding()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -832,21 +935,34 @@ private fun AlbumGrid(
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(12.dp)),
                     )
+                    val albumSongs = songs.filter { it.albumId == album.id }
+                    val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
+                    val togglePlayPause = LocalTogglePlayPause.current
                     Box(
                         Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                            .size(36.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(palette.accent),
+                            .padding(4.dp)
+                            .size(48.dp)
+                            .clickable(
+                                enabled = albumSongs.isNotEmpty(),
+                                onClick = { if (albumPlaying) togglePlayPause() else onPlayAlbum(album) },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            contentDescription = stringResource(R.string.play),
-                            tint = palette.onAccent,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(palette.accent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (albumPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = stringResource(R.string.play_album_name, album.title),
+                                tint = palette.onAccent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -902,7 +1018,8 @@ private fun ArtistList(
     val state = listState ?: rememberLazyListState()
     LazyColumn(
         state = state,
-        contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+        modifier = Modifier.bottomOverscrollStretch(),
+        contentPadding = PaddingValues(bottom = listBottomPadding()),
     ) {
         if (artists.isEmpty()) {
             item { EmptySection(stringResource(R.string.empty_artists)) }
@@ -943,7 +1060,8 @@ private fun GenreList(
     val palette = libraryPalette()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.bottomOverscrollStretch(),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = listBottomPadding()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1023,7 +1141,8 @@ private fun FolderList(
     val state = listState ?: rememberLazyListState()
     LazyColumn(
         state = state,
-        contentPadding = PaddingValues(bottom = LocalMiniPlayerInset.current),
+        modifier = Modifier.bottomOverscrollStretch(),
+        contentPadding = PaddingValues(bottom = listBottomPadding()),
     ) {
         if (folders.isEmpty()) {
             item { EmptySection(stringResource(R.string.empty_folders)) }
@@ -1125,7 +1244,14 @@ private fun FolderRow(
 }
 
 @Composable
-private fun AlbumRow(album: Album, year: Int, onClick: () -> Unit) {
+private fun AlbumRow(
+    album: Album,
+    year: Int,
+    albumPlaying: Boolean,
+    hasSongs: Boolean,
+    onPlay: () -> Unit,
+    onClick: () -> Unit,
+) {
     val palette = libraryPalette()
     ListItem(
         headlineContent = {
@@ -1144,11 +1270,27 @@ private fun AlbumRow(album: Album, year: Int, onClick: () -> Unit) {
         },
         leadingContent = { Artwork(uri = album.artworkUri) },
         trailingContent = {
-            Text(
-                stringResource(R.string.songs_count, album.songCount),
-                color = palette.accent,
-                style = MaterialTheme.typography.labelSmall,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.songs_count, album.songCount),
+                    color = palette.accent,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clickable(enabled = hasSongs, onClick = onPlay),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (albumPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = stringResource(R.string.play_album_name, album.title),
+                        tint = palette.primaryText,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
         },
         modifier = Modifier.clickable(onClick = onClick),
     )
@@ -1258,12 +1400,16 @@ private fun PermissionDenied(onOpenSettings: () -> Unit) {
 private fun StitchAlbumCardsRow(
     albums: List<Album>,
     yearById: Map<Long, Int>,
+    songs: List<Song>,
+    currentSongId: Long?,
+    isPlaying: Boolean,
+    onPlayAlbum: (Album) -> Unit,
     onClick: (Album) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(albums, key = { it.id }) { album ->
@@ -1275,14 +1421,44 @@ private fun StitchAlbumCardsRow(
                     .clickable { onClick(album) }
                     .padding(8.dp),
             ) {
-                SongArtwork(
-                    artworkUri = album.artworkUri,
-                    contentDescription = album.title,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(8.dp)),
-                )
+                Box {
+                    SongArtwork(
+                        artworkUri = album.artworkUri,
+                        contentDescription = album.title,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(8.dp)),
+                    )
+                    val albumSongs = songs.filter { it.albumId == album.id }
+                    val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
+                    val togglePlayPause = LocalTogglePlayPause.current
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(2.dp)
+                            .size(48.dp)
+                            .clickable(enabled = albumSongs.isNotEmpty()) {
+                                if (albumPlaying) togglePlayPause() else onPlayAlbum(album)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(libraryPalette().accent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (albumPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = stringResource(R.string.play_album_name, album.title),
+                                tint = libraryPalette().onAccent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = album.title,
@@ -1351,6 +1527,8 @@ private fun StitchCollageHero(
             color = StitchPalette.primaryText,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         )
         if (subtitle.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
@@ -1358,6 +1536,8 @@ private fun StitchCollageHero(
                 text = subtitle,
                 style = StitchType.body,
                 color = StitchPalette.secondaryText,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             )
         }
     }
@@ -1372,7 +1552,7 @@ private fun StitchArtistChipRow(
 ) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(artists, key = { it.id }) { artist ->

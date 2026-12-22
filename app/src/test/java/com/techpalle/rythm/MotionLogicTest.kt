@@ -22,8 +22,11 @@ class MotionLogicTest {
     fun title_handoff_never_shows_both_titles_at_full_strength() {
         assertEquals(0f, MotionLogic.barTitleAlpha(0.65f), 0.001f)
         assertEquals(1f, MotionLogic.barTitleAlpha(0.95f), 0.001f)
-        assertEquals(1f, MotionLogic.bigTitleAlpha(0.65f), 0.001f)
-        assertEquals(0f, MotionLogic.bigTitleAlpha(0.95f), 0.001f)
+        // The big title starts leaving earlier so the two titles crossfade.
+        assertEquals(1f, MotionLogic.bigTitleAlpha(0.35f), 0.001f)
+        assertEquals(0f, MotionLogic.bigTitleAlpha(0.85f), 0.001f)
+        assertTrue(MotionLogic.bigTitleAlpha(0.65f) > 0f)
+        assertTrue(MotionLogic.bigTitleAlpha(0.65f) < 1f)
         for (i in 0..100) {
             val f = i / 100f
             assertTrue(MotionLogic.titleOverlap(f) <= 1.0001f)
@@ -39,16 +42,6 @@ class MotionLogicTest {
         assertEquals(1f, MotionLogic.heroZoom(-80f, 300f, true), 0.001f)
         assertEquals(1.12f, MotionLogic.heroZoom(-300f, 300f, false), 0.001f)
         assertEquals(0.5f, MotionLogic.barTitleAlpha(0.8f), 0.001f)
-    }
-
-    @Test
-    fun large_title_snap_uses_velocity_then_50_percent() {
-        assertTrue(MotionLogic.snapCollapsed(0.2f, -400f))
-        assertFalse(MotionLogic.snapCollapsed(0.9f, 400f))
-        assertTrue(MotionLogic.snapCollapsed(0.6f, 0f))
-        assertFalse(MotionLogic.snapCollapsed(0.4f, 0f))
-        assertEquals(1f, MotionLogic.titleScale(1f, true), 0.001f)
-        assertEquals(0.72f, MotionLogic.titleScale(1f, false), 0.001f)
     }
 
     @Test
@@ -162,5 +155,38 @@ class MotionLogicTest {
         assertFalse(MotionLogic.isHighlighted("other", "now", true))
         assertEquals(1, MotionLogic.resolveDuplicateHighlight(listOf("a", "b", "a"), "b"))
         assertEquals(0, MotionLogic.resolveDuplicateHighlight(listOf("a", "b", "a"), "a"))
+    }
+
+    @Test
+    fun list_bottom_padding_includes_nav_mini_and_extra() {
+        assertEquals(24f + 88f + 64f + 16f, MotionLogic.listBottomPaddingDp(24f, true, true), 0.001f)
+        assertEquals(24f + 0f + 64f + 16f, MotionLogic.listBottomPaddingDp(24f, false, true), 0.001f)
+        assertEquals(24f + 0f + 0f + 16f, MotionLogic.listBottomPaddingDp(24f, false, false), 0.001f)
+    }
+
+    @Test
+    fun sort_option_overlays_never_intersect_order_buttons_or_each_other() {
+        val orderRect = MotionLogic.orderOverlay(0, orderRowTopDp = 0f, orderRowPitchDp = 52f)
+        val firstTop = MotionLogic.firstOptionTop(orderRowTopDp = 0f, orderRowHeightDp = 52f)
+        val optionRects = (0..5)
+            .map { MotionLogic.optionOverlay(it, rowPitchDp = 56f) }
+            .map { MotionLogic.Rect(it.top + firstTop, it.bottom + firstTop) }
+
+        optionRects.forEach { assertFalse(orderRect.intersects(it)) }
+        optionRects.indices.forEach { i ->
+            ((i + 1) until optionRects.size).forEach { j ->
+                assertFalse(optionRects[i].intersects(optionRects[j]))
+            }
+        }
+        // Overlay stays inside its 48dp row.
+        optionRects.forEach { assertEquals(40f, it.height, 0.001f) }
+    }
+
+    @Test
+    fun hero_pull_zoom_clamps_to_1_12() {
+        assertEquals(1f, MotionLogic.heroZoom(0f, 300f, false), 0.001f)
+        assertTrue(MotionLogic.heroZoom(-100f, 300f, false) > 1f)
+        assertEquals(1.12f, MotionLogic.heroZoom(-1000f, 300f, false), 0.001f)
+        assertEquals(1.12f, MotionLogic.HERO_MAX_ZOOM, 0.001f)
     }
 }

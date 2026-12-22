@@ -104,3 +104,23 @@ Start-Process "$dir\scrcpy.exe" -ArgumentList '-s','emulator-5554','--window-tit
 - Reset size/density/font/theme with `stop.ps1` after any UI experiments.
 - Use only the debug APK for UI work; the signed release APK is in
   `C:\Users\srinivas\Desktop\rythm-final\library-pass\`.
+
+## Persistent desktop session (2026-12-22)
+
+For an interactive, persistent session use the desktop shortcuts
+("Rythm Emulator" / "Close Rythm Emulator") which run
+`scripts/emulator/open.ps1` and `scripts/emulator/close.ps1`.
+
+- The emulator is hosted by the Scheduled Task **RythmEmulator**
+  (`scripts/emulator/emulator-host.ps1`, unlimited runtime, does not stop on idle),
+  so it survives the shortcut window and any terminal.
+- `open.ps1` reuses an existing session, resets the display to 1080x2400@420/font 1.0,
+  grants media/notification permissions, installs the debug APK if missing, launches
+  the app and opens the visible `scrcpy` window (WSL has no GUI, so the window is
+  Windows scrcpy over the headless emulator).
+- `close.ps1` closes the window gracefully, resets device settings, runs
+  `adb emu kill` (clean shutdown), ends the task, kills the adb server and prints
+  a `CLEAN windows=0 device=False wslProcs=''` verification line.
+- Known-good emulator flags: cold boot (`-no-snapshot-load -no-snapshot-save`),
+  `-memory 2048`, `-gpu swiftshader_indirect`. Quickboot snapshot loading and
+  `-gpu host` were unstable on this WSL setup.

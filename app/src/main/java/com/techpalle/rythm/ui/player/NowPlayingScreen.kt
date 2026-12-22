@@ -6,6 +6,13 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.spring
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,9 +61,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import com.techpalle.rythm.ui.components.LocalSnackbarHostState
+import com.techpalle.rythm.ui.components.RythmMessage
+import com.techpalle.rythm.ui.components.RythmSnackbarHost
+import com.techpalle.rythm.ui.components.rememberRythmSnackbarController
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -141,6 +149,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun NowPlayingContent(
     state: PlayerUiState,
+    artworkSwipe: ArtworkSwipeState,
     positionMs: State<Long>,
     onEvent: (PlayerEvent) -> Unit,
     isFavourite: Boolean,
@@ -176,7 +185,8 @@ fun NowPlayingContent(
         )
     }
 
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
+    val snackbar = rememberRythmSnackbarController()
     val scope = rememberCoroutineScope()
     val removedMessage = stringResource(R.string.removed_from_favourites)
     val undoLabel = stringResource(R.string.undo)
@@ -186,13 +196,13 @@ fun NowPlayingContent(
         onToggleFavourite(song.id)
         if (wasFavourite) {
             scope.launch {
-                val result = snackbarHostState.showSnackbar(
-                    message = removedMessage,
-                    actionLabel = undoLabel,
+                snackbar.show(
+                    RythmMessage(
+                        message = removedMessage,
+                        actionLabel = undoLabel,
+                        onAction = { onToggleFavourite(song.id) },
+                    ),
                 )
-                if (result == SnackbarResult.ActionPerformed) {
-                    onToggleFavourite(song.id)
-                }
             }
         }
     }
@@ -201,6 +211,7 @@ fun NowPlayingContent(
         if (geometry.isLandscape) {
             LandscapeNowPlaying(
                 state = state,
+                artworkSwipe = artworkSwipe,
                 positionMs = positionMs,
                 onEvent = onEvent,
                 isFavourite = isFavourite,
@@ -216,6 +227,7 @@ fun NowPlayingContent(
             CinemaNowPlaying(
                 song = song,
                 state = state,
+                artworkSwipe = artworkSwipe,
                 positionMs = positionMs,
                 onEvent = onEvent,
                 isFavourite = isFavourite,
@@ -229,7 +241,7 @@ fun NowPlayingContent(
             )
         }
 
-        SnackbarHost(
+        RythmSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -299,9 +311,9 @@ internal fun CinemaPageBackground(songId: Long, artworkUri: String?) {
     val topTarget = lerp(CinemaTokens.Obsidian, extracted.container, 0.55f)
     val midTarget = lerp(CinemaTokens.Obsidian, extracted.accent, 0.22f)
     val bottomTarget = CinemaTokens.Obsidian
-    val top by animateColorAsState(topTarget, animationSpec = tween(500), label = "bgTop")
-    val mid by animateColorAsState(midTarget, animationSpec = tween(500), label = "bgMid")
-    val bottom by animateColorAsState(bottomTarget, animationSpec = tween(500), label = "bgBottom")
+    val top by animateColorAsState(topTarget, animationSpec = tween(300), label = "bgTop")
+    val mid by animateColorAsState(midTarget, animationSpec = tween(300), label = "bgMid")
+    val bottom by animateColorAsState(bottomTarget, animationSpec = tween(300), label = "bgBottom")
 
     Box(
         Modifier
@@ -374,6 +386,7 @@ private val ThinMoon: ImageVector by lazy {
 private fun CinemaNowPlaying(
     song: com.techpalle.rythm.domain.model.Song,
     state: PlayerUiState,
+    artworkSwipe: ArtworkSwipeState,
     positionMs: State<Long>,
     onEvent: (PlayerEvent) -> Unit,
     isFavourite: Boolean,
@@ -468,10 +481,11 @@ private fun CinemaNowPlaying(
         Box(Modifier.fillMaxSize()) {
             // Swipe area covers the cover rect (not full-bleed 66%).
             ArtworkSwipeArea(
-                            modifier = Modifier
-                                .offset { IntOffset(coverLeftPx, coverTopPx) }
-                                .size(side),
-                            window = window,
+                modifier = Modifier
+                    .offset { IntOffset(coverLeftPx, coverTopPx) }
+                    .size(side),
+                window = window,
+                swipe = artworkSwipe,
                 onSwipeNext = { onEvent(PlayerEvent.Next) },
                 onSwipePrevious = { onEvent(PlayerEvent.Previous) },
             )
@@ -1152,6 +1166,7 @@ private fun formatClock(durationMs: Long): String {
 @Composable
 private fun LandscapeNowPlaying(
     state: PlayerUiState,
+    artworkSwipe: ArtworkSwipeState,
     positionMs: State<Long>,
     onEvent: (PlayerEvent) -> Unit,
     isFavourite: Boolean,
@@ -1234,6 +1249,7 @@ private fun LandscapeNowPlaying(
                     ArtworkSwipeArea(
                         modifier = Modifier.fillMaxSize(),
                         window = window,
+                        swipe = artworkSwipe,
                         onSwipeNext = { onEvent(PlayerEvent.Next) },
                         onSwipePrevious = { onEvent(PlayerEvent.Previous) },
                     )
@@ -1363,22 +1379,31 @@ private fun PlayerControls(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = horizontalAlignment,
     ) {
-        Text(
-            text = song.title,
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.fillMaxWidth().basicMarquee(),
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = song.artist,
-            style = NowPlayingTokens.NowPlayingArtist,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.fillMaxWidth().basicMarquee(),
-        )
+        // S2: title/artist crossfade on track change (no instant swap).
+        AnimatedContent(
+            targetState = song,
+            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+            label = "trackMeta",
+        ) { current ->
+            Column(horizontalAlignment = horizontalAlignment) {
+                Text(
+                    text = current.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth().basicMarquee(),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = current.artist,
+                    style = NowPlayingTokens.NowPlayingArtist,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth().basicMarquee(),
+                )
+            }
+        }
         Spacer(Modifier.height(24.dp))
 
         ProgressSection(
@@ -1644,11 +1669,43 @@ private fun CollapseKnob(
 private fun ArtworkSwipeArea(
     modifier: Modifier,
     window: TrackWindow,
+    swipe: ArtworkSwipeState,
     onSwipeNext: () -> Unit,
     onSwipePrevious: () -> Unit,
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    // Latest settle wins: a new drag cancels the running animation.
+    var settleJob by remember(window.current?.uid) { mutableStateOf<Job?>(null) }
+
+    fun settle(target: Float, initialVelocityPx: Float, onDone: (() -> Unit)? = null) {
+        settleJob?.cancel()
+        settleJob = scope.launch {
+            androidx.compose.animation.core.animate(
+                initialValue = swipe.offsetPx,
+                targetValue = target,
+                initialVelocity = initialVelocityPx,
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = 500f),
+            ) { value, _ -> swipe.offsetPx = value }
+            onDone?.invoke()
+            if (target == 0f) {
+                swipe.active = false
+                swipe.committed = false
+            } else {
+                swipe.committed = true
+            }
+        }
+    }
+
+    // A committed swipe that never produces a track change springs back.
+    LaunchedEffect(swipe.committed, window.current?.uid) {
+        if (swipe.committed) {
+            delay(PlayerGestureConfig.TRANSITION_TIMEOUT_MS)
+            if (swipe.offsetPx != 0f) settle(0f, 0f)
+        }
+    }
+
     Box(
         modifier = modifier.pointerInput(
             window.current?.uid,
@@ -1656,23 +1713,29 @@ private fun ArtworkSwipeArea(
             window.hasNext,
         ) {
             val tracker = VelocityTracker()
-            var accumulated = 0f
             detectHorizontalDragGestures(
                 onDragStart = {
+                    settleJob?.cancel()
                     tracker.resetTracking()
-                    accumulated = 0f
+                    swipe.active = true
                 },
                 onHorizontalDrag = { change, dragAmount ->
                     change.consume()
                     tracker.addPosition(change.uptimeMillis, change.position)
-                    accumulated += dragAmount
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    // Blocked direction: heavy damping (rubber-band at queue ends).
+                    val blocked = (dragAmount < 0 && !window.hasNext) ||
+                        (dragAmount > 0 && !window.hasPrevious)
+                    val damped = if (blocked) dragAmount * 0.35f else dragAmount
+                    swipe.offsetPx = (swipe.offsetPx + damped).coerceIn(-width, width)
                 },
                 onDragEnd = {
                     val width = size.width.toFloat().coerceAtLeast(1f)
-                    val velocityDpPerSec = tracker.calculateVelocity().x / density.density
+                    val velocityPx = tracker.calculateVelocity().x
+                    val velocityDpPerSec = velocityPx / density.density
                     when (
                         resolveSwipe(
-                            distanceFraction = accumulated / width,
+                            distanceFraction = swipe.offsetPx / width,
                             velocityDpPerSec = velocityDpPerSec,
                             hasPrevious = window.hasPrevious,
                             hasNext = window.hasNext,
@@ -1680,16 +1743,17 @@ private fun ArtworkSwipeArea(
                     ) {
                         SwipeAction.NEXT -> {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSwipeNext()
+                            // Fast swipes keep their velocity so the slide always shows.
+                            settle(-width, velocityPx) { onSwipeNext() }
                         }
                         SwipeAction.PREVIOUS -> {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSwipePrevious()
+                            settle(width, velocityPx) { onSwipePrevious() }
                         }
-                        SwipeAction.NONE -> Unit
+                        SwipeAction.NONE -> settle(0f, velocityPx)
                     }
                 },
-                onDragCancel = { accumulated = 0f },
+                onDragCancel = { settle(0f, 0f) },
             )
         },
     )

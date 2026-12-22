@@ -8,3 +8,7 @@ import com.techpalle.rythm.domain.model.Song
  * in the tree can offer the action without threading a callback through every screen signature.
  */
 val LocalAddToQueue = compositionLocalOf<(Song) -> Unit> { {} }
+
+
+/** Host-level play/pause toggle for contextual play buttons. */
+val LocalTogglePlayPause = compositionLocalOf<() -> Unit> { {} }

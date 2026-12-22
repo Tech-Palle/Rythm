@@ -18,6 +18,8 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
@@ -200,6 +203,25 @@ class MainActivity : ComponentActivity() {
                 val searchState by searchVm.uiState.collectAsStateWithLifecycle()
                 val favouritesState by favouriteVm.uiState.collectAsStateWithLifecycle()
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
+                var songPlaylistIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+                val addToPlaylistScope = rememberCoroutineScope()
+                val rootSnackbarHost = remember { androidx.compose.material3.SnackbarHostState() }
+                val snackbar = remember(rootSnackbarHost) {
+                    com.techpalle.rythm.ui.components.RythmSnackbarController(rootSnackbarHost)
+                }
+                LaunchedEffect(songToAdd?.id, playlistState.playlists) {
+                    val song = songToAdd
+                    if (song == null) {
+                        songPlaylistIds = emptySet()
+                    } else {
+                        val ids = mutableSetOf<Long>()
+                        playlistState.playlists.forEach { pl ->
+                            val contains = container.playlistRepository.songs(pl.id).value.any { it.songId == song.id }
+                            if (contains) ids += pl.id
+                        }
+                        songPlaylistIds = ids
+                    }
+                }
                 var showPermissionDialog by remember { mutableStateOf(false) }
 
                 LaunchedEffect(Unit) {
@@ -231,6 +253,9 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                androidx.compose.foundation.layout.Box(
+                    Modifier.fillMaxSize(),
+                ) {
                 RythmNavHost(
                     libraryState = libraryState,
                     playerState = playerState,
@@ -261,34 +286,50 @@ class MainActivity : ComponentActivity() {
                 )
 
                 songToAdd?.let { song ->
-                    AlertDialog(
-                        onDismissRequest = { songToAdd = null },
-                        title = { Text(stringResource(R.string.add_to_playlist)) },
-                        text = {
-                            Column {
-                                playlistState.playlists.forEach { playlist ->
-                                    TextButton(
-                                        onClick = {
-                                            playlistVm.onEvent(
-                                                PlaylistEvent.AddSong(playlist.id, song),
-                                            )
-                                            songToAdd = null
-                                        },
-                                    ) {
-                                        Text(playlist.name)
-                                    }
+                    com.techpalle.rythm.ui.components.AddToPlaylistSheet(
+                        song = song,
+                        playlists = playlistState.playlists,
+                        alreadyInPlaylistIds = songPlaylistIds,
+                        onDismiss = { songToAdd = null },
+                        onAddToPlaylist = { playlist ->
+                            if (playlist.id in songPlaylistIds) {
+                                addToPlaylistScope.launch {
+                                    snackbar.show(
+                                        com.techpalle.rythm.ui.components.RythmMessage(
+                                            message = getString(R.string.already_in_playlist, playlist.name),
+                                        ),
+                                    )
                                 }
-                                if (playlistState.playlists.isEmpty()) {
-                                    Text(stringResource(R.string.playlist_empty))
+                            } else {
+                                playlistVm.onEvent(PlaylistEvent.AddSong(playlist.id, song))
+                                addToPlaylistScope.launch {
+                                    snackbar.show(
+                                        com.techpalle.rythm.ui.components.RythmMessage(
+                                            message = getString(R.string.added_to_playlist),
+                                        ),
+                                    )
                                 }
                             }
+                            songToAdd = null
                         },
-                        confirmButton = {
-                            TextButton(onClick = { songToAdd = null }) {
-                                Text(stringResource(R.string.cancel))
+                        onCreateAndAdd = { name ->
+                            addToPlaylistScope.launch {
+                                val id = container.playlistRepository.create(name)
+                                container.playlistRepository.addSongs(id, listOf(song))
+                                snackbar.show(
+                                    com.techpalle.rythm.ui.components.RythmMessage(
+                                        message = getString(R.string.added_to_playlist),
+                                    ),
+                                )
                             }
+                            songToAdd = null
                         },
                     )
+                }
+                com.techpalle.rythm.ui.components.RythmSnackbarHost(
+                    hostState = rootSnackbarHost,
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                )
                 }
             }
         }
