@@ -1,0 +1,225 @@
+Order,Phase,Step,Category,Feature,Plan,Done,What it does,Seen in (examples) / Source of desire,Effort,Note,RythmStatus
+1,0 Foundations,0 Rules from day one,UI & Experience,Accessibility (TalkBack / large text / high contrast),Free,FALSE,Full screen-reader and accessibility support,,M,"Habit from week 1, audit before launch",PARTIAL
+2,0 Foundations,0 Rules from day one,Privacy & Philosophy,No internet permission required,Free,FALSE,True offline — never contacts network unless user opts in,Musicolet,S,Decide first,DONE
+3,0 Foundations,0 Rules from day one,Privacy & Philosophy,No account required,Free,FALSE,Works completely without sign-in,,S,,DONE
+4,0 Foundations,0 Rules from day one,Privacy & Philosophy,No ads / no tracking,Free,FALSE,Clean experience focused on music ownership,,S,Rules out ad revenue,DONE
+5,0 Foundations,0 Rules from day one,Privacy & Philosophy,Local-only data storage,Free,FALSE,All stats and preferences stay on device,,S,,DONE
+6,0 Foundations,0 Rules from day one,Accessibility & Polish,Full TalkBack / VoiceOver support,Free,FALSE,Screen reader compatibility,,S,Duplicate of accessibility,PARTIAL
+7,0 Foundations,0 Rules from day one,Accessibility & Polish,Large text / dynamic type,Free,FALSE,Respect system font size,,S,"Use sp units, test at 200%",PARTIAL
+8,1 Daily driver,1.1 Scan and database,Library,Automatic library scan,Free,FALSE,Finds all music with no setup,,M,"MediaStore finds files, TagLib reads them",DONE
+9,1 Daily driver,1.1 Scan and database,Library,Choose folders to scan,Free,FALSE,User picks which folders count,,S,,NOT STARTED
+10,1 Daily driver,1.1 Scan and database,Library,Exclude folders,Free,FALSE,Hides call recordings and other clutter,,S,,PARTIAL
+11,1 Daily driver,1.1 Scan and database,Library,Ignore short clips,Free,FALSE,Skips ringtones and voice notes by length,,S,Duration filter,DONE
+12,1 Daily driver,1.1 Scan and database,Library,SD card support,Free,FALSE,Reads music on removable storage,Symfonium,S,MediaStore already covers SD cards,PARTIAL
+13,1 Daily driver,1.1 Scan and database,Library,Auto refresh,Free,FALSE,Picks up new and deleted files,"Gramophone, MusicBee",M,Watch MediaStore for changes,DONE
+14,1 Daily driver,1.1 Scan and database,Library,Manual rescan,Free,FALSE,Button to rebuild the library,,S,,DONE
+15,1 Daily driver,1.1 Scan and database,Library,Own tag reader,Free,FALSE,Reads tags without relying on Android's media database,,M,TagLib; MediaStore only finds the files,NOT STARTED
+16,1 Daily driver,1.1 Scan and database,Library,Large library speed,Free,FALSE,Stays fast with tens of thousands of songs,,M,Test with a generated 20k-song library,PARTIAL
+17,1 Daily driver,1.1 Scan and database,Library,Duplicate prevention,Free,FALSE,The same song is not listed twice,Namida,S,Unique key per file and CUE offset,DONE
+18,1 Daily driver,1.1 Scan and database,Library,Clean up missing files,Free,FALSE,Removes dead entries from lists,,S,,PARTIAL
+19,1 Daily driver,1.2 Playback service,Playback,"Play, pause, skip, seek",Free,FALSE,Core controls,,S,,DONE
+20,1 Daily driver,1.2 Playback service,Playback,Gapless playback,Free,FALSE,No silence between tracks,"Poweramp, Symfonium, Retro Music, foobar2000",S,Built into Media3,PARTIAL
+21,1 Daily driver,1.2 Playback service,Playback,Audio focus and ducking,Free,FALSE,Behaves well with calls and navigation,,S,One player setting,DONE
+22,1 Daily driver,1.2 Playback service,Playback,Pause when unplugged,Free,FALSE,Stops if headphones disconnect,,S,One player setting,DONE
+23,1 Daily driver,1.2 Playback service,Formats,Gapless-aware formats,Free,FALSE,Respect gapless tags and album continuity,,S,Duplicate of gapless playback,NOT STARTED
+24,1 Daily driver,1.2 Playback service,UI & Experience,Lock screen and notification controls,Free,FALSE,Full media controls without unlocking,,S,Comes with the media session,DONE
+25,1 Daily driver,1.3 Browse screens,Browse,"Songs, albums, artists, genres",Free,FALSE,The standard library tabs,"Retro Music, Poweramp",M,,DONE
+26,1 Daily driver,1.3 Browse screens,Browse,Album artist view,Free,FALSE,Groups an album under one artist,,S,,PARTIAL
+27,1 Daily driver,1.3 Browse screens,Browse,"Folder view, flat",Free,FALSE,All music folders in one list,"Musicolet, Poweramp",S,,DONE
+28,1 Daily driver,1.3 Browse screens,Browse,Recently added,Free,FALSE,Newest files first,Doppler,S,,NOT STARTED
+29,1 Daily driver,1.3 Browse screens,Browse,Disc numbers,Free,FALSE,Right order on multi-disc albums,Musicolet,S,Comes from the tag reader,NOT STARTED
+30,1 Daily driver,1.3 Browse screens,Browse,Sort options,Free,FALSE,"By title, date, length, play count, rating and more",,S,,DONE
+31,1 Daily driver,1.4 Queue and player screens,Playback,Rewind and forward buttons,Free,FALSE,"Jumps by set seconds, useful for long files",Musicolet,S,,NOT STARTED
+32,1 Daily driver,1.4 Queue and player screens,Playback,Shuffle modes,Free,FALSE,"Shuffle songs, albums or everything",,S,,DONE
+33,1 Daily driver,1.4 Queue and player screens,Playback,Repeat modes,Free,FALSE,"Repeat one, all or a set count",Musicolet,S,,DONE
+34,1 Daily driver,1.4 Queue and player screens,Playback,Queue reordering and editing,Free,FALSE,Drag to reorder; remove or insert tracks easily,,M,,DONE
+35,1 Daily driver,1.4 Queue and player screens,Playback,Play next / Add to queue,Free,FALSE,Standard queue insertion options,,S,,DONE
+36,1 Daily driver,1.4 Queue and player screens,UI & Experience,Mini player / now-playing bar,Free,FALSE,Persistent controls while browsing,,S,,DONE
+37,1 Daily driver,1.4 Queue and player screens,UI & Experience,Full-screen now playing,Free,FALSE,Immersive view with art and controls,,M,,DONE
+38,1 Daily driver,"1.5 Search, playlists, favourites",Browse,Favourites / Liked songs,Free,FALSE,One-tap liked songs,,S,,DONE
+39,1 Daily driver,"1.5 Search, playlists, favourites",Search,Full library search,Free,FALSE,"One box for songs, albums and artists",Doppler,M,Room full-text search,DONE
+40,1 Daily driver,"1.5 Search, playlists, favourites",Playlists,Create and edit playlists,Free,FALSE,Standard playlist management,,M,,DONE
+41,1 Daily driver,1.6 Play log and resume,Playback,Resume last position,Free,FALSE,Continues where you left off,"Evermusic, Symfonium",S,,NOT STARTED
+42,1 Daily driver,1.6 Play log and resume,Stats & Analytics (Wrapped-style),Play count and skip tracking,Free,FALSE,Accurate personal stats that drive smart features,,M,Build early: history cannot be backfilled,NOT STARTED
+43,1 Daily driver,1.6 Play log and resume,Miscellaneous / Quality of Life,Crash-safe resume,Free,FALSE,Never lose position even after force-close,,M,Save queue and position,NOT STARTED
+44,2 Signature look and sound,2.1 Look and feel,Browse,Grid and list layouts,Free,FALSE,Switch how items are shown,,S,,DONE
+45,2 Signature look and sound,2.1 Look and feel,Browse,A-Z fast scroller,Free,FALSE,Jump by letter,Poweramp,M,Custom Compose component,NOT STARTED
+46,2 Signature look and sound,2.1 Look and feel,Browse,Reorder or hide tabs,Free,FALSE,User chooses the tabs shown,Music Player GO,S,,NOT STARTED
+47,2 Signature look and sound,2.1 Look and feel,Browse,Tab bar top or bottom,Free,FALSE,Easier one-hand use,"Musicolet, Symfonium",S,,DONE
+48,2 Signature look and sound,2.1 Look and feel,Browse,Home screen shortcuts,Free,FALSE,Pin a playlist or folder to the launcher,Musicolet,S,,NOT STARTED
+49,2 Signature look and sound,2.1 Look and feel,UI & Experience,Themes (light / dark / AMOLED pure black),Free,FALSE,System and custom color themes,Most modern apps,M,Colour tokens from week 1,PARTIAL
+50,2 Signature look and sound,2.1 Look and feel,UI & Experience,Material You / dynamic colors from art,Free,FALSE,Colors pulled from wallpaper or album art,Android players,S,Wallpaper colours are easy; art colours need extraction,DONE
+51,2 Signature look and sound,2.1 Look and feel,UI & Experience,Customizable widgets,Free,FALSE,Home-screen controls and now-playing,"Musicolet, Poweramp",L,Jetpack Glance,NOT STARTED
+52,2 Signature look and sound,2.1 Look and feel,UI & Experience,Gestures,Free,FALSE,Swipe for next/previous or volume,,M,,DONE
+53,2 Signature look and sound,2.1 Look and feel,Accessibility & Polish,Reduced motion option,Free,FALSE,Disable animations for comfort,,S,,DONE
+54,2 Signature look and sound,2.2 Sound,Audio & EQ,Graphic equalizer,Free,FALSE,Multi-band EQ (5–31 bands common),"Poweramp, AIMP, Ongaku",L,Your own filters in an AudioProcessor,NOT STARTED
+55,2 Signature look and sound,2.2 Sound,Audio & EQ,Bass boost / virtualizer / reverb,Free,FALSE,Common enhancement effects,,S,Platform effects vary by phone,NOT STARTED
+56,2 Signature look and sound,2.2 Sound,Audio & EQ,Preamp / volume normalization,Free,FALSE,Overall gain control and loudness matching,,S,,NOT STARTED
+57,2 Signature look and sound,2.2 Sound,Audio & EQ,Hi-Res and high sample-rate support,Free,FALSE,Play 24/32-bit and high sample rates without forced resampling,,M,Verify the output path per phone,NOT STARTED
+58,2 Signature look and sound,2.2 Sound,Formats,Wide format support,Free,FALSE,"MP3, AAC, FLAC, ALAC, WAV, OGG, Opus, APE, WavPack, etc.",Most serious players,M,ALAC needs Media3's FFmpeg extension; APE and WavPack later,PARTIAL
+59,3 Public launch,3.1 Expected on day one,Library,Open audio from other apps,Free,FALSE,Handles 'Open with' for a single file,Gramophone,S,Intent filter,NOT STARTED
+60,3 Public launch,3.1 Expected on day one,Library,Library backup and restore,Free,FALSE,Export library state so it survives app reinstall or phone change,"Musicolet, foobar2000",M,One versioned file,NOT STARTED
+61,3 Public launch,3.1 Expected on day one,Browse,"Folder view, tree",Free,FALSE,Browse like a file manager,Musicolet,M,,PARTIAL
+62,3 Public launch,3.1 Expected on day one,Playback,Playback speed,Free,FALSE,"Faster or slower, remembered per file","Musicolet, Symfonium",S,Built into Media3,NOT STARTED
+63,3 Public launch,3.1 Expected on day one,Playback,Pitch control,Later,FALSE,Changes key without changing speed,Neutron,S,Pulled forward: same setting as speed,NOT STARTED
+64,3 Public launch,3.1 Expected on day one,Playback,Precise seeking,Free,FALSE,Fine control of position,Musicolet,S,,DONE
+65,3 Public launch,3.1 Expected on day one,Playback,Stop after this song,Free,FALSE,Ends when the track finishes,"Musicolet, Music Player GO",S,Built into Media3,PARTIAL
+66,3 Public launch,3.1 Expected on day one,Playback,Sleep timer,Free,FALSE,"Stops after a set time, ideally fading out","Musicolet, Retro Music, Neutron",S,,DONE
+67,3 Public launch,3.1 Expected on day one,Playback,Keep screen on,Free,FALSE,Player stays visible,Poweramp,S,,NOT STARTED
+68,3 Public launch,3.1 Expected on day one,Formats,Embedded and external lyrics formats,Free,FALSE,"LRC, TTML, embedded lyrics support",,M,"LRC first, TTML later",NOT STARTED
+69,3 Public launch,3.1 Expected on day one,Lyrics,Synced lyrics display,Free,FALSE,Show timed lyrics that scroll with the song,"Musicolet, Symfonium, Ongaku",M,,NOT STARTED
+70,3 Public launch,3.1 Expected on day one,Lyrics,Embedded lyrics reading,Free,FALSE,Read lyrics stored inside the audio file,,S,,NOT STARTED
+71,3 Public launch,3.1 Expected on day one,Lyrics,LRC / external lyrics files,Free,FALSE,Load .lrc files next to the audio,,S,Check file access early,NOT STARTED
+72,3 Public launch,3.1 Expected on day one,Playlists,M3U / M3U8 / PLS import and export,Free,FALSE,Share and backup playlists across players,,M,,NOT STARTED
+73,3 Public launch,3.1 Expected on day one,Playlists,Collaborative or shared playlists (local export),Later,FALSE,Export/import for sharing with friends offline,,S,Duplicate of M3U export,NOT STARTED
+74,3 Public launch,3.1 Expected on day one,Social / Sharing (local-first),Share playlist as file,Free,FALSE,Send M3U or custom format to friends,,S,Duplicate of M3U export,NOT STARTED
+75,3 Public launch,3.1 Expected on day one,Miscellaneous / Quality of Life,Backup settings separately,Free,FALSE,Export only preferences without full library,,S,,NOT STARTED
+76,3 Public launch,3.1 Expected on day one,Miscellaneous / Quality of Life,Import settings from another device,Free,FALSE,Quick setup on new phone,,S,,NOT STARTED
+77,3 Public launch,3.2 Release readiness,UI & Experience,Landscape and tablet layouts,Free,FALSE,Optimized two-pane or wide layouts,"Crate, tablet players",M,,PARTIAL
+78,3 Public launch,3.2 Release readiness,Accessibility & Polish,High contrast / color blindness modes,Free,FALSE,Accessible color options,,M,,NOT STARTED
+79,3 Public launch,3.2 Release readiness,Miscellaneous / Quality of Life,Battery optimization awareness,Free,FALSE,Guide user past aggressive battery savers,,S,,NOT STARTED
+80,3 Public launch,3.2 Release readiness,Miscellaneous / Quality of Life,Multi-language UI,Free,FALSE,Support for many languages including Indian languages,,M,Strings in resources from week 1,NOT STARTED
+81,3 Public launch,3.2 Release readiness,Miscellaneous / Quality of Life,RTL language support,Free,FALSE,Proper right-to-left layout,,S,"Use start and end, not left and right",PARTIAL
+82,4 Finish the free app,4.1 Car and Bluetooth,Search,Voice search,Free,FALSE,Ask for a song by voice,Poweramp,S,Arrives with Android Auto,NOT STARTED
+83,4 Finish the free app,4.1 Car and Bluetooth,Playback,Auto-play on Bluetooth connect,Free,FALSE,Starts when a device connects,,M,Android 17 may silence it; test first,NOT STARTED
+84,4 Finish the free app,4.1 Car and Bluetooth,Integration,Android Auto / CarPlay support,Free,FALSE,Safe in-car browsing and control,"Musicolet, Poweramp, many others",L,CarPlay is iOS only,NOT STARTED
+85,4 Finish the free app,4.2 Organise,Browse,Composer view,Free,FALSE,Browse by composer,"Neutron, Symfonium",S,,NOT STARTED
+86,4 Finish the free app,4.2 Organise,Browse,Year view,Free,FALSE,Browse by release year,Neutron,S,,NOT STARTED
+87,4 Finish the free app,4.2 Organise,Browse,Play history,Free,FALSE,What was just heard,"Retro Music, Namida",S,Query on the play log,NOT STARTED
+88,4 Finish the free app,4.2 Organise,Browse,Most played,Free,FALSE,Ranked by play count,"Retro Music, Musicolet",S,Query on the play log,NOT STARTED
+89,4 Finish the free app,4.2 Organise,Browse,Star ratings (1-5),Free,FALSE,Rate songs and browse by rating,"MusicBee, Neutron",S,Keep in your database first,NOT STARTED
+90,4 Finish the free app,4.2 Organise,Browse,Compilations / Various Artists handling,Free,FALSE,Keeps various-artist albums together,,S,,PARTIAL
+91,4 Finish the free app,4.2 Organise,Browse,Smart collections / auto playlists,Free,FALSE,"Rules-based views (unplayed, high rating, this decade, forgotten favorites)",MusicBee; foobar2000,M,One rule engine with smart playlists,NOT STARTED
+92,4 Finish the free app,4.2 Organise,Search,Search every tag and file name,Free,FALSE,"Includes composer, folder and file name",,S,,PARTIAL
+93,4 Finish the free app,4.2 Organise,Search,"Search by year, label or comment",Later,FALSE,Uses less common tags,Symfonium,S,Pulled forward: extra search columns,NOT STARTED
+94,4 Finish the free app,4.2 Organise,Search,Search history,Free,FALSE,Recent searches,,S,,NOT STARTED
+95,4 Finish the free app,4.2 Organise,Search,Filters,Free,FALSE,"Narrow by genre, year, rating or folder",,M,,NOT STARTED
+96,4 Finish the free app,4.2 Organise,Playback,Multiple queues,Free,FALSE,Maintain several independent queues and switch between them,Musicolet,M,Schema ready from week 2,NOT STARTED
+97,4 Finish the free app,4.2 Organise,Playlists,Smart / dynamic playlists,Free,FALSE,Rule-based playlists that update automatically,"MusicBee, foobar2000",M,One rule engine with smart collections,NOT STARTED
+98,4 Finish the free app,4.2 Organise,Playlists,Playlist cover art and description,Free,FALSE,Personalize playlists visually,,S,,DONE
+99,4 Finish the free app,4.3 Tags and art,Tagging & Metadata,Built-in tag editor,Free,FALSE,Edit title/artist/album/genre/etc. and write back to file,"Musicolet, Poweramp, MusicBee",L,Writing needs the user's consent dialog,NOT STARTED
+100,4 Finish the free app,4.3 Tags and art,Tagging & Metadata,Album art management,Free,FALSE,"View, embed, or replace cover art",Most players,M,,PARTIAL
+101,4 Finish the free app,4.4 Playback extras,Browse,Bookmarks,Free,FALSE,Save a spot inside a track,"Musicolet, AIMP, Evermusic",S,,NOT STARTED
+102,4 Finish the free app,4.4 Playback extras,Search,Search inside lyrics,Later,FALSE,Find a song from one line,,S,Pulled forward: add lyrics to the index,NOT STARTED
+103,4 Finish the free app,4.4 Playback extras,Playback,Fade on play and pause,Free,FALSE,Soft start and stop,Oto,S,Volume ramp,PARTIAL
+104,4 Finish the free app,4.4 Playback extras,Playback,A-B repeat,Free,FALSE,Loops a section,"Neutron, Musicolet",S,,NOT STARTED
+105,4 Finish the free app,4.4 Playback extras,Playback,Remember place in long tracks,Free,FALSE,For mixes and audiobooks,Poweramp,S,,NOT STARTED
+106,4 Finish the free app,4.4 Playback extras,Lyrics,Lyrics search across library,Later,FALSE,Find songs by a line of lyrics even when offline,,S,Duplicate of search inside lyrics,NOT STARTED
+107,4 Finish the free app,4.4 Playback extras,Integration,Headset button customization,Free,FALSE,Map single/double/triple press actions,"Musicolet, Flex",M,,NOT STARTED
+108,5 Pro,5.1 Pro sound,Playback,ReplayGain levelling,Pro,FALSE,Evens loudness using tags,"Poweramp, Musicolet (paid), Symfonium, UAPP, foobar2000",M,"Read tags, apply gain",NOT STARTED
+109,5 Pro,5.1 Pro sound,Playback,ReplayGain calculation,Pro,FALSE,Measures loudness of untagged files,"Musicolet (paid), foobar2000",L,Decode and measure every file,NOT STARTED
+110,5 Pro,5.1 Pro sound,Audio & EQ,Parametric equalizer,Pro,FALSE,"Adjust frequency, gain and Q per band","Poweramp, Ongaku, Aulosyne",M,"Same filters, new screen",NOT STARTED
+111,5 Pro,5.1 Pro sound,Audio & EQ,Per-output EQ presets,Pro,FALSE,Different EQ for speaker / wired / Bluetooth / DAC,"Poweramp, Musicolet",M,,NOT STARTED
+112,5 Pro,5.1 Pro sound,Audio & EQ,AutoEQ / headphone correction,Pro,FALSE,Apply measured headphone frequency response curves offline,"Poweramp, Ongaku, Aulosyne",M,Bundle AutoEq presets,NOT STARTED
+113,5 Pro,5.1 Pro sound,Audio & EQ,Crossfeed,Pro,FALSE,Simulates speaker listening on headphones to reduce fatigue,Ongaku,M,,NOT STARTED
+114,5 Pro,5.1 Pro sound,Audio & EQ,Loudness (EBU R128 / LUFS) analysis,Pro,FALSE,Modern loudness metering beyond classic ReplayGain,"Ongaku, advanced tools",M,Same pass as ReplayGain calculation,NOT STARTED
+115,5 Pro,5.1 Pro sound,Tagging & Metadata,Write ReplayGain / loudness tags,Pro,FALSE,Store calculated values permanently in files,"foobar2000, Musicolet",S,,NOT STARTED
+116,5 Pro,5.2 Stats,Browse,"Most played by week, month, year",Pro,FALSE,Time-based rankings,Musicolet (paid),S,Same query with a date range,NOT STARTED
+117,5 Pro,5.2 Stats,Browse,On this day / memory play,Later,FALSE,Show tracks played or added on this calendar day,HiFi Player / Apple Replay style,S,Pulled forward: one query on the play log,NOT STARTED
+118,5 Pro,5.2 Stats,Stats & Analytics (Wrapped-style),Listening statistics / Year in Review,Pro,FALSE,"Top tracks, artists, albums, genres, total time — shareable cards",Ongaku; Spotify Wrapped / Apple Replay inspiration,L,,NOT STARTED
+119,5 Pro,5.2 Stats,Stats & Analytics (Wrapped-style),All-time listening dashboard,Pro,FALSE,Lifetime top songs/artists + total hours since first play,Apple Music Replay All Time,M,,NOT STARTED
+120,5 Pro,5.2 Stats,Stats & Analytics (Wrapped-style),Monthly / weekly recaps,Pro,FALSE,Shorter period summaries available any time,,S,,NOT STARTED
+121,5 Pro,5.2 Stats,Stats & Analytics (Wrapped-style),Listening streaks and peak hours,Pro,FALSE,"Longest streak, most active hour/day",,S,,NOT STARTED
+122,5 Pro,5.2 Stats,Stats & Analytics (Wrapped-style),Intro Track / First song of the year,Pro,FALSE,Show the very first track played in a period,Spotify Wrapped 2026,S,,NOT STARTED
+123,5 Pro,5.2 Stats,Stats & Analytics (Wrapped-style),Top playlists of the period,Pro,FALSE,Which playlists you returned to most,Spotify,S,Log the source playlist with every play,NOT STARTED
+124,5 Pro,5.2 Stats,Stats & Analytics (Wrapped-style),Discovery vs loyalty metrics,Pro,FALSE,New artists discovered vs artists you kept returning to,Apple Replay,S,,NOT STARTED
+125,5 Pro,5.2 Stats,Stats & Analytics (Wrapped-style),Comeback artists,Pro,FALSE,Artists you returned to after a long gap,Apple Replay,S,,NOT STARTED
+126,5 Pro,5.2 Stats,Stats & Analytics (Wrapped-style),Shareable highlight reel / cards,Pro,FALSE,Beautiful image cards ready for social (generated offline),,M,Draw a card to a bitmap,NOT STARTED
+127,5 Pro,5.2 Stats,Stats & Analytics (Wrapped-style),Forgotten favorites / rediscovery,Pro,FALSE,Surface loved tracks not played recently,OfflinePlaya + streaming desire,S,,NOT STARTED
+128,5 Pro,5.2 Stats,Stats & Analytics (Wrapped-style),Detailed per-track listening time,Pro,FALSE,How many minutes/hours each song has been played,,S,,NOT STARTED
+129,5 Pro,5.2 Stats,Stats & Analytics (Wrapped-style),Export stats as CSV / JSON,Pro,FALSE,Take your data with you,,S,,NOT STARTED
+130,5 Pro,5.2 Stats,Social / Sharing (local-first),Generate shareable stats cards,Pro,FALSE,Beautiful images of top songs without needing internet at generation time,,S,Duplicate of shareable cards,NOT STARTED
+131,5 Pro,5.3 Pro playback,Playback,Crossfade,Pro,FALSE,Blends one song into the next,"Poweramp, Musicolet (paid), VOX, Retro Music",L,Likely needs a second player; spike early,NOT STARTED
+132,5 Pro,5.3 Pro playback,Playback,Skip silence,Pro,FALSE,Cuts quiet gaps,Symfonium,S,Built into Media3,NOT STARTED
+133,5 Pro,5.3 Pro playback,Playback,Keep playing after queue ends,Later,FALSE,Adds more songs automatically,,S,Same engine as radio,NOT STARTED
+134,5 Pro,5.3 Pro playback,Playback,Smart / weighted shuffle,Pro,FALSE,Prioritizes favorites or less-played tracks,"AmpWave, Aulosyne",M,Weights from the play log,NOT STARTED
+135,5 Pro,5.3 Pro playback,Playback,Radio from playlist / album / artist,Pro,FALSE,Generate endless similar queue from current selection (local only),Spotify Playlist Radio desire adapted,M,,NOT STARTED
+136,5 Pro,5.3 Pro playback,Miscellaneous / Quality of Life,Custom skip silence thresholds,Pro,FALSE,User-tunable silence detection,,S,,NOT STARTED
+137,5 Pro,5.4 Pro library,Library,Library health check,Pro,FALSE,"Detect missing art, broken tags, low-bitrate files, duplicates by fingerprint",MusicBee / pro tools,M,,NOT STARTED
+138,5 Pro,5.4 Pro library,Browse,Split multiple artists and genres,Pro,FALSE,Lists each singer or genre separately,"Musicolet (paid), Symfonium, Namida",M,Schema must be many-to-many from week 2,NOT STARTED
+139,5 Pro,5.4 Pro library,Browse,CUE sheet tracks,Pro,FALSE,Shows one album file as separate tracks,"Symfonium, Neutron, UAPP",L,Schema must allow it from week 2,NOT STARTED
+140,5 Pro,5.4 Pro library,Browse,Full artist discography view,Pro,FALSE,All albums + singles + compilations of one artist in one place,Spotify user request adapted offline,S,,NOT STARTED
+141,5 Pro,5.4 Pro library,Search,Typo and transliteration tolerance,Later,FALSE,Finds Indian / non-English song names spelled differently,,L,Trigram plus phonetic keys,NOT STARTED
+142,5 Pro,5.4 Pro library,Search,Fuzzy / approximate search,Pro,FALSE,Handles misspellings and alternate romanizations better,Symfonium,S,Same engine as typo tolerance,NOT STARTED
+143,5 Pro,5.4 Pro library,Formats,CUE sheet + single-file albums,Pro,FALSE,Proper track splitting from image+cue,"Symfonium, Neutron, foobar2000",S,Duplicate of CUE sheet tracks,NOT STARTED
+144,5 Pro,5.4 Pro library,Tagging & Metadata,Batch tag editing,Pro,FALSE,Change tags for many files at once,"MusicBee, foobar2000",M,,NOT STARTED
+145,5 Pro,5.4 Pro library,Professional / Creator Tools,Export cleaned / tagged files,Pro,FALSE,Batch export with corrected tags and art,,S,Follows batch editing,NOT STARTED
+146,5 Pro,5.5 Pro visuals,Browse,Custom home page,Pro,FALSE,Choose what the home page shows,Symfonium,L,,NOT STARTED
+147,5 Pro,5.5 Pro visuals,Playback,Waveform seek bar,Pro,FALSE,Seek bar drawn from the audio,"MusicBee, Namida",M,"Decode once, cache the peaks",DONE
+148,5 Pro,5.5 Pro visuals,Audio & EQ,Spectrum / VU / peak meters,Pro,FALSE,Real-time visual feedback of levels and spectrum,"MusicBee, foobar2000, AmpWave",M,,NOT STARTED
+149,5 Pro,5.5 Pro visuals,Lyrics,Offline lyrics editor,Pro,FALSE,Create or edit synced lyrics inside the app,Aulosyne,L,,NOT STARTED
+150,5 Pro,5.5 Pro visuals,Lyrics,Karaoke-style highlighting,Pro,FALSE,Word or line highlighting for singing along,,M,Line level first,NOT STARTED
+151,5 Pro,5.5 Pro visuals,UI & Experience,Now Playing vinyl / animated art,Pro,FALSE,Spinning vinyl or animated cover as seekbar / decoration,MissingCore style,M,,PARTIAL
+152,5 Pro,5.5 Pro visuals,UI & Experience,Custom accent colors and fonts,Pro,FALSE,Personalize look beyond system themes,,S,,NOT STARTED
+153,5 Pro,5.5 Pro visuals,UI & Experience,Blur / glassmorphism / modern effects,Pro,FALSE,Contemporary visual polish,,M,Real blur needs Android 12+,DONE
+154,5 Pro,5.5 Pro visuals,Accessibility & Polish,One-handed mode,Pro,FALSE,UI shifted for easier reach,,S,,NOT STARTED
+155,Later,Later: network,Library,Network / NAS / SMB / WebDAV shares,Later,FALSE,Browse and play music stored on network drives or NAS,"foobar2000, MusicBee, Symfonium",XL,Needs INTERNET permission,NOT STARTED
+156,Later,Later: network,Library,Cloud folder offline cache,Pro,FALSE,Cache selected cloud files for true offline play while keeping local-first,Symfonium,XL,Needs INTERNET permission,NOT STARTED
+157,Later,Later: network,Lyrics,Optional online lyrics fetch,Later,FALSE,Download missing lyrics when user allows (still works offline after),Many players,M,Needs INTERNET permission,NOT STARTED
+158,Later,Later: network,Tagging & Metadata,Auto-tag / fingerprint lookup,Later,FALSE,Identify and fill missing tags (optional online),MusicBee,L,Needs INTERNET permission,NOT STARTED
+159,Later,Later: network,Integration,Chromecast / Google Cast,Pro,FALSE,Cast audio to speakers or TVs,"Poweramp, Symfonium, Solound",L,Needs a small web server on the phone,NOT STARTED
+160,Later,Later: network,Integration,DLNA / UPnP,Pro,FALSE,Play to or from network renderers and servers,"Symfonium, MusicBee, foobar2000",XL,Needs INTERNET permission,NOT STARTED
+161,Later,Later: network,Integration,Last.fm / ListenBrainz scrobbling (optional),Later,FALSE,Track listening history online if user enables,"Aulosyne, foobar2000",M,Scrobbler apps can already read a media session,NOT STARTED
+162,Later,Later: network,Integration,Desktop companion / remote control,Later,FALSE,Control phone player from computer on same network,HiFi Player style,XL,Needs INTERNET permission,NOT STARTED
+163,Later,Later: audiophile,Audio & EQ,Convolution / room simulation,Later,FALSE,Apply impulse responses for realistic spaces,Ongaku,L,,NOT STARTED
+164,Later,Later: audiophile,Audio & EQ,Direct Volume Control (DVC),Pro,FALSE,Better volume headroom and dynamics on Android,Poweramp,L,Device dependent,NOT STARTED
+165,Later,Later: audiophile,Audio & EQ,Bit-perfect / exclusive mode output,Pro,FALSE,"Bypass system mixer (WASAPI Exclusive, ASIO, Android bit-perfect USB)","foobar2000, UAPP, HiFi players, Poweramp",L,Android 14+; WASAPI and ASIO are Windows only,NOT STARTED
+166,Later,Later: audiophile,Audio & EQ,DSD / DoP / native DSD,Pro,FALSE,Play DSD files (DSF/DFF) with optional native or DoP output,"Neutron, UAPP, Solound, HiFi Player",XL,No DSF or DFF support in Media3,NOT STARTED
+167,Later,Later: audiophile,Audio & EQ,Dynamic range (DR) meter,Later,FALSE,Measure and display dynamic range of tracks,foobar2000 components,M,,NOT STARTED
+168,Later,Later: audiophile,Audio & EQ,True peak / inter-sample peak detection,Later,FALSE,Identify potential clipping issues,Pro / mastering tools,M,,NOT STARTED
+169,Later,Later: audiophile,Integration,USB DAC bit-perfect,Pro,FALSE,Direct path to class-compliant USB DACs,"UAPP, Poweramp, specialized audiophile apps",S,Duplicate of bit-perfect output,NOT STARTED
+170,Later,Later: audiophile,Advanced / Pro Tools,Bit-perfect self-test,Later,FALSE,Verify the output path is truly bit-perfect,HiFi Player,L,,NOT STARTED
+171,Later,Later: audiophile,Advanced / Pro Tools,Audio analysis (fake hi-res detection),Later,FALSE,Detect upsampled or lossy-sourced “hi-res” files,"HiFi Player, advanced tools",L,,NOT STARTED
+172,Later,Later: audiophile,Advanced / Pro Tools,Spectrogram / advanced visual analysis,Later,FALSE,Deep visual inspection of audio,foobar2000 Audio Lens,M,,NOT STARTED
+173,Later,Later: audiophile,Advanced / Pro Tools,A/B compare versions of same song,Later,FALSE,Side-by-side comparison of remasters or different rips,foobar2000 tools,M,,NOT STARTED
+174,Later,Later: audiophile,Miscellaneous / Quality of Life,Per-folder EQ or settings,Later,FALSE,Different sound profile for different folders (e.g. audiobooks),,M,,NOT STARTED
+175,Later,Later: metadata and creator,Browse,Album merge options,Later,FALSE,Controls how same-named albums combine,Musicolet,M,,NOT STARTED
+176,Later,Later: metadata and creator,Browse,Classical works and movements,Later,FALSE,Groups movements under a work,Symfonium,M,,NOT STARTED
+177,Later,Later: metadata and creator,Browse,Artist pictures and bios,Later,FALSE,Artist page with photo and text (local or optional online),Symfonium,M,Online part needs INTERNET permission,NOT STARTED
+178,Later,Later: metadata and creator,Browse,Mood / energy / activity tags,Later,FALSE,Browse by emotional or energy metadata,Aulosyne + streaming influence,M,Only works if files carry the tags,NOT STARTED
+179,Later,Later: metadata and creator,Browse,Studio albums only filter,Pro,FALSE,Hide remasters / live / anniversary editions when desired,Spotify wishlist,M,Needs version tags that files rarely have,NOT STARTED
+180,Later,Later: metadata and creator,Browse,Label / catalog number browse,Later,FALSE,Browse by record label,Pro users / collectors,S,,NOT STARTED
+181,Later,Later: metadata and creator,Search,"Search by credits (producer, writer, featured)",Later,FALSE,Find songs by non-primary credits,Spotify user request,S,Needs credit tags,NOT STARTED
+182,Later,Later: metadata and creator,Search,Search by BPM / key,Later,FALSE,Useful for DJs and producers,Professional demand,S,Needs BPM tags,NOT STARTED
+183,Later,Later: metadata and creator,Tagging & Metadata,Custom fields / comments,Later,FALSE,Support extra user-defined metadata,,S,,NOT STARTED
+184,Later,Later: metadata and creator,Tagging & Metadata,Credits / contributors fields,Later,FALSE,"Producer, songwriter, featured artists, engineers",Professional demand + Spotify wishlist,M,,NOT STARTED
+185,Later,Later: metadata and creator,Tagging & Metadata,BPM and musical key tagging,Later,FALSE,Store and edit tempo and key information,DJs and producers,S,,NOT STARTED
+186,Later,Later: metadata and creator,Tagging & Metadata,Version / remaster flag,Later,FALSE,Mark original vs remaster vs live versions,Collectors,S,,NOT STARTED
+187,Later,Later: metadata and creator,Professional / Creator Tools,BPM / key detection and display,Later,FALSE,Show tempo and musical key of current track,DJs and producers,L,,NOT STARTED
+188,Later,Later: metadata and creator,Professional / Creator Tools,Cue points / hot cues,Later,FALSE,Set multiple markers inside a track for DJ use,,M,Extends bookmarks,NOT STARTED
+189,Later,Later: metadata and creator,Professional / Creator Tools,Loop sections with quantize,Later,FALSE,Precise looping for practice or performance,,M,Needs BPM,NOT STARTED
+190,Later,Later: metadata and creator,Professional / Creator Tools,Credits and rights metadata,Later,FALSE,Store detailed contributor and rights information,Industry demand,S,Duplicate of credits fields,NOT STARTED
+191,Later,Later: extras,Library,USB and OTG drives,Later,FALSE,Plays from an external drive or card reader,Evermusic,L,Needs a second scanner built on the system folder picker,NOT STARTED
+192,Later,Later: extras,Library,Multiple libraries,Later,FALSE,Separate collections you can switch,,M,,NOT STARTED
+193,Later,Later: extras,Library,Import from other players,Later,FALSE,"Brings over playlists, ratings and play counts",,L,M3U covers playlists; ratings and counts differ per app,NOT STARTED
+194,Later,Later: extras,Browse,Track notes / personal comments,Later,FALSE,Personal notes on a song,Musicolet,S,,NOT STARTED
+195,Later,Later: extras,Playback,Smart crossfade,Pro,FALSE,Fade adapts to each pair of songs,"Symfonium, Plexamp",L,,NOT STARTED
+196,Later,Later: extras,Playback,Start playing on launch,Later,FALSE,Music starts when the app opens,Musicolet,S,,NOT STARTED
+197,Later,Later: extras,Playback,Alarm or wake timer,Later,FALSE,Wake up to a chosen song,"AIMP, Neutron",M,Needs exact alarm permission,NOT STARTED
+198,Later,Later: extras,Playback,Scheduler,Later,FALSE,"Timed start, stop or shutdown",AIMP,M,Shutdown part is desktop only,NOT STARTED
+199,Later,Later: extras,Playback,Crossmix (true mix without fade),Later,FALSE,Overlaps start of next track without traditional fade,foobar2000 components,L,,NOT STARTED
+200,Later,Later: extras,Playlists,Playlist folders / hierarchy,Later,FALSE,Organize large numbers of playlists,,S,,NOT STARTED
+201,Later,Later: extras,Playlists,Collaborative editing notes,Later,FALSE,Leave notes on why a track was added,,S,Same field as track notes,NOT STARTED
+202,Later,Later: extras,Integration,Wear OS / watch controls,Later,FALSE,Basic controls and now-playing on smartwatch,,L,Basic watch controls come with the media session,NOT STARTED
+203,Later,Later: extras,Stats & Analytics (Wrapped-style),Listening Age / musical age estimate,Later,FALSE,"Estimate ""musical age"" based on release years of top tracks",Spotify feature,S,,NOT STARTED
+204,Later,Later: extras,Privacy & Philosophy,Open source option,Later,FALSE,Transparency and community contributions,"Auxio, MissingCore, Audion",S,Pick a licence before publishing code,NOT STARTED
+205,Later,Later: extras,Privacy & Philosophy,Optional encrypted backups,Later,FALSE,Secure export of library and stats,,M,,NOT STARTED
+206,Later,Later: extras,Social / Sharing (local-first),QR code for playlist / queue,Later,FALSE,Quickly share current queue via QR,,M,Friend needs the same files,NOT STARTED
+,Cut,Cut or park,Library,Smart auto-organization,Later,FALSE,Suggest folder structure or rename based on tags,MusicBee,L,Renaming the user's files is risky,CUT
+,Cut,Cut or park,Playback,Beat-matched / tempo-aware transitions,Later,FALSE,DJ-style transitions that match BPM,Professional / running influence,XL,Beat detection plus time-stretching is a DJ app,CUT
+,Cut,Cut or park,Audio & EQ,MQA decoding / rendering,Later,FALSE,Support for MQA files where still relevant,Specialized players,XL,"Proprietary format, needs a licence",CUT
+,Cut,Cut or park,Formats,Stem / multi-track awareness (basic),Later,FALSE,Recognize and play stems if present,Emerging professional demand,L,Niche,CUT
+,Cut,Cut or park,UI & Experience,Custom skins / layouts,Later,FALSE,Deep visual customization (classic Poweramp/foobar style),,XL,Themes cover most of the want,CUT
+,Cut,Cut or park,UI & Experience,Always-on display / Always Playing mini,Later,FALSE,Lightweight always-visible controls,,M,Lock screen controls already cover it,CUT
+,Cut,Cut or park,Integration,Bluetooth codec awareness,Later,FALSE,Prefer higher quality codecs (LDAC/LHDC) when available,Poweramp,M,The system picks the Bluetooth codec,CUT
+,Cut,Cut or park,Integration,Discord / status sharing (optional),Later,FALSE,Show now-playing status,MusicBee plugins,M,No supported Android route,CUT
+,Cut,Cut or park,Stats & Analytics (Wrapped-style),Sound Status / listening persona,Later,FALSE,Assign a fun status or persona based on habits,Spotify / Amazon festival persona,S,Revisit if stats are popular,CUT
+,Cut,Cut or park,Stats & Analytics (Wrapped-style),Listening place / vibe location,Later,FALSE,Map listening to imagined places or moods,Spotify 2026,M,Needs location; clashes with the privacy promise,CUT
+,Cut,Cut or park,Stats & Analytics (Wrapped-style),Your year as a book / story title,Later,FALSE,Generate a fun book-title summary of the year,Spotify 2026,M,Needs a text generator,CUT
+,Cut,Cut or park,Advanced / Pro Tools,Plugin / component architecture,Later,FALSE,Extensible DSP and features (desktop-style),"foobar2000, MusicBee",XL,Desktop pattern,CUT
+,Cut,Cut or park,Advanced / Pro Tools,VST / AU DSP support,Later,FALSE,Use professional audio plugins,foobar2000,XL,Desktop plugin formats,CUT
+,Cut,Cut or park,Advanced / Pro Tools,CD ripping and conversion,Later,FALSE,Rip discs and transcode formats,"MusicBee, foobar2000",XL,Desktop job,CUT
+,Cut,Cut or park,Advanced / Pro Tools,Device sync with conversion,Later,FALSE,Sync library to phone/DAP with on-the-fly format conversion,MusicBee,XL,Desktop job,CUT
+,Cut,Cut or park,Professional / Creator Tools,Stem player / multi-track awareness,Later,FALSE,Play and mute individual stems if available,Emerging demand,L,Duplicate of stem awareness,CUT
+,Cut,Cut or park,Professional / Creator Tools,Session notes / version history,Later,FALSE,Track different mixes or versions of a project,Producer workflow inspiration,M,"A producer tool, not a player",CUT
+,Cut,Cut or park,Social / Sharing (local-first),Listening party (local network),Later,FALSE,Sync playback with nearby friends on same Wi-Fi,Advanced social desire,XL,Network sync is its own product,CUT
