@@ -981,7 +981,14 @@ private fun AlbumGrid(
             }
         }
         gridItems(albums, key = { it.id }) { album ->
-            Column(Modifier.clickable { onClick(album.id) }) {
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(StitchPalette.surface)
+                    .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(12.dp))
+                    .clickable { onClick(album.id) }
+                    .padding(8.dp),
+            ) {
                 Box {
                     SongArtwork(
                         artworkUri = album.artworkUri,
@@ -989,7 +996,7 @@ private fun AlbumGrid(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(RoundedCornerShape(8.dp)),
                     )
                     val albumSongs = songs.filter { it.albumId == album.id }
                     val albumPlaying = isPlaying && albumSongs.any { it.id == currentSongId }
@@ -1024,25 +1031,26 @@ private fun AlbumGrid(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = album.title,
-                    color = palette.primaryText,
+                    style = StitchType.rowTitle,
+                    color = StitchPalette.primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
                     text = album.artist.ifBlank { stringResource(R.string.unknown_artist) },
-                    color = palette.secondaryText,
+                    style = StitchType.meta,
+                    color = StitchPalette.secondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
                 )
-                albumYear(album, songs).takeIf { it > 0 }?.let { year ->
-                    Text(text = year.toString(), color = palette.secondaryText, style = MaterialTheme.typography.labelSmall)
-                }
+                val countText = stringResource(R.string.songs_count, album.songCount)
+                val year = albumYear(album, songs)
                 Text(
-                    text = stringResource(R.string.songs_count, album.songCount),
-                    color = palette.accent,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = if (year > 0) "$year · $countText" else countText,
+                    style = StitchType.meta,
+                    color = StitchPalette.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
