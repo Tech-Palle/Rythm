@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.techpalle.rythm.ui.components.AlphabetFastScroller
+import com.techpalle.rythm.ui.components.FastScrollerLogic
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -167,22 +170,45 @@ fun FavouritesScreen(
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.bottomOverscrollStretch(),
-                    contentPadding = PaddingValues(bottom = listBottomPadding()),
-                ) {
-                    items(state.songs, key = { it.id }) { song ->
-                        StitchSongRow(
-                            song = song,
-                            isPlaying = song.id == currentSongId,
-                            showFavourite = true,
-                            isFavourite = true,
-                            horizontalInset = 12.dp,
-                            metaStyle = StitchType.mono,
-                            onPlay = { onSongClick(song, state.songs) },
-                            onFavourite = { toggleWithUndo(song) },
-                            onMore = { moreSong = song },
-                        )
+                val favListState = rememberLazyListState()
+                val favIndex = remember(state.songs, state.sortChoice.key, state.sortChoice.ascending) {
+                    FastScrollerLogic.indexByLetter(
+                        state.songs,
+                        { it.title },
+                        descending = !state.sortChoice.ascending,
+                    )
+                }
+                Box(Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = favListState,
+                        modifier = Modifier.bottomOverscrollStretch(),
+                        contentPadding = PaddingValues(bottom = listBottomPadding()),
+                    ) {
+                        items(state.songs, key = { it.id }) { song ->
+                            StitchSongRow(
+                                song = song,
+                                isPlaying = song.id == currentSongId,
+                                showFavourite = true,
+                                isFavourite = true,
+                                horizontalInset = 12.dp,
+                                metaStyle = StitchType.mono,
+                                onPlay = { onSongClick(song, state.songs) },
+                                onFavourite = { toggleWithUndo(song) },
+                                onMore = { moreSong = song },
+                            )
+                        }
+                    }
+                    if (FastScrollerLogic.shouldShow(state.songs.size, state.sortChoice.key)) {
+                        Box(Modifier.fillMaxSize().padding(top = 10.dp, bottom = listBottomPadding())) {
+                            AlphabetFastScroller(
+                                indexByLetter = favIndex,
+                                onJump = { target ->
+                                    scope.launch { favListState.scrollToItem(target) }
+                                    Unit
+                                },
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            )
+                        }
                     }
                 }
             }

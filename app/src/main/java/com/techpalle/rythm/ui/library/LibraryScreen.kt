@@ -1,4 +1,4 @@
-package com.techpalle.rythm.ui.library
+﻿package com.techpalle.rythm.ui.library
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -95,6 +95,8 @@ import com.techpalle.rythm.ui.components.LocalAddToQueue
 import com.techpalle.rythm.ui.components.DetailTopBar
 import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
+import com.techpalle.rythm.ui.components.AlphabetFastScroller
+import com.techpalle.rythm.ui.components.FastScrollerLogic
 import com.techpalle.rythm.ui.components.LargeTitleHeader
 import com.techpalle.rythm.ui.motion.MotionLogic
 import com.techpalle.rythm.ui.components.LocalTogglePlayPause
@@ -263,6 +265,8 @@ private fun LibraryHome(
     val choice = state.sortChoices.getValue(tab)
     var showSortSheet by rememberSaveable { mutableStateOf(false) }
 
+    val albumsGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val genresGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val pagerState = rememberPagerState(
         initialPage = state.tab.coerceIn(0, TAB_LABELS.lastIndex),
         pageCount = { TAB_LABELS.size },
@@ -379,6 +383,7 @@ private fun LibraryHome(
                                             val albumSongs = songs.filter { it.albumId == album.id }
                                             if (albumSongs.isNotEmpty()) onSongClick(albumSongs.first(), albumSongs, QueueSource.ALBUM)
                                         },
+                                        gridState = albumsGridState,
                                     ) { onEvent(LibraryEvent.OpenAlbum(it)) }
                                     LibraryViewMode.LIST -> AlbumList(
                                         albums = albums,
@@ -394,8 +399,34 @@ private fun LibraryHome(
                                 }
                             }
                             2 -> ArtistList(artists, artistsListState) { onEvent(LibraryEvent.OpenArtist(it)) }
-                            3 -> GenreList(genres) { onEvent(LibraryEvent.OpenGenre(it)) }
+                            3 -> GenreList(genres, genresGridState) { onEvent(LibraryEvent.OpenGenre(it)) }
                             4 -> FolderList(state.folders, foldersListState) { onEvent(LibraryEvent.OpenFolder(it)) }
+                        }
+
+                        val tab = LibraryTab.fromIndex(page)
+                        val choice = state.sortChoices.getValue(tab)
+                        val jump: (Int) -> Unit = { target ->
+                            pageScope.launch {
+                                when (tab) {
+                                    LibraryTab.SONGS -> songsListState.scrollToItem(target)
+                                    LibraryTab.ALBUMS -> if (state.albumViewMode == LibraryViewMode.GRID) {
+                                        albumsGridState.scrollToItem(target)
+                                    } else {
+                                        albumsListState.scrollToItem(target)
+                                    }
+                                    LibraryTab.ARTISTS -> artistsListState.scrollToItem(target)
+                                    LibraryTab.GENRES -> genresGridState.scrollToItem(target)
+                                    LibraryTab.FOLDERS -> foldersListState.scrollToItem(target)
+                                }
+                            }
+                            Unit
+                        }
+                        when (tab) {
+                            LibraryTab.SONGS -> NameFastScrollerRail(songs, { it.title }, choice.key, choice.ascending, jump)
+                            LibraryTab.ALBUMS -> NameFastScrollerRail(albums, { it.title }, choice.key, choice.ascending, jump)
+                            LibraryTab.ARTISTS -> NameFastScrollerRail(artists, { it.name }, choice.key, choice.ascending, jump)
+                            LibraryTab.GENRES -> NameFastScrollerRail(genres, { it.name }, choice.key, choice.ascending, jump)
+                            LibraryTab.FOLDERS -> NameFastScrollerRail(state.folders, { it.name }, choice.key, choice.ascending, jump)
                         }
                     }
                 }
@@ -425,6 +456,28 @@ private fun LibraryHome(
                 onAscendingChange = { onEvent(LibraryEvent.SortDirectionSelected(tab, it)) },
                 onDismiss = { showSortSheet = false },
                 onApplyChoice = { onEvent(LibraryEvent.SortApplied(tab, it)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun <T> NameFastScrollerRail(
+    items: List<T>,
+    nameOf: (T) -> String,
+    sortKey: String,
+    ascending: Boolean,
+    onJump: (Int) -> Unit,
+) {
+    val index = remember(items, sortKey, ascending) {
+        FastScrollerLogic.indexByLetter(items, nameOf, descending = !ascending)
+    }
+    if (FastScrollerLogic.shouldShow(items.size, sortKey)) {
+        Box(Modifier.fillMaxSize().padding(top = 10.dp, bottom = listBottomPadding())) {
+            AlphabetFastScroller(
+                indexByLetter = index,
+                onJump = onJump,
+                modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
     }
@@ -623,8 +676,8 @@ private fun DetailScreen(
                     item {
                         val year = firstSong?.year ?: 0
                         val subtitle = buildString {
-                            if (year > 0) append(year).append(" · ")
-                            append(songCountText).append(" · ").append(formatDuration(totalDuration))
+                            if (year > 0) append(year).append(" Â· ")
+                            append(songCountText).append(" Â· ").append(formatDuration(totalDuration))
                         }
                         StitchHeroArtwork(
                             artworkUri = firstSong?.artworkUri,
@@ -647,7 +700,7 @@ private fun DetailScreen(
                         StitchHeroArtwork(
                             artworkUri = artistArtwork,
                             title = state.detailTitle,
-                            subtitle = "$songCountText · $albumsCountText · ${formatDuration(totalDuration)}",
+                            subtitle = "$songCountText Â· $albumsCountText Â· ${formatDuration(totalDuration)}",
                             modifier = heroMotion,
                             square = false,
                         )
@@ -686,7 +739,7 @@ private fun DetailScreen(
                         StitchCollageHero(
                             artworkUris = songs.map { it.artworkUri },
                             title = state.detailTitle,
-                            subtitle = "$songCountText · ${formatDuration(totalDuration)}",
+                            subtitle = "$songCountText Â· ${formatDuration(totalDuration)}",
                             modifier = heroMotion,
                         )
                     }
@@ -730,7 +783,7 @@ private fun DetailScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "$songCountText · ${formatDuration(totalDuration)}",
+                                text = "$songCountText Â· ${formatDuration(totalDuration)}",
                                 style = StitchType.body,
                                 color = StitchPalette.secondaryText,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -907,10 +960,10 @@ private fun AlbumGrid(
     currentSongId: Long?,
     isPlaying: Boolean,
     onPlayAlbum: (Album) -> Unit,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState = rememberLazyGridState(),
     onClick: (Long) -> Unit,
 ) {
     val palette = libraryPalette()
-    val gridState = rememberLazyGridState()
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
@@ -1032,7 +1085,7 @@ private fun ArtistList(
                 supportingContent = {
                     Text(
                         stringResource(R.string.songs_count, artist.songCount) +
-                            " · " + stringResource(R.string.albums_count, artist.albumCount),
+                            " Â· " + stringResource(R.string.albums_count, artist.albumCount),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1055,10 +1108,12 @@ private fun ArtistList(
 @Composable
 private fun GenreList(
     genres: List<Genre>,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     onClick: (Long) -> Unit,
 ) {
     val palette = libraryPalette()
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
         modifier = Modifier.bottomOverscrollStretch(),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = listBottomPadding()),
@@ -1261,7 +1316,7 @@ private fun AlbumRow(
             Text(
                 buildString {
                     append(album.artist.ifBlank { stringResource(R.string.unknown_artist) })
-                    if (year > 0) append(" · ").append(year)
+                    if (year > 0) append(" Â· ").append(year)
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1341,7 +1396,7 @@ private fun ArtistHeader(
         }
         Text(
             text = stringResource(R.string.songs_count, songCount) +
-                " · " + stringResource(R.string.albums_count, albumCount),
+                " Â· " + stringResource(R.string.albums_count, albumCount),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1470,7 +1525,7 @@ private fun StitchAlbumCardsRow(
                 val countText = stringResource(R.string.songs_count, album.songCount)
                 val year = yearById[album.id] ?: 0
                 Text(
-                    text = if (year > 0) "$year · $countText" else countText,
+                    text = if (year > 0) "$year Â· $countText" else countText,
                     style = StitchType.meta,
                     color = StitchPalette.accent,
                     maxLines = 1,
@@ -1639,3 +1694,4 @@ private fun DetailSongRow(
         )
     }
 }
+
