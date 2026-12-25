@@ -110,7 +110,7 @@ fun AlphabetFastScroller(
                 .fillMaxHeight()
                 .wrapContentWidth()
                 .align(Alignment.CenterEnd)
-                .padding(end = 2.5.dp),
+                .padding(end = 3.5.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
