@@ -198,7 +198,9 @@ fun FavouritesScreen(
                             )
                         }
                     }
-                    if (FastScrollerLogic.shouldShow(state.songs.size, state.sortChoice.key)) {
+                    val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+                        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                    if (!isLandscape && FastScrollerLogic.shouldShow(state.songs.size, state.sortChoice.key)) {
                         Box(Modifier.fillMaxSize().padding(top = 10.dp, bottom = listBottomPadding())) {
                             AlphabetFastScroller(
                                 indexByLetter = favIndex,

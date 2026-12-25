@@ -469,6 +469,9 @@ private fun <T> NameFastScrollerRail(
     ascending: Boolean,
     onJump: (Int) -> Unit,
 ) {
+    val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    if (isLandscape) return
     val index = remember(items, sortKey, ascending) {
         FastScrollerLogic.indexByLetter(items, nameOf, descending = !ascending)
     }
