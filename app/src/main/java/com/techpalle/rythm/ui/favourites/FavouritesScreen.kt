@@ -2,7 +2,6 @@ package com.techpalle.rythm.ui.favourites
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +18,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import com.techpalle.rythm.ui.components.LocalSnackbarHostState
 import com.techpalle.rythm.ui.components.RythmMessage
@@ -49,25 +45,21 @@ import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.QueueSource
+import com.techpalle.rythm.ui.components.GlassIconButton
+import com.techpalle.rythm.ui.components.LocalAddToQueue
 import com.techpalle.rythm.ui.components.SongActionDialogs
+import com.techpalle.rythm.ui.components.SortOption
 import com.techpalle.rythm.ui.components.SortSheetOption
 import com.techpalle.rythm.ui.components.StagedSortSheet
-import com.techpalle.rythm.ui.components.StitchActionRow
-import com.techpalle.rythm.ui.components.StitchBottomSheet
 import com.techpalle.rythm.ui.components.StitchCountActions
-import com.techpalle.rythm.ui.components.StitchSheetDivider
 import com.techpalle.rythm.ui.components.StitchSongOptionsSheet
-import com.techpalle.rythm.ui.components.LocalAddToQueue
 import com.techpalle.rythm.ui.components.StitchSongRow
-import com.techpalle.rythm.ui.components.SortOption
-import com.techpalle.rythm.ui.components.formatDuration
+import com.techpalle.rythm.ui.components.bottomOverscrollStretch
+import com.techpalle.rythm.ui.components.formatTotalDuration
+import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.library.SortChoice
 import com.techpalle.rythm.ui.library.librarySortIcon
-import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
-import com.techpalle.rythm.ui.components.listBottomPadding
-import com.techpalle.rythm.ui.components.bottomOverscrollStretch
-import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.screenPalette
 import kotlinx.coroutines.launch
@@ -86,6 +78,7 @@ fun FavouritesScreen(
     onAddToPlaylist: (Song) -> Unit,
     onShare: (Song) -> Unit,
     onDelete: (Song) -> Unit,
+    onSearchClick: () -> Unit = {},
     currentSongId: Long? = null,
     isPlaying: Boolean = false,
 ) {
@@ -99,8 +92,8 @@ fun FavouritesScreen(
     val removedMessage = stringResource(R.string.removed_from_favourites)
     val undoLabel = stringResource(R.string.undo)
 
-    // Public signature is unchanged for NavHost callers. StitchSongRow highlights the
-    // selected track by id, so `isPlaying` is no longer needed for the row indicator.
+    // StitchSongRow highlights the selected track by id, so `isPlaying` is only kept
+    // for callers passing the player state.
 
     fun toggleWithUndo(song: Song) {
         onEvent(FavouriteEvent.Toggle(song.id))
@@ -120,7 +113,13 @@ fun FavouritesScreen(
         R.string.song_count_one,
         R.string.song_count_other,
     )
-    val summary = "$countText · ${formatDuration(state.songs.sumOf { it.durationMs })}"
+    val summaryDuration = formatTotalDuration(
+        durationMs = state.songs.sumOf { it.durationMs },
+        hoursMinutesPattern = stringResource(R.string.duration_summary_hours_minutes),
+        hoursPattern = stringResource(R.string.duration_summary_hours),
+        minutesPattern = stringResource(R.string.duration_summary_minutes),
+    )
+    val summary = "$countText · $summaryDuration"
 
     Scaffold(
         containerColor = screenPalette().background,
@@ -134,9 +133,9 @@ fun FavouritesScreen(
                 .background(screenPalette().background)
                 .padding(padding),
         ) {
-            FavouritesHeader()
+            FavouritesHeader(onSearchClick = onSearchClick)
             HorizontalDivider(color = screenPalette().divider)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             StitchCountActions(
                 countText = summary,
                 onPlay = {
@@ -150,8 +149,8 @@ fun FavouritesScreen(
                     }
                 },
                 onSort = { showSortSheet = true },
+                enabled = state.songs.isNotEmpty(),
             )
-            // Same 30dp rhythm between the action row and the first item as Library.
             Spacer(Modifier.height(12.dp))
 
             if (state.songs.isEmpty()) {
@@ -178,6 +177,8 @@ fun FavouritesScreen(
                             isPlaying = song.id == currentSongId,
                             showFavourite = true,
                             isFavourite = true,
+                            horizontalInset = 12.dp,
+                            metaStyle = StitchType.mono,
                             onPlay = { onSongClick(song, state.songs) },
                             onFavourite = { toggleWithUndo(song) },
                             onMore = { moreSong = song },
@@ -193,6 +194,7 @@ fun FavouritesScreen(
             options = favouriteSortOptions(),
             selectedKey = state.sortChoice.key,
             ascending = state.sortChoice.ascending,
+            countText = countText,
             onDismiss = { showSortSheet = false },
             onSelectKey = { onEvent(FavouriteEvent.SortKeySelected(it)) },
             onSelectDirection = { onEvent(FavouriteEvent.SortDirectionSelected(it)) },
@@ -271,14 +273,16 @@ fun FavouritesScreen(
     )
 }
 
-/** Dark header: square waveform mark, Playfair title. No trailing search icon: this
- * screen has no search-navigation callback from NavHost. */
+/** Dark header: square waveform mark, Playfair title, circular search button. */
 @Composable
-private fun FavouritesHeader(modifier: Modifier = Modifier) {
+private fun FavouritesHeader(
+    onSearchClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -312,6 +316,14 @@ private fun FavouritesHeader(modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        Spacer(Modifier.width(8.dp))
+        GlassIconButton(
+            icon = Icons.Filled.Search,
+            contentDescription = stringResource(R.string.search),
+            onClick = onSearchClick,
+            size = 48.dp,
+            iconSize = 20.dp,
+        )
     }
 }
 
@@ -321,13 +333,14 @@ private fun StitchSortSheet(
     options: List<SortOption>,
     selectedKey: String,
     ascending: Boolean,
+    countText: String,
     onDismiss: () -> Unit,
     onSelectKey: (String) -> Unit,
     onSelectDirection: (Boolean) -> Unit,
 ) {
     StagedSortSheet(
         title = stringResource(R.string.sort),
-        countText = "",
+        countText = countText,
         options = options.map {
             SortSheetOption(it.key, stringResource(it.labelRes), librarySortIcon(it.key))
         },

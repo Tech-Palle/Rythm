@@ -522,6 +522,7 @@ fun RythmNavHost(
                                 onAddToPlaylist = onAddToPlaylist,
                                 onShare = onShareSong,
                                 onDelete = onDeleteSong,
+                                onSearchClick = { navController.navigateForward(SearchRoute) },
                                 currentSongId = playerState.currentSong?.id,
                                 isPlaying = playerState.isPlaying,
                             )
