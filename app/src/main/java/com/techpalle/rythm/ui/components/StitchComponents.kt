@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -373,15 +374,16 @@ fun StitchCountActions(
             Spacer(Modifier.width(8.dp))
             Box(
                 Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(9999.dp))
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(999.dp))
                     .background(screenPalette().surface)
+                    .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(999.dp))
                     .clickable(onClick = onSort),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Filled.MoreVert,
-                    contentDescription = "Sort",
+                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                    contentDescription = stringResource(R.string.sort),
                     tint = screenPalette().primaryText,
                     modifier = Modifier.size(20.dp),
                 )
