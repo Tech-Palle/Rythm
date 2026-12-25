@@ -123,6 +123,9 @@ fun AlphabetFastScroller(
                     lineHeight = 9.sp,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
+                    style = androidx.compose.ui.text.TextStyle(
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                    ),
                 )
             }
         }
