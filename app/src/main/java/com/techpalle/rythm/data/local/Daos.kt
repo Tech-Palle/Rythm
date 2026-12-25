@@ -54,6 +54,12 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlist_item WHERE playlistId = :playlistId ORDER BY position ASC")
     suspend fun items(playlistId: Long): List<PlaylistItemEntity>
 
+    @Query("SELECT DISTINCT playlistId FROM playlist_item WHERE songId = :songId")
+    suspend fun playlistIdsForSong(songId: Long): List<Long>
+
+    @Query("SELECT id FROM playlist_item WHERE playlistId = :playlistId AND songId = :songId LIMIT 1")
+    suspend fun itemIdInPlaylist(playlistId: Long, songId: Long): Long?
+
     @Insert
     suspend fun insertItems(items: List<PlaylistItemEntity>)
 

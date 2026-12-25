@@ -187,6 +187,9 @@ fun RythmNavHost(
     }?.route
 
     var playerExpanded by rememberSaveable { mutableStateOf(false) }
+    var optionsSongId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var optionsDetailsSong by rememberSaveable { mutableStateOf<Long?>(null) }
+    var optionsDeleteSongId by rememberSaveable { mutableStateOf<Long?>(null) }
     val libraryCollapse = remember { LibraryScrollCollapse() }
 
     val queueSnackbar = remember { SnackbarHostState() }
@@ -215,6 +218,16 @@ fun RythmNavHost(
     val handlePlayNext: (Song) -> Unit = { song ->
         onPlayNextSong(song)
         queueScope.launch { snackbar.show(RythmMessage(message = playNextText)) }
+    }
+
+    val optionsSong = playerState.currentSong?.takeIf { it.id == optionsSongId }
+    val optionsDetailsSongResolved = playerState.currentSong?.takeIf { it.id == optionsDetailsSong }
+    val optionsDeleteSongResolved = playerState.currentSong?.takeIf { it.id == optionsDeleteSongId }
+    LaunchedEffect(playerState.currentSong?.id) {
+        // Edge case: track changes (auto-advance/skip) while the options sheet is open.
+        optionsSongId = null
+        optionsDetailsSong = null
+        optionsDeleteSongId = null
     }
 
     val hideController = remember { HideOnScrollController() }
@@ -563,6 +576,55 @@ fun RythmNavHost(
                 sleepTimerState = sleepTimerState,
                 bottomBarHeightPx = miniBottomBarHeightPx,
                 onExpandedChange = { playerExpanded = it },
+                onTrackOptions = { playerState.currentSong?.let { optionsSongId = it.id } },
+            )
+
+            // Now Playing track options: same shared sheet and dismissal policy
+            // as every song row (run the action, then dismiss once).
+            optionsSong?.let { song ->
+                val addToQueue = LocalAddToQueue.current
+                fun dismissAnd(action: () -> Unit) {
+                    optionsSongId = null
+                    action()
+                }
+                com.techpalle.rythm.ui.components.StitchSongOptionsSheet(
+                    song = song,
+                    isFavourite = song.id in favouriteIds,
+                    onDismiss = { optionsSongId = null },
+                    onToggleFavourite = { dismissAnd { onToggleFavourite(song.id) } },
+                    onPlayNext = { dismissAnd { handlePlayNext(song) } },
+                    onAddToQueue = { dismissAnd { addToQueue(song) } },
+                    onGoToAlbum = {
+                        dismissAnd {
+                            playerExpanded = false
+                            openAlbumDetail(song.albumId)
+                        }
+                    },
+                    onGoToArtist = {
+                        dismissAnd {
+                            playerExpanded = false
+                            openArtistDetail(song.artistId)
+                        }
+                    },
+                    onAddToPlaylist = { dismissAnd { onAddToPlaylist(song) } },
+                    onDetails = {
+                        dismissAnd { optionsDetailsSong = song.id }
+                    },
+                    onShare = { dismissAnd { onShareSong(song) } },
+                    onDelete = {
+                        dismissAnd { optionsDeleteSongId = song.id }
+                    },
+                )
+            }
+            com.techpalle.rythm.ui.components.SongActionDialogs(
+                detailsSong = optionsDetailsSongResolved,
+                deleteCandidate = optionsDeleteSongResolved,
+                onDismissDetails = { optionsDetailsSong = null },
+                onDismissDelete = { optionsDeleteSongId = null },
+                onConfirmDelete = { song ->
+                    optionsDeleteSongId = null
+                    onDeleteSong(song)
+                },
             )
         }
     }

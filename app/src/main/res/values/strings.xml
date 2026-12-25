@@ -145,6 +145,10 @@
     <string name="sort_selected">Selected</string>
     <string name="sort_not_selected">Not selected</string>
     <string name="added_to_playlist">Added to playlist</string>
+    <string name="added_to_favourites_message">Added to favourites</string>
+    <string name="removed_from_playlist">Removed from playlist</string>
+    <string name="playlists_updated">Updated %1$d playlists</string>
+    <string name="add_to_playlist_song">%1$s • %2$s</string>
     <string name="sort_albums">Sort albums</string>
     <string name="sort_artists">Sort artists</string>
     <string name="sort_genres">Sort genres</string>

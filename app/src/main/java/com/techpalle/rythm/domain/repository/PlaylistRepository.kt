@@ -10,6 +10,8 @@ data class AddSongsResult(val added: Int, val skipped: Int)
 interface PlaylistRepository {
     val playlists: StateFlow<List<Playlist>>
     fun songs(playlistId: Long): StateFlow<List<PlaylistSong>>
+    suspend fun playlistIdsContaining(songId: Long): Set<Long>
+    suspend fun itemIdInPlaylist(playlistId: Long, songId: Long): Long?
 
     suspend fun create(name: String): Long
     suspend fun rename(id: Long, name: String)

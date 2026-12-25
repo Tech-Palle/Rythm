@@ -53,6 +53,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class MainActivity : ComponentActivity() {
 
@@ -205,21 +207,17 @@ class MainActivity : ComponentActivity() {
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
                 var songPlaylistIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
                 val addToPlaylistScope = rememberCoroutineScope()
+                val membershipMutex = remember { Mutex() }
                 val rootSnackbarHost = remember { androidx.compose.material3.SnackbarHostState() }
                 val snackbar = remember(rootSnackbarHost) {
                     com.techpalle.rythm.ui.components.RythmSnackbarController(rootSnackbarHost)
                 }
-                LaunchedEffect(songToAdd?.id, playlistState.playlists) {
+                LaunchedEffect(songToAdd?.id) {
                     val song = songToAdd
-                    if (song == null) {
-                        songPlaylistIds = emptySet()
+                    songPlaylistIds = if (song == null) {
+                        emptySet()
                     } else {
-                        val ids = mutableSetOf<Long>()
-                        playlistState.playlists.forEach { pl ->
-                            val contains = container.playlistRepository.songs(pl.id).value.any { it.songId == song.id }
-                            if (contains) ids += pl.id
-                        }
-                        songPlaylistIds = ids
+                        container.playlistRepository.playlistIdsContaining(song.id)
                     }
                 }
                 var showPermissionDialog by remember { mutableStateOf(false) }
@@ -290,32 +288,52 @@ class MainActivity : ComponentActivity() {
                         song = song,
                         playlists = playlistState.playlists,
                         alreadyInPlaylistIds = songPlaylistIds,
+                        isFavourite = song.id in favouriteIds,
+                        favouriteCount = favouritesState.songs.size,
                         onDismiss = { songToAdd = null },
-                        onAddToPlaylist = { playlist ->
-                            if (playlist.id in songPlaylistIds) {
-                                addToPlaylistScope.launch {
-                                    snackbar.show(
-                                        com.techpalle.rythm.ui.components.RythmMessage(
-                                            message = getString(R.string.already_in_playlist, playlist.name),
-                                        ),
-                                    )
+                        onTogglePlaylist = { playlist, add ->
+                            addToPlaylistScope.launch {
+                                membershipMutex.withLock {
+                                    if (add) {
+                                        container.playlistRepository.addSongs(playlist.id, listOf(song))
+                                    } else {
+                                        val itemId = container.playlistRepository.itemIdInPlaylist(playlist.id, song.id)
+                                        if (itemId != null) {
+                                            container.playlistRepository.removeItem(playlist.id, itemId)
+                                        }
+                                    }
+                                    // Refresh membership immediately so the tick and the row count
+                                    // follow the database without waiting for a full reload.
+                                    songPlaylistIds = container.playlistRepository.playlistIdsContaining(song.id)
                                 }
-                            } else {
-                                playlistVm.onEvent(PlaylistEvent.AddSong(playlist.id, song))
-                                addToPlaylistScope.launch {
-                                    snackbar.show(
-                                        com.techpalle.rythm.ui.components.RythmMessage(
-                                            message = getString(R.string.added_to_playlist),
-                                        ),
-                                    )
-                                }
+                                val msg = if (add) R.string.added_to_playlist else R.string.removed_from_playlist
+                                snackbar.show(
+                                    com.techpalle.rythm.ui.components.RythmMessage(
+                                        message = getString(msg),
+                                    ),
+                                )
                             }
-                            songToAdd = null
+                        },
+                        onToggleFavourite = { add ->
+                            if (add != (song.id in favouriteIds)) {
+                                favouriteVm.onEvent(FavouriteEvent.Toggle(song.id))
+                            }
+                            val msg = if (add) R.string.added_to_favourites_message else R.string.removed_from_favourites
+                            addToPlaylistScope.launch {
+                                snackbar.show(
+                                    com.techpalle.rythm.ui.components.RythmMessage(
+                                        message = getString(msg),
+                                    ),
+                                )
+                            }
                         },
                         onCreateAndAdd = { name ->
                             addToPlaylistScope.launch {
-                                val id = container.playlistRepository.create(name)
-                                container.playlistRepository.addSongs(id, listOf(song))
+                                membershipMutex.withLock {
+                                    val id = container.playlistRepository.create(name)
+                                    container.playlistRepository.addSongs(id, listOf(song))
+                                    songPlaylistIds = container.playlistRepository.playlistIdsContaining(song.id)
+                                }
                                 snackbar.show(
                                     com.techpalle.rythm.ui.components.RythmMessage(
                                         message = getString(R.string.added_to_playlist),

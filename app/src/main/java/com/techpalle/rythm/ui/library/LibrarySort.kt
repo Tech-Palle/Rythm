@@ -171,7 +171,7 @@ object LibrarySort {
             choice: SortChoice,
             locale: Locale = Locale.getDefault(),
         ): List<Folder> {
-            val comparator = compareBy<Folder> { LibraryText.Natural.of(it.name, locale) }
+            val comparator = compareBy<Folder> { it.name.lowercase(locale) }
                 .thenBy { it.path }
                 .thenBy { it.songCount }
             return folders.sortedWith(comparator).directed(choice.ascending)
@@ -179,7 +179,7 @@ object LibrarySort {
     }
 
     /** Locale-aware natural order: "Track 2" before "Track 10". */
-    private fun String.lower(locale: Locale): LibraryText.Natural = LibraryText.Natural.of(this, locale)
+    private fun String.lower(locale: Locale): String = lowercase(locale)
 
     private fun <T> List<T>.directed(ascending: Boolean): List<T> =
         if (ascending) this else reversed()
