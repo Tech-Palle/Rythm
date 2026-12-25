@@ -86,6 +86,7 @@ fun PlayerSheet(
     bottomBarHeightPx: Float = 0f,
     miniCollapse: Float = 0f,
     onExpandedChange: (Boolean) -> Unit = {},
+    onTrackOptions: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (state.currentSong == null || state.queue.isEmpty()) return
@@ -286,6 +287,7 @@ fun PlayerSheet(
                             NowPlayingContent(
                                 state = state,
                                 artworkSwipe = artworkSwipe,
+                                onMoreOptions = onTrackOptions,
                                 positionMs = positionMs,
                                 onEvent = onEvent,
                                 isFavourite = isFavourite,

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -150,6 +151,7 @@ import kotlinx.coroutines.launch
 fun NowPlayingContent(
     state: PlayerUiState,
     artworkSwipe: ArtworkSwipeState,
+    onMoreOptions: (() -> Unit)? = null,
     positionMs: State<Long>,
     onEvent: (PlayerEvent) -> Unit,
     isFavourite: Boolean,
@@ -212,6 +214,7 @@ fun NowPlayingContent(
             LandscapeNowPlaying(
                 state = state,
                 artworkSwipe = artworkSwipe,
+                onMoreOptions = onMoreOptions,
                 positionMs = positionMs,
                 onEvent = onEvent,
                 isFavourite = isFavourite,
@@ -228,6 +231,7 @@ fun NowPlayingContent(
                 song = song,
                 state = state,
                 artworkSwipe = artworkSwipe,
+                onMoreOptions = onMoreOptions,
                 positionMs = positionMs,
                 onEvent = onEvent,
                 isFavourite = isFavourite,
@@ -387,6 +391,7 @@ private fun CinemaNowPlaying(
     song: com.techpalle.rythm.domain.model.Song,
     state: PlayerUiState,
     artworkSwipe: ArtworkSwipeState,
+    onMoreOptions: (() -> Unit)? = null,
     positionMs: State<Long>,
     onEvent: (PlayerEvent) -> Unit,
     isFavourite: Boolean,
@@ -460,6 +465,7 @@ private fun CinemaNowPlaying(
                     onEvent = onEvent,
                     isFavourite = isFavourite,
                     onToggleFavourite = onToggleFavourite,
+                    onMoreOptions = onMoreOptions,
                     compact = compact,
                     startPadding = startPadding,
                     endPadding = endPadding,
@@ -686,6 +692,7 @@ private fun CinemaContent(
     onEvent: (PlayerEvent) -> Unit,
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
+    onMoreOptions: (() -> Unit)? = null,
     compact: Boolean,
     startPadding: Dp,
     endPadding: Dp,
@@ -729,6 +736,10 @@ private fun CinemaContent(
                 isFavourite = isFavourite,
                 onToggle = onToggleFavourite,
             )
+            Spacer(Modifier.width(8.dp))
+            // Design: rythm_now_playing_full_bleed.html "more-options-btn",
+            // identical 48dp rounded-md glass button next to the favourite button.
+            CinemaMoreButton(onClick = onMoreOptions ?: {}, enabled = onMoreOptions != null)
         }
 
         Spacer(Modifier.height(CinemaTokens.MinSectionGap))
@@ -799,6 +810,50 @@ private fun CinemaFavouriteButton(
                 .graphicsLayer {
                     scaleX = pressScale * pop.value
                     scaleY = pressScale * pop.value
+                },
+        )
+    }
+}
+
+/** Track options button matching the design's more-options-btn token for token. */
+@Composable
+private fun CinemaMoreButton(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    val animations = rememberAnimationsEnabled()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && animations) 0.95f else 1f,
+        animationSpec = if (pressed) RythmMotion.buttonPressDown() else RythmMotion.buttonPressUp(),
+        label = "moreOptionsPress",
+    )
+    val shape = RoundedCornerShape(CinemaTokens.FavouriteCorner)
+    Box(
+        modifier = Modifier
+            .size(CinemaTokens.FavouriteSize)
+            .clip(shape)
+            .background(CinemaTokens.FavouriteFill)
+            .border(1.dp, CinemaTokens.DarkBorder, shape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.MoreVert,
+            contentDescription = stringResource(R.string.overflow_menu),
+            tint = CinemaTokens.Ivory,
+            modifier = Modifier
+                .size(24.dp)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
                 },
         )
     }
@@ -1167,6 +1222,7 @@ private fun formatClock(durationMs: Long): String {
 private fun LandscapeNowPlaying(
     state: PlayerUiState,
     artworkSwipe: ArtworkSwipeState,
+    onMoreOptions: (() -> Unit)? = null,
     positionMs: State<Long>,
     onEvent: (PlayerEvent) -> Unit,
     isFavourite: Boolean,
