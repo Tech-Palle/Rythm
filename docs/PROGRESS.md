@@ -462,3 +462,15 @@ screens; no redesign and no changes to protected screens.
   signed release APKs, SHA256SUMS, evidence, MOTION_AUDIT.md, REPORT.txt).
 - Not verified: 2000-file fixture, font-scale 1.3/2.0, TalkBack, rotation during
   gestures, track-swipe frame recording, full B/C/F/G/H/I/K/O/R/S visual proof.
+
+## 2026-12-25 — Favourites redesign (`feat/favourites-redesign`)
+
+- Matched the Favourites design mockup: header gains the circular search button wired
+  to `SearchRoute`; count/sort row and equally weighted Play/Shuffle pills are split
+  into two rows; sort button uses the Playlist pattern (48dp surface circle + glass
+  border + `AutoMirrored.Filled.Sort`); summary shows "N songs · 1 hr 28 min" in Space
+  Mono; Favourites rows use the mockup's 12dp inset and mono artist · duration meta;
+  sort sheet now receives the song count.
+- Verification (macOS host, JBR 21 + Android SDK): `assembleDebug`,
+  `testDebugUnitTest`, `lintDebug` PASS (warnings pre-existing). No device/emulator
+  visual check; CI remains the visual gate.

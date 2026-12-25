@@ -43,7 +43,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
@@ -160,7 +162,7 @@ fun StitchPlayShuffleRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         StitchPill(
-            label = "Play",
+            label = stringResource(R.string.play),
             icon = Icons.Filled.PlayArrow,
             filled = true,
             onClick = onPlay,
@@ -168,7 +170,7 @@ fun StitchPlayShuffleRow(
             enabled = enabled,
         )
         StitchPill(
-            label = "Shuffle",
+            label = stringResource(R.string.shuffle),
             icon = Icons.Filled.Shuffle,
             filled = false,
             onClick = onShuffle,
@@ -263,6 +265,10 @@ fun StitchSongRow(
     dragHandle: (@Composable () -> Unit)? = null,
     /** Optional replacement for the default overflow button (shared options sheet). */
     moreButton: (@Composable () -> Unit)? = null,
+    /** Horizontal inset of the row card from the screen edge. */
+    horizontalInset: Dp = 16.dp,
+    /** Typography for the artist · duration line. */
+    metaStyle: TextStyle = StitchType.meta,
     onPlay: () -> Unit,
     onFavourite: () -> Unit = {},
     onMore: () -> Unit = {},
@@ -274,7 +280,7 @@ fun StitchSongRow(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = horizontalInset)
             .clip(RoundedCornerShape(12.dp))
             .background(background)
             .border(1.dp, border, RoundedCornerShape(12.dp))
@@ -316,7 +322,7 @@ fun StitchSongRow(
                     append(" · ")
                     append(formatDuration(song.durationMs))
                 },
-                style = StitchType.meta,
+                style = metaStyle,
                 color = screenPalette().secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -350,7 +356,10 @@ fun StitchSongRow(
     }
 }
 
-/** Count + action pills header shared by Favourites / detail screens. */
+/**
+ * Favourites-style header: count summary on the left with the circular sort button on
+ * the right, then equally weighted Play/Shuffle pills beneath.
+ */
 @Composable
 fun StitchCountActions(
     countText: String,
@@ -358,37 +367,49 @@ fun StitchCountActions(
     onShuffle: () -> Unit,
     onSort: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = countText, style = StitchType.body, color = screenPalette().secondaryText)
-        Spacer(Modifier.weight(1f))
-        StitchPill("Play", Icons.Filled.PlayArrow, true, onPlay, Modifier.width(110.dp))
-        Spacer(Modifier.width(8.dp))
-        StitchPill("Shuffle", Icons.Filled.Shuffle, false, onShuffle, Modifier.width(120.dp))
-        if (onSort != null) {
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(screenPalette().surface)
-                    .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(999.dp))
-                    .clickable(onClick = onSort),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Sort,
-                    contentDescription = stringResource(R.string.sort),
-                    tint = screenPalette().primaryText,
-                    modifier = Modifier.size(20.dp),
-                )
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = countText,
+                style = StitchType.mono,
+                color = screenPalette().secondaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (onSort != null) {
+                Spacer(Modifier.width(12.dp))
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(screenPalette().surface)
+                        .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(999.dp))
+                        .clickable(onClick = onSort),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                        contentDescription = stringResource(R.string.sort),
+                        tint = screenPalette().primaryText,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
+        Spacer(Modifier.height(12.dp))
+        StitchPlayShuffleRow(
+            onPlay = onPlay,
+            onShuffle = onShuffle,
+            enabled = enabled,
+        )
     }
 }
 
