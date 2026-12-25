@@ -73,6 +73,12 @@ class PlaylistRepositoryImpl(
             .map { it[playlistId].orEmpty() }
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    override suspend fun playlistIdsContaining(songId: Long): Set<Long> =
+        withContext(Dispatchers.IO) { dao.playlistIdsForSong(songId).toSet() }
+
+    override suspend fun itemIdInPlaylist(playlistId: Long, songId: Long): Long? =
+        withContext(Dispatchers.IO) { dao.itemIdInPlaylist(playlistId, songId) }
+
     override suspend fun create(name: String): Long = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         dao.insert(
