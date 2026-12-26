@@ -1,6 +1,7 @@
 package com.techpalle.rythm.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +67,7 @@ import com.techpalle.rythm.ui.theme.libraryPalette
  * toggles, pills, sliders and buttons are visual placeholders only.
  */
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(onOpenNowPlayingStyle: () -> Unit = {}) {
     val palette = libraryPalette()
     Column(Modifier.fillMaxSize().background(palette.background)) {
         SettingsHeader(palette)
@@ -162,6 +163,7 @@ fun SettingsScreen() {
                         title = stringResource(R.string.settings_player_style),
                         description = stringResource(R.string.settings_player_style_desc),
                         value = stringResource(R.string.settings_player_style_value),
+                        onClick = onOpenNowPlayingStyle,
                     )
                     SettingsDivider(palette)
                     SettingsToggleRow(
@@ -340,10 +342,11 @@ private fun SettingsRow(
     iconTint: Color = palette.secondaryText,
     title: String,
     description: String,
+    modifier: Modifier = Modifier,
     trailing: @Composable () -> Unit,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -430,8 +433,16 @@ private fun SettingsValueRow(
     title: String,
     description: String,
     value: String,
+    onClick: (() -> Unit)? = null,
 ) {
-    SettingsRow(palette, icon, palette.secondaryText, title, description) {
+    SettingsRow(
+        palette = palette,
+        icon = icon,
+        iconTint = palette.secondaryText,
+        title = title,
+        description = description,
+        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+    ) {
         SettingsPill(palette, value, mono = value == stringResource(R.string.settings_crossfade_value))
     }
 }

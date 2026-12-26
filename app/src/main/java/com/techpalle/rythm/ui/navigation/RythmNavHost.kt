@@ -84,6 +84,7 @@ import com.techpalle.rythm.ui.playlists.PlaylistScreen
 import com.techpalle.rythm.ui.playlists.PlaylistUiState
 import com.techpalle.rythm.ui.search.SearchEvent
 import com.techpalle.rythm.ui.search.SearchScreen
+import com.techpalle.rythm.ui.settings.NowPlayingSkinScreen
 import com.techpalle.rythm.ui.settings.SettingsScreen
 import com.techpalle.rythm.ui.search.SearchUiState
 import com.techpalle.rythm.ui.components.HideOnScrollController
@@ -97,6 +98,7 @@ import kotlinx.serialization.Serializable
 @Serializable private object PlaylistsRoute
 @Serializable private object FavouritesRoute
 @Serializable private object SettingsRoute
+@Serializable private object NowPlayingStyleRoute
 @Serializable private object SearchRoute
 @Serializable private data class PlaylistDetailRoute(val playlistId: Long)
 @Serializable private data class AlbumDetailRoute(val id: Long)
@@ -183,6 +185,7 @@ fun RythmNavHost(
 
     val hideTabBarRoutes = listOf(
         PlaylistDetailRoute::class,
+        NowPlayingStyleRoute::class,
     )
     val showTabBar = hideTabBarRoutes.none { currentDestination?.hasRoute(it) == true }
 
@@ -545,7 +548,25 @@ fun RythmNavHost(
                             )
                         }
                         composable<SettingsRoute> {
-                            SettingsScreen()
+                            SettingsScreen(
+                                onOpenNowPlayingStyle = { navController.navigateForward(NowPlayingStyleRoute) },
+                            )
+                        }
+                        composable<NowPlayingStyleRoute> {
+                            val skinWindow = com.techpalle.rythm.playback.UpNextLogic.resolveTrackWindow(
+                                queue = playerState.queue,
+                                playbackOrder = playerState.playbackOrder,
+                                currentIndex = playerState.currentIndex,
+                                repeat = playerState.repeat,
+                            )
+                            NowPlayingSkinScreen(
+                                song = playerState.currentSong,
+                                isPlaying = playerState.isPlaying,
+                                positionMs = positionMs,
+                                durationMs = playerState.durationMs,
+                                upNextTitle = skinWindow.next?.title,
+                                onBack = { navController.popBackStackSafely() },
+                            )
                         }
                         composable<SearchRoute> {
                             SearchScreen(

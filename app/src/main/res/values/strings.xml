@@ -300,4 +300,32 @@
     <string name="settings_clear">Clear</string>
     <string name="settings_about">About Rythm</string>
     <string name="settings_about_desc">Offline Hi-Fi Audio Player</string>
+
+    <!-- Now Playing skin preview -->
+    <string name="skins_header_label">Player Skin</string>
+    <string name="skins_back">Back</string>
+    <string name="skin_vinyl_title">Vinyl</string>
+    <string name="skin_vinyl_desc">Spinning 33⅓ RPM grooved record with center label art and analog tonearm.</string>
+    <string name="skin_classic_title">Classic</string>
+    <string name="skin_classic_desc">Framed square cover, waveform, and crisp transport — no background blur.</string>
+    <string name="skin_full_bleed_title">Full Bleed</string>
+    <string name="skin_full_bleed_desc">Blurred artwork backdrop with frosted glass header, waveform, and dark atmospheric wash.</string>
+    <string name="skin_cinema_title">Cinema</string>
+    <string name="skin_cinema_desc">Full-bleed artwork scene progressively masked into a blurred color wash and dark controls.</string>
+    <string name="skin_badge_active">Active</string>
+    <string name="skin_badge_new">New</string>
+    <string name="skin_badge_preview">Preview</string>
+    <string name="skin_use_style">Use %1$s Style</string>
+    <string name="skin_style_is_active">%1$s is Active</string>
+    <string name="skin_no_track">No track playing</string>
+    <string name="skin_offline_library">Rythm · Offline Library</string>
+    <string name="skin_format_vinyl">33⅓ RPM · VINYL</string>
+    <string name="skin_format_lossless">ALAC · 48 kHz</string>
+    <string name="skin_format_cinema">FLAC · 96 kHz</string>
+    <string name="skin_up_next_none">Up next · —</string>
+    <string name="skin_up_next_prefix">Up next · %1$s</string>
+    <string name="skin_preview_play">Play preview</string>
+    <string name="skin_preview_pause">Pause preview</string>
+    <string name="skin_preview_toggle">Toggle preview playback</string>
+    <string name="skin_default_art">Rythm artwork</string>
 </resources>
