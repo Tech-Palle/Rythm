@@ -156,8 +156,13 @@ fun PlayerSheet(
         val frameState = remember(geometry) { derivedStateOf { geometry.frameAt(morph.progress) } }
         val frame = remember(frameState) { { frameState.value } }
         val composeExpanded by remember { derivedStateOf { morph.progress > 0f } }
+        val miniHide by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (showMiniPlayer) 0f else 1f,
+            animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+            label = "miniHide",
+        )
         val showMini by remember(showMiniPlayer) {
-            derivedStateOf { showMiniPlayer && morph.progress < PlayerGestureConfig.MINI_CONTENT_FADE_END + 0.03f }
+            derivedStateOf { (showMiniPlayer || miniHide < 0.99f) && morph.progress < PlayerGestureConfig.MINI_CONTENT_FADE_END + 0.03f }
         }
         val backEnabled by remember { derivedStateOf { morph.progress > 0.5f } }
         val tapExpandEnabled by remember {
@@ -219,6 +224,13 @@ fun PlayerSheet(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .graphicsLayer {
+                        val p = frame().progress
+                        if (p < 0.01f) {
+                            alpha = 1f - miniHide
+                            translationY = miniHide * 140.dp.toPx()
+                        }
+                    }
                     .draggable(
                         state = morph.draggableState,
                         orientation = Orientation.Vertical,
@@ -227,7 +239,7 @@ fun PlayerSheet(
                     .clickable(
                         interactionSource = interaction,
                         indication = null,
-                        enabled = tapExpandEnabled,
+                        enabled = tapExpandEnabled && showMiniPlayer,
                     ) {
                         morph.expand()
                     },
