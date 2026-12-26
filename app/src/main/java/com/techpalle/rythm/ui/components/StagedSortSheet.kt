@@ -124,6 +124,9 @@ fun StagedSortSheet(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = MotionLogic.MIN_ROW_HEIGHT_DP.dp)
+                    // Ripple is clipped to the same rounded-rectangle slab as the option
+                    // surface, instead of a sharp full-width 48dp rectangle.
+                    .clip(RoundedCornerShape(8.dp))
                     .clickable { stagedKey = option.key }
                     .padding(vertical = MotionLogic.OVERLAY_INSET_DP.dp)
                     .semantics { stateDescription = stateLabel },

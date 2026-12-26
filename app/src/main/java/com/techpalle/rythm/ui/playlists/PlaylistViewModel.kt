@@ -52,6 +52,7 @@ sealed interface PlaylistEvent {
     data class Open(val id: Long) : PlaylistEvent
     data object Back : PlaylistEvent
     data class AddSong(val playlistId: Long, val song: Song) : PlaylistEvent
+    data class AddSongs(val playlistId: Long, val songs: List<Song>) : PlaylistEvent
     data class RemoveItem(val playlistId: Long, val itemId: Long) : PlaylistEvent
     data class MoveItem(val playlistId: Long, val from: Int, val to: Int) : PlaylistEvent
     data class Play(val playlistId: Long, val shuffle: Boolean) : PlaylistEvent
@@ -213,6 +214,7 @@ class PlaylistViewModel(
             }
 
             is PlaylistEvent.AddSong -> add(event.playlistId, listOf(event.song))
+            is PlaylistEvent.AddSongs -> add(event.playlistId, event.songs)
 
             is PlaylistEvent.RemoveItem -> viewModelScope.launch {
                 repository.removeItem(event.playlistId, event.itemId)

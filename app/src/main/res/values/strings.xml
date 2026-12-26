@@ -12,6 +12,11 @@
     <string name="refresh">Refresh</string>
     <string name="search">Search</string>
     <string name="search_library">Search songs, albums, artists, genres</string>
+    <string name="search_in_playlist">Search in playlist</string>
+    <string name="searching_in_playlist">Searching in %1$s</string>
+    <string name="search_matches_count">%1$d matches</string>
+    <string name="search_match_count">%1$d match</string>
+    <string name="clear_search">Clear search</string>
     <string name="back">Back</string>
     <string name="loading">Loading…</string>
 
@@ -130,6 +135,12 @@
     <string name="delete">Delete</string>
     <string name="undo">Undo</string>
     <string name="add_to_playlist">Add to playlist</string>
+    <string name="add_songs">Add songs</string>
+    <string name="add_songs_to_playlist">Add songs to %1$s</string>
+    <string name="add_songs_count">Add (%1$d)</string>
+    <string name="search_songs">Search songs</string>
+    <string name="all_songs_already_added">All songs are already in this playlist</string>
+    <string name="no_songs_in_library">No songs in your library yet</string>
     <string name="remove_from_playlist">Remove from playlist</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>

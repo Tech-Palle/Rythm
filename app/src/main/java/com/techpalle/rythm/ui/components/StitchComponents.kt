@@ -67,7 +67,7 @@ fun StitchBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         Icon(
             Icons.Filled.ArrowBack,
-            contentDescription = "Back",
+            contentDescription = stringResource(R.string.back),
             tint = screenPalette().primaryText,
             modifier = Modifier.size(22.dp),
         )
@@ -335,6 +335,7 @@ fun StitchSongRow(
                 tint = if (isFavourite) screenPalette().accent else screenPalette().secondaryText,
                 modifier = Modifier
                     .size(24.dp)
+                    .clip(CircleShape)
                     .clickable(onClick = onFavourite),
             )
             Spacer(Modifier.width(8.dp))
@@ -425,6 +426,7 @@ fun StitchPlayFab(
     Box(
         modifier
             .size(48.dp)
+            .clip(CircleShape)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
@@ -548,6 +550,7 @@ fun StitchSheetSongHeader(
             tint = if (isFavourite) screenPalette().accent else screenPalette().secondaryText,
             modifier = Modifier
                 .size(24.dp)
+                .clip(CircleShape)
                 .clickable(onClick = onFavourite),
         )
     }

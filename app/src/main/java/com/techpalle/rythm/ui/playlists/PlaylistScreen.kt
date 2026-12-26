@@ -38,7 +38,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
@@ -47,10 +54,12 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -411,49 +420,31 @@ fun PlaylistScreen(
 // Playlists list (Stitch)
 // ---------------------------------------------------------------------------
 
-/** Dark header: waveform mark, Playfair title and a coral circular add button. */
+/** Shared top header matching the Library screen, with Add action. */
 @Composable
 private fun StitchPlaylistsHeader(onAdd: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(screenPalette().surface)
-                .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            WaveformMark(color = screenPalette().accent)
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = stringResource(R.string.playlists_title),
-            style = StitchType.screenTitle,
-            color = screenPalette().primaryText,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
-        Box(
-            Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(screenPalette().accent)
-                .clickable(onClick = onAdd),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Add,
-                contentDescription = stringResource(R.string.create_playlist),
-                tint = screenPalette().onAccent,
-                modifier = Modifier.size(24.dp),
-            )
-        }
-    }
+    val palette = com.techpalle.rythm.ui.theme.libraryPalette()
+    com.techpalle.rythm.ui.library.LibraryHeader(
+        title = stringResource(R.string.playlists_title),
+        onSearchClick = onAdd,
+        trailing = {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(screenPalette().accent)
+                    .clickable(onClick = onAdd),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.create_playlist),
+                    tint = screenPalette().onAccent,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        },
+    )
 }
 
 /** Five-bar audio mark drawn in the header (no extra icon dependency). */
@@ -626,6 +617,7 @@ private fun PlaylistCard(
                 collageUris = collageUris,
                 modifier = Modifier
                     .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
                     .clickable(onClick = openDetails),
             )
             // Play button: self-contained click (does not open details), reuses
@@ -688,7 +680,12 @@ private fun PlaylistCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Column(Modifier.fillMaxWidth().clickable(onClick = openDetails)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = openDetails),
+        ) {
             Text(
                 text = playlist.name,
                 style = StitchType.rowTitle,
@@ -724,6 +721,7 @@ private fun PlaylistRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .clickable { onEvent(PlaylistEvent.Open(playlist.id)) }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -896,6 +894,26 @@ private fun PlaylistDetail(
     val queueSongs = songs.filter { it.available }.mapNotNull { songById(it.songId) }
     val playlist = state.playlists.firstOrNull { it.id == id }
     var menuExpanded by remember { mutableStateOf(false) }
+    var showAddSongsSheet by rememberSaveable(playlistId) { mutableStateOf(false) }
+    var searching by rememberSaveable(playlistId) { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(playlistId) { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val closeSearch = {
+        searching = false
+        searchQuery = ""
+        focusManager.clearFocus()
+    }
+    BackHandler(enabled = searching) { closeSearch() }
+    LaunchedEffect(searching) {
+        if (searching) focusRequester.requestFocus()
+    }
+
+    val visibleSongs = if (searchQuery.isBlank()) {
+        songs
+    } else {
+        PlaylistDetailLogic.filterPlaylistSongs(songs, searchQuery, songById)
+    }
 
     val listState = rememberLazyListState()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -922,8 +940,21 @@ private fun PlaylistDetail(
             }
         }
     }
+    // Read scroll state in the draw/derived layer so only the pinned bar's background
+    // alpha updates while scrolling; the song list itself is not recomposed per frame.
+    val headerFadeFraction by remember(listState, density) {
+        androidx.compose.runtime.derivedStateOf {
+            PlaylistDetailLogic.headerBackgroundFraction(
+                firstVisibleItemIndex = listState.firstVisibleItemIndex,
+                firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
+                fadeDistancePx = PlaylistDetailLogic.HEADER_FADE_DISTANCE_DP * density.density,
+            )
+        }
+    }
+    val headerBackgroundAlpha = if (searching) 1f else headerFadeFraction
 
-    // Transparent header floats over the hero inside the list.
+    // Pinned top bar sits above the scrolling hero/list. Its background fades in as the
+    // hero scrolls under it; the DropdownMenu is anchored to the pinned overflow button.
     Box(
         modifier
             .fillMaxWidth()
@@ -953,8 +984,6 @@ private fun PlaylistDetail(
                         title = playlist?.name ?: "",
                         songCount = songs.size,
                         totalDurationMs = playlist?.totalDurationMs ?: 0L,
-                        onBack = onBack,
-                        onMenu = { menuExpanded = true },
                     )
                 }
             }
@@ -964,6 +993,7 @@ private fun PlaylistDetail(
                     enabled = hasSongs,
                     onPlayAll = { onEvent(PlaylistEvent.Play(id, false)) },
                     onShuffle = { onEvent(PlaylistEvent.Play(id, true)) },
+                    onAddSongs = { showAddSongsSheet = true },
                 )
             }
 
@@ -988,8 +1018,18 @@ private fun PlaylistDetail(
                         }
                     }
                 }
+            } else if (visibleSongs.isEmpty()) {
+                item(key = "search_empty") {
+                    Text(
+                        text = stringResource(R.string.no_results, searchQuery.trim()),
+                        style = StitchType.body,
+                        color = screenPalette().secondaryText,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp),
+                    )
+                }
             } else {
-                itemsIndexed(songs, key = { _, item -> item.itemId }) { index, item ->
+                itemsIndexed(visibleSongs, key = { _, item -> item.itemId }) { index, item ->
                     val resolved = if (item.available) songById(item.songId) else null
                     PlaylistDetailSongRow(
                         song = resolved ?: snapshotSong(item),
@@ -1006,30 +1046,218 @@ private fun PlaylistDetail(
             }
         }
 
-        // Menu anchored to hero top-end (transparent header).
-        Box(Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = 20.dp)) {
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                containerColor = screenPalette().surface,
-            ) {
-                DropdownMenuItem(
-                    onClick = {
-                        menuExpanded = false
-                        onSortSongs()
-                    },
-                    text = {
-                        Text(stringResource(R.string.sort_songs), style = StitchType.body, color = screenPalette().primaryText)
-                    },
+        PlaylistDetailTopBar(
+            modifier = Modifier.align(Alignment.TopCenter),
+            backgroundAlpha = headerBackgroundAlpha,
+            searching = searching,
+            query = searchQuery,
+            playlistName = playlist?.name.orEmpty(),
+            matchCount = visibleSongs.size,
+            onQueryChange = { searchQuery = it },
+            onCloseSearch = closeSearch,
+            onOpenSearch = { searching = true },
+            onClearQuery = { searchQuery = "" },
+            onBack = onBack,
+            menuExpanded = menuExpanded,
+            onMenu = { menuExpanded = true },
+            onMenuDismiss = { menuExpanded = false },
+            onSortSongs = {
+                menuExpanded = false
+                onSortSongs()
+            },
+            onSetArtwork = {
+                menuExpanded = false
+                onSetArtwork()
+            },
+            focusRequester = focusRequester,
+        )
+    }
+
+    if (showAddSongsSheet) {
+        val existingIds = remember(songs) { songs.map { it.songId }.toSet() }
+        val availableSongs = remember(state.allSongs, existingIds) {
+            PlaylistDetailLogic.songsNotInPlaylist(state.allSongs, existingIds)
+        }
+        AddSongsSheet(
+            playlistName = playlist?.name.orEmpty(),
+            availableSongs = availableSongs,
+            libraryEmpty = state.allSongs.isEmpty(),
+            onDismiss = { showAddSongsSheet = false },
+            onConfirm = { selected ->
+                showAddSongsSheet = false
+                onEvent(PlaylistEvent.AddSongs(id, selected))
+            },
+        )
+    }
+}
+
+/**
+ * Fixed top bar for Playlist Details. When searching, the search field sits beside the
+ * back button in the top row; below it a status row shows "Searching in {playlist}"
+ * and the match count.
+ */
+@Composable
+private fun PlaylistDetailTopBar(
+    backgroundAlpha: Float,
+    searching: Boolean,
+    query: String,
+    playlistName: String,
+    matchCount: Int,
+    onQueryChange: (String) -> Unit,
+    onCloseSearch: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onClearQuery: () -> Unit,
+    onBack: () -> Unit,
+    menuExpanded: Boolean,
+    onMenu: () -> Unit,
+    onMenuDismiss: () -> Unit,
+    onSortSongs: () -> Unit,
+    onSetArtwork: () -> Unit,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val palette = screenPalette()
+    val focusManager = LocalFocusManager.current
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(palette.background.copy(alpha = backgroundAlpha.coerceIn(0f, 1f))),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HeroCircleButton(onClick = if (searching) onCloseSearch else onBack) {
+                Icon(
+                    imageVector = Icons.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.back),
+                    tint = palette.primaryText,
+                    modifier = Modifier.size(20.dp),
                 )
-                DropdownMenuItem(
-                    onClick = {
-                        menuExpanded = false
-                        onSetArtwork()
+            }
+            if (searching) {
+                Spacer(Modifier.width(12.dp))
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester),
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.search_in_playlist),
+                            style = StitchType.body,
+                            color = palette.mutedText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     },
-                    text = {
-                        Text(stringResource(R.string.set_artwork), style = StitchType.body, color = screenPalette().primaryText)
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = onClearQuery, modifier = Modifier.size(40.dp)) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.clear_search),
+                                    tint = palette.secondaryText,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
                     },
+                    textStyle = StitchType.body.copy(color = palette.primaryText),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.accent.copy(alpha = 0.45f),
+                        cursorColor = palette.accent,
+                        focusedContainerColor = palette.surface,
+                        unfocusedContainerColor = palette.surface,
+                        focusedTextColor = palette.primaryText,
+                        unfocusedTextColor = palette.primaryText,
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+                HeroCircleButton(onClick = onOpenSearch) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.search_in_playlist),
+                        tint = palette.primaryText,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Box {
+                    HeroCircleButton(onClick = onMenu) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.playlist_options),
+                            tint = palette.primaryText,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = onMenuDismiss,
+                        containerColor = palette.surface,
+                    ) {
+                        DropdownMenuItem(
+                            onClick = onSortSongs,
+                            text = {
+                                Text(
+                                    stringResource(R.string.sort_songs),
+                                    style = StitchType.body,
+                                    color = palette.primaryText,
+                                )
+                            },
+                        )
+                        DropdownMenuItem(
+                            onClick = onSetArtwork,
+                            text = {
+                                Text(
+                                    stringResource(R.string.set_artwork),
+                                    style = StitchType.body,
+                                    color = palette.primaryText,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        if (searching) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.searching_in_playlist, playlistName),
+                    style = StitchType.meta,
+                    color = palette.secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = if (matchCount == 1) {
+                        stringResource(R.string.search_match_count, matchCount)
+                    } else {
+                        stringResource(R.string.search_matches_count, matchCount)
+                    },
+                    style = StitchType.meta,
+                    color = palette.secondaryText,
+                    maxLines = 1,
                 )
             }
         }
@@ -1041,6 +1269,7 @@ private fun PlaylistDetailActions(
     enabled: Boolean,
     onPlayAll: () -> Unit,
     onShuffle: () -> Unit,
+    onAddSongs: () -> Unit,
 ) {
     Row(
         Modifier
@@ -1091,6 +1320,25 @@ private fun PlaylistDetailActions(
                 modifier = Modifier.size(22.dp),
             )
         }
+        Spacer(Modifier.width(10.dp))
+        // Rounded-square "+" opens the multi-select add-songs sheet. Always enabled so
+        // the sheet can explain when every library song is already in the playlist.
+        Box(
+            Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(screenPalette().surfaceHigh)
+                .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(14.dp))
+                .clickable(onClick = onAddSongs),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = stringResource(R.string.add_songs),
+                tint = screenPalette().primaryText,
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }
 
@@ -1101,8 +1349,6 @@ private fun PlaylistHero(
     title: String,
     songCount: Int,
     totalDurationMs: Long,
-    onBack: () -> Unit,
-    onMenu: () -> Unit,
 ) {
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val heroHeight = screenHeight * 0.33f
@@ -1144,47 +1390,21 @@ private fun PlaylistHero(
                 ),
         )
 
-        // Transparent header floats over hero.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .align(Alignment.TopCenter),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HeroCircleButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back),
-                    tint = screenPalette().primaryText,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            HeroCircleButton(onClick = onMenu) {
-                Icon(
-                    imageVector = Icons.Filled.MoreVert,
-                    contentDescription = stringResource(R.string.playlist_options),
-                    tint = screenPalette().primaryText,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-
-        // E1: name and count centred under the artwork, like Album/Artist/Genre detail.
+        // Title, count and duration are start-aligned (RTL-safe) with the same
+        // horizontal inset as the song row cards below the hero.
         Column(
             Modifier
-                .align(Alignment.BottomCenter)
+                .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.Start,
         ) {
             Text(
                 text = title,
                 style = StitchType.detailTitle,
                 color = screenPalette().primaryText,
                 maxLines = 2,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Start,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(6.dp))
@@ -1194,7 +1414,7 @@ private fun PlaylistHero(
                 } · ${formatDuration(totalDurationMs)}",
                 style = StitchType.body,
                 color = screenPalette().secondaryText,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Start,
                 maxLines = 1,
             )
         }

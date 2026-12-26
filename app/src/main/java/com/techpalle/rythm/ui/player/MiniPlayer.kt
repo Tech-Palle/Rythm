@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -54,7 +55,7 @@ val LocalMiniPlayerInset = compositionLocalOf { 0.dp }
 internal const val MINI_CARD_HEIGHT_DP = 60f
 /** Tight, consistent gap between the mini card and the navigation bar. */
 internal const val MINI_BOTTOM_MARGIN_DP = 4f
-internal const val MINI_TOP_MARGIN_DP = 8f
+internal const val MINI_TOP_MARGIN_DP = 4f
 
 /** Pure inset math: card height + vertical margins when visible, else 0. */
 internal fun miniPlayerInsetDp(visible: Boolean, collapse: Float = 0f): Float {
@@ -124,6 +125,7 @@ internal fun MiniPlayerContent(
         Box(
             modifier = Modifier
                 .size(48.dp)
+                .clip(CircleShape)
                 .clickable { onEvent(PlayerEvent.TogglePlayPause) },
             contentAlignment = Alignment.Center,
         ) {
@@ -147,6 +149,7 @@ internal fun MiniPlayerContent(
         Box(
             modifier = Modifier
                 .size(48.dp)
+                .clip(CircleShape)
                 .clickable { onEvent(PlayerEvent.Next) },
             contentAlignment = Alignment.Center,
         ) {

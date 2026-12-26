@@ -27,6 +27,8 @@ data class ScreenPalette(
     val glassFill: Color,
     val glassBorder: Color,
     val highlightFill: Color,
+    /** Saffron-tinted card/container fill (keeps dark theme card surfaces unchanged). */
+    val cardAccentFill: Color,
 )
 
 @Composable
@@ -39,7 +41,7 @@ private val DarkScreenPalette = ScreenPalette(
     divider = Color(0xFF303030),
     accent = Color(0xFFFF795B),
     accentDim = Color(0xFF4A332D),
-    onAccent = Color(0xFF141414),
+    onAccent = Color.White,
     primaryText = Color(0xFFF5F1EB),
     secondaryText = Color(0xFFB5AFA8),
     mutedText = Color(0xFF8C8781),
@@ -48,6 +50,7 @@ private val DarkScreenPalette = ScreenPalette(
     glassFill = Color(0xFF222222),
     glassBorder = Color(0xFF303030),
     highlightFill = Color(0xFF2A1F1C),
+    cardAccentFill = Color(0xFF222222),
 )
 
 private val LightScreenPalette = ScreenPalette(
@@ -57,8 +60,7 @@ private val LightScreenPalette = ScreenPalette(
     divider = Color(0xFFE3D9D1),
     accent = Color(0xFFFF795B),
     accentDim = Color(0xFFFFE7DF),
-    // Black on saffron, matching the Play All button in the design.
-    onAccent = Color(0xFF141414),
+    onAccent = Color.White,
     primaryText = Color(0xFF141414),
     secondaryText = Color(0xFF5E5852),
     mutedText = Color(0xFF8C8781),
@@ -67,4 +69,5 @@ private val LightScreenPalette = ScreenPalette(
     glassFill = Color(0xF2FFFFFF),
     glassBorder = Color(0xFFE3D9D1),
     highlightFill = Color(0xFFFFE7DF),
+    cardAccentFill = Color(0xFFFFE7DF),
 )

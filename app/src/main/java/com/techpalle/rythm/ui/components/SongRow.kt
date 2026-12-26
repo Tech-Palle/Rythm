@@ -137,6 +137,8 @@ fun SongRow(
                     Modifier
                 },
             )
+            // Ripples follow the rounded row shape (most visible on the highlighted row).
+            .clip(rowShape)
             .clickable { onClick() }
             .padding(horizontal = if (dense) 10.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
