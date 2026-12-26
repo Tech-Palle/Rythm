@@ -200,6 +200,7 @@ class MainActivity : ComponentActivity() {
                 val playerState by playerVm.uiState.collectAsStateWithLifecycle()
                 val positionMs = playerVm.positionMs.collectAsStateWithLifecycle(initialValue = 0L)
                 val sleepTimerState by playerVm.sleepTimerState.collectAsStateWithLifecycle()
+                val playerSkinName by playerVm.playerSkinName.collectAsStateWithLifecycle()
                 val favouriteIds by favouriteVm.favouriteIds.collectAsStateWithLifecycle()
                 val playlistState by playlistVm.uiState.collectAsStateWithLifecycle()
                 val searchState by searchVm.uiState.collectAsStateWithLifecycle()
@@ -281,6 +282,8 @@ class MainActivity : ComponentActivity() {
                     songById = { id -> container.musicRepository.findSong(id) },
                     positionMs = positionMs,
                     sleepTimerState = sleepTimerState,
+                    playerSkinName = playerSkinName,
+                    onSetPlayerSkin = { playerVm.onEvent(com.techpalle.rythm.ui.player.PlayerEvent.SetPlayerSkin(it)) },
                 )
 
                 songToAdd?.let { song ->

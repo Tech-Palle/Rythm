@@ -52,12 +52,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -684,12 +686,12 @@ private fun VinylTurntable(
             )
         }
 
-        // Tonearm assembly, anchored at the plinth's top-end pivot.
+        // Tonearm assembly (reference: anchored near top-right, pivots at base circle).
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
+                .offset(x = 10.dp, y = (-10.dp))
                 .size(width = 52.dp, height = 104.dp)
-                .offset(x = 132.dp, y = (-8).dp)
                 .graphicsLayer {
                     rotationZ = tonearm.value
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(38f / 64f, 20f / 128f)
@@ -720,7 +722,7 @@ private fun VinylDisc(
                 this.alpha = discAlpha
             }
             .clip(CircleShape)
-            .background(Color(0xFF141414))
+            .background(Color(0xFF111111))
             .border(1.dp, Color.Black, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
@@ -729,7 +731,7 @@ private fun VinylDisc(
             modifier = Modifier
                 .size(64.dp)
                 .clip(CircleShape)
-                .border(2.dp, labelTrim.copy(alpha = 0.7f), CircleShape),
+                .border(2.dp, labelTrim.copy(alpha = 0.72f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             SongArtwork(
@@ -751,32 +753,65 @@ private fun VinylDisc(
 private fun VinylGrooves() {
     Canvas(Modifier.fillMaxSize()) {
         val radius = size.minDimension / 2f
-        drawCircle(color = Color(0xFF111111), radius = radius)
-        for (i in 0..18) {
-            val r = radius * (0.32f + i * 0.036f)
-            if (r >= radius) break
+        drawCircle(color = Color(0xFF101010), radius = radius)
+        // Tight grooves like the reference repeating-radial-gradient.
+        var r = radius * 0.30f
+        var i = 0
+        while (r < radius * 0.985f) {
+            val groove = when (i % 4) {
+                0 -> Color(0xFF1A1A1A)
+                1 -> Color(0xFF141414)
+                2 -> Color(0xFF202020)
+                else -> Color(0xFF121212)
+            }
             drawCircle(
-                color = if (i % 2 == 0) Color(0xFF1C1C1C) else Color(0xFF141414),
+                color = groove,
                 radius = r,
-                style = Stroke(width = 1.2.dp.toPx()),
+                style = Stroke(width = 0.9.dp.toPx()),
             )
+            r += 2.6.dp.toPx()
+            i++
         }
-        // Two soft sheen sweeps, approximating the CSS conic gradient.
+        // Label groove ring.
+        drawCircle(
+            color = Color.White.copy(alpha = 0.06f),
+            radius = radius * 0.295f,
+            style = Stroke(width = 1.dp.toPx()),
+        )
+        // Soft conic-like sheen sweeps (reflection/blur feel).
         drawArc(
-            color = Color.White.copy(alpha = 0.07f),
-            startAngle = 35f,
-            sweepAngle = 28f,
+            color = Color.White.copy(alpha = 0.10f),
+            startAngle = 28f,
+            sweepAngle = 34f,
             useCenter = true,
             topLeft = Offset.Zero,
             size = Size(size.width, size.height),
         )
         drawArc(
             color = Color.White.copy(alpha = 0.05f),
-            startAngle = 210f,
-            sweepAngle = 26f,
+            startAngle = 72f,
+            sweepAngle = 18f,
             useCenter = true,
             topLeft = Offset.Zero,
             size = Size(size.width, size.height),
+        )
+        drawArc(
+            color = Color.White.copy(alpha = 0.08f),
+            startAngle = 200f,
+            sweepAngle = 36f,
+            useCenter = true,
+            topLeft = Offset.Zero,
+            size = Size(size.width, size.height),
+        )
+        // A soft radial highlight to sell the vinyl surface.
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.05f), Color.Transparent),
+                center = Offset(size.width * 0.32f, size.height * 0.28f),
+                radius = radius * 0.55f,
+            ),
+            radius = radius * 0.55f,
+            center = Offset(size.width * 0.32f, size.height * 0.28f),
         )
     }
 }
@@ -786,16 +821,15 @@ private fun TonearmDrawing() {
     Canvas(Modifier.fillMaxSize()) {
         val sx = size.width / 64f
         val sy = size.height / 128f
-        drawCircle(
-            color = Color(0xFF2A2A2A),
-            radius = 13f * sx,
-            center = Offset(38f * sx, 20f * sy),
-            style = Stroke(width = 1.5.dp.toPx()),
-        )
-        drawCircle(color = CinemaTokens.Coral, radius = 5f * sx, center = Offset(38f * sx, 20f * sy))
+        val pivot = Offset(38f * sx, 20f * sy)
+        // Pivot base.
+        drawCircle(color = Color(0xFF2A2A2A), radius = 13f * sx, center = pivot)
+        drawCircle(color = Color(0xFF5E5852), radius = 13f * sx, center = pivot, style = Stroke(width = 1.5.dp.toPx()))
+        drawCircle(color = CinemaTokens.Coral, radius = 5f * sx, center = pivot)
+        // Arm.
         drawLine(
             color = CinemaTokens.Muted,
-            start = Offset(38f * sx, 20f * sy),
+            start = pivot,
             end = Offset(26f * sx, 88f * sy),
             strokeWidth = 3.5.dp.toPx(),
             cap = StrokeCap.Round,
@@ -807,10 +841,21 @@ private fun TonearmDrawing() {
             strokeWidth = 3.5.dp.toPx(),
             cap = StrokeCap.Round,
         )
-        drawRect(
-            color = CinemaTokens.Coral,
-            topLeft = Offset(12f * sx, 100f * sy),
-            size = Size(10f * sx, 16f * sy),
-        )
+        // Headshell/cartridge (rotated like reference) + needle tip.
+        rotate(degrees = 24f, pivot = Offset(12f * sx, 100f * sy)) {
+            drawRoundRect(
+                color = CinemaTokens.Coral,
+                topLeft = Offset(12f * sx, 100f * sy),
+                size = Size(10f * sx, 16f * sy),
+                cornerRadius = CornerRadius(2f * sx, 2f * sx),
+            )
+            drawLine(
+                color = Color(0xFFF5F1EB),
+                start = Offset(17f * sx, 115f * sy),
+                end = Offset(16f * sx, 122f * sy),
+                strokeWidth = 1.2.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+        }
     }
 }

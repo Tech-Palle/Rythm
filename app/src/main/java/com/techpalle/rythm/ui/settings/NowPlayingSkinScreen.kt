@@ -65,6 +65,8 @@ fun NowPlayingSkinScreen(
     positionMs: State<Long>,
     durationMs: Long,
     upNextTitle: String?,
+    selectedSkinName: String = PlayerSkin.FULL_BLEED.name,
+    onApplySkin: (String) -> Unit = {},
     onBack: () -> Unit,
 ) {
     val animationsEnabled = rememberAnimationsEnabled()
@@ -72,8 +74,9 @@ fun NowPlayingSkinScreen(
     LaunchedEffect(isPlaying) { previewPlaying = isPlaying }
 
     val skins = PlayerSkin.entries
+    val selectedSkin = skins.firstOrNull { it.name == selectedSkinName } ?: PlayerSkin.FULL_BLEED
     val pagerState = rememberPagerState(
-        initialPage = DEFAULT_SKIN_INDEX,
+        initialPage = skins.indexOf(selectedSkin).coerceAtLeast(0),
         pageCount = { skins.size },
     )
     val activeSkin = skins[pagerState.currentPage.coerceIn(skins.indices)]
@@ -251,8 +254,9 @@ fun NowPlayingSkinScreen(
                     lineHeight = 30.sp,
                 )
                 Spacer(Modifier.width(8.dp))
+                val isApplied = activeSkin.name == selectedSkinName
                 val badge = when {
-                    activeSkin.isDefault -> stringResource(R.string.skin_badge_active)
+                    isApplied -> stringResource(R.string.skin_badge_active)
                     activeSkin == PlayerSkin.VINYL -> stringResource(R.string.skin_badge_new)
                     else -> stringResource(R.string.skin_badge_preview)
                 }
@@ -278,10 +282,13 @@ fun NowPlayingSkinScreen(
                 maxLines = 2,
             )
             Spacer(Modifier.height(14.dp))
+            val isApplied = activeSkin.name == selectedSkinName
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(CinemaTokens.Coral, CircleShape)
+                    .background(if (isApplied) CinemaTokens.Slate else CinemaTokens.Coral, CircleShape)
+                    .border(1.dp, if (isApplied) CinemaTokens.Coral.copy(alpha = 0.45f) else CinemaTokens.Coral, CircleShape)
+                    .clickable { onApplySkin(activeSkin.name) }
                     .padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
@@ -289,17 +296,17 @@ fun NowPlayingSkinScreen(
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
-                    tint = CinemaTokens.Obsidian,
+                    tint = if (isApplied) CinemaTokens.Coral else CinemaTokens.Obsidian,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (activeSkin.isDefault) {
+                    text = if (isApplied) {
                         stringResource(R.string.skin_style_is_active, stringResource(activeSkin.titleRes))
                     } else {
                         stringResource(R.string.skin_use_style, stringResource(activeSkin.titleRes))
                     },
-                    color = CinemaTokens.Obsidian,
+                    color = if (isApplied) CinemaTokens.Ivory else CinemaTokens.Obsidian,
                     fontFamily = OutfitFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,

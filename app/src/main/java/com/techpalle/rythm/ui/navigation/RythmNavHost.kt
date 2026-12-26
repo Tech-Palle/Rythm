@@ -178,6 +178,8 @@ fun RythmNavHost(
     songById: (Long) -> Song?,
     positionMs: State<Long>,
     sleepTimerState: SleepTimerState,
+    playerSkinName: String = "FULL_BLEED",
+    onSetPlayerSkin: (String) -> Unit = {},
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -188,6 +190,7 @@ fun RythmNavHost(
         NowPlayingStyleRoute::class,
     )
     val showTabBar = hideTabBarRoutes.none { currentDestination?.hasRoute(it) == true }
+    val showMiniPlayer = currentDestination?.hasRoute(NowPlayingStyleRoute::class) != true
 
     val selectedTopLevel = TOP_LEVEL.firstOrNull { item ->
         currentDestination?.hierarchy?.any { it.hasRoute(item.route::class) } == true
@@ -565,6 +568,8 @@ fun RythmNavHost(
                                 positionMs = positionMs,
                                 durationMs = playerState.durationMs,
                                 upNextTitle = skinWindow.next?.title,
+                                selectedSkinName = playerSkinName,
+                                onApplySkin = onSetPlayerSkin,
                                 onBack = { navController.popBackStackSafely() },
                             )
                         }
@@ -603,6 +608,8 @@ fun RythmNavHost(
                 onToggleFavourite = onToggleFavourite,
                 sleepTimerState = sleepTimerState,
                 bottomBarHeightPx = miniBottomBarHeightPx,
+                showMiniPlayer = showMiniPlayer,
+                playerSkinName = playerSkinName,
                 onExpandedChange = { playerExpanded = it },
                 onTrackOptions = { playerState.currentSong?.let { optionsSongId = it.id } },
             )

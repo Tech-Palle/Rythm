@@ -85,6 +85,8 @@ fun PlayerSheet(
     sleepTimerState: SleepTimerState = SleepTimerState.Off,
     bottomBarHeightPx: Float = 0f,
     miniCollapse: Float = 0f,
+    showMiniPlayer: Boolean = true,
+    playerSkinName: String = "FULL_BLEED",
     onExpandedChange: (Boolean) -> Unit = {},
     onTrackOptions: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -146,8 +148,8 @@ fun PlayerSheet(
         val frameState = remember(geometry) { derivedStateOf { geometry.frameAt(morph.progress) } }
         val frame = remember(frameState) { { frameState.value } }
         val composeExpanded by remember { derivedStateOf { morph.progress > 0f } }
-        val showMini by remember {
-            derivedStateOf { morph.progress < PlayerGestureConfig.MINI_CONTENT_FADE_END + 0.03f }
+        val showMini by remember(showMiniPlayer) {
+            derivedStateOf { showMiniPlayer && morph.progress < PlayerGestureConfig.MINI_CONTENT_FADE_END + 0.03f }
         }
         val backEnabled by remember { derivedStateOf { morph.progress > 0.5f } }
         val tapExpandEnabled by remember {
@@ -284,18 +286,31 @@ fun PlayerSheet(
                                 .fillMaxSize()
                                 .playerPage(frame, alpha = { frame().expandedAlpha }),
                         ) {
-                            NowPlayingContent(
-                                state = state,
-                                artworkSwipe = artworkSwipe,
-                                onMoreOptions = onTrackOptions,
-                                positionMs = positionMs,
-                                onEvent = onEvent,
-                                isFavourite = isFavourite,
-                                onToggleFavourite = onToggleFavourite,
-                                sleepTimerState = sleepTimerState,
-                                onCollapse = morph::collapse,
-                                geometry = geometry,
-                            )
+                            if (playerSkinName == "FULL_BLEED") {
+                                NowPlayingContent(
+                                    state = state,
+                                    artworkSwipe = artworkSwipe,
+                                    onMoreOptions = onTrackOptions,
+                                    positionMs = positionMs,
+                                    onEvent = onEvent,
+                                    isFavourite = isFavourite,
+                                    onToggleFavourite = onToggleFavourite,
+                                    sleepTimerState = sleepTimerState,
+                                    onCollapse = morph::collapse,
+                                    geometry = geometry,
+                                )
+                            } else {
+                                com.techpalle.rythm.ui.settings.SkinnedNowPlayingContent(
+                                    skinName = playerSkinName,
+                                    state = state,
+                                    positionMs = positionMs,
+                                    onEvent = onEvent,
+                                    isFavourite = isFavourite,
+                                    onToggleFavourite = onToggleFavourite,
+                                    onMoreOptions = onTrackOptions,
+                                    onCollapse = morph::collapse,
+                                )
+                            }
                         }
                     }
                 }
