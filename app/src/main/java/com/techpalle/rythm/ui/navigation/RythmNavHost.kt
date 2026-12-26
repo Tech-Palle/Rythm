@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -83,6 +84,7 @@ import com.techpalle.rythm.ui.playlists.PlaylistScreen
 import com.techpalle.rythm.ui.playlists.PlaylistUiState
 import com.techpalle.rythm.ui.search.SearchEvent
 import com.techpalle.rythm.ui.search.SearchScreen
+import com.techpalle.rythm.ui.settings.SettingsScreen
 import com.techpalle.rythm.ui.search.SearchUiState
 import com.techpalle.rythm.ui.components.HideOnScrollController
 import com.techpalle.rythm.ui.components.LocalAddToQueue
@@ -94,6 +96,7 @@ import kotlinx.serialization.Serializable
 @Serializable private object LibraryRoute
 @Serializable private object PlaylistsRoute
 @Serializable private object FavouritesRoute
+@Serializable private object SettingsRoute
 @Serializable private object SearchRoute
 @Serializable private data class PlaylistDetailRoute(val playlistId: Long)
 @Serializable private data class AlbumDetailRoute(val id: Long)
@@ -111,6 +114,7 @@ private val TOP_LEVEL = listOf(
     TopLevel(LibraryRoute, R.string.library_title, Icons.Filled.Home),
     TopLevel(PlaylistsRoute, R.string.playlists_title, Icons.Filled.List),
     TopLevel(FavouritesRoute, R.string.favourites_title, Icons.Filled.Favorite),
+    TopLevel(SettingsRoute, R.string.settings_title, Icons.Filled.Settings),
 )
 
 private const val NAV_ANIM_MS = 250
@@ -539,6 +543,9 @@ fun RythmNavHost(
                                 currentSongId = playerState.currentSong?.id,
                                 isPlaying = playerState.isPlaying,
                             )
+                        }
+                        composable<SettingsRoute> {
+                            SettingsScreen()
                         }
                         composable<SearchRoute> {
                             SearchScreen(
