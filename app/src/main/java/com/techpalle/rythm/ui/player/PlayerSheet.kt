@@ -1,7 +1,13 @@
 package com.techpalle.rythm.ui.player
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -33,8 +39,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -265,19 +273,27 @@ fun PlayerSheet(
                 // landscape layout identical: landscape draws its opaque page background under
                 // the square cover, portrait draws the cover under the transparent page.
                 val artworkLayer: @Composable () -> Unit = {
-                    SharedArtwork(
-                        artworkUri = song.artworkUri,
-                        window = window,
-                        swipe = artworkSwipe,
-                        requestSizePx = artworkRequestSizePx(geometry.expandedArtSize),
-                        frame = frame,
-                        isPortrait = !geometry.isLandscape,
-                        fallbackColor = if (geometry.isLandscape) {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        } else {
-                            CinemaTokens.Graphite
-                        },
-                    )
+                    if (playerSkinName == "VINYL") {
+                        VinylSharedArtwork(
+                            artworkUri = song.artworkUri,
+                            playing = state.isPlaying,
+                            frame = frame,
+                        )
+                    } else {
+                        SharedArtwork(
+                            artworkUri = song.artworkUri,
+                            window = window,
+                            swipe = artworkSwipe,
+                            requestSizePx = artworkRequestSizePx(geometry.expandedArtSize),
+                            frame = frame,
+                            isPortrait = !geometry.isLandscape,
+                            fallbackColor = if (geometry.isLandscape) {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            } else {
+                                CinemaTokens.Graphite
+                            },
+                        )
+                    }
                 }
                 val pageLayer: @Composable () -> Unit = {
                     if (composeExpanded) {
@@ -286,7 +302,8 @@ fun PlayerSheet(
                                 .fillMaxSize()
                                 .playerPage(frame, alpha = { frame().expandedAlpha }),
                         ) {
-                            if (playerSkinName == "FULL_BLEED") {
+                            if (playerSkinName == "FULL_BLEED" || playerSkinName == "VINYL") {
+                                // VINYL uses the default Now Playing UI; only artwork is replaced.
                                 NowPlayingContent(
                                     state = state,
                                     artworkSwipe = artworkSwipe,
@@ -456,5 +473,99 @@ private fun SharedArtwork(
                 .graphicsLayer { translationX = swipe.offsetPx }
                 .background(fallbackColor),
         )
+    }
+}
+
+@Composable
+private fun VinylSharedArtwork(
+    artworkUri: String?,
+    playing: Boolean,
+    frame: () -> PlayerFrame,
+) {
+    val animationsEnabled = com.techpalle.rythm.ui.theme.rememberAnimationsEnabled()
+    val rotation = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(playing, animationsEnabled) {
+        if (!playing || !animationsEnabled) {
+            rotation.stop()
+            return@LaunchedEffect
+        }
+        rotation.animateTo(
+            targetValue = rotation.value + 360f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(7000, easing = androidx.compose.animation.core.LinearEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+            ),
+        )
+    }
+    val angle = rotation.value
+    Box(Modifier.fillMaxSize()) {
+        val artModifier = Modifier
+            .playerArt(frame)
+            .graphicsLayer {
+                shadowElevation = 18.dp.toPx() * frame().progress
+                ambientShadowColor = Color.Black.copy(alpha = 0.25f)
+                spotShadowColor = Color.Black.copy(alpha = 0.25f)
+                shape = CircleShape
+                clip = false
+            }
+        Box(artModifier, contentAlignment = Alignment.Center) {
+            // Plinth
+            Box(Modifier.fillMaxSize().background(CinemaTokens.Graphite, CircleShape).border(1.dp, CinemaTokens.DarkBorder.copy(alpha = 0.4f), CircleShape))
+            // Disc
+            Box(
+                modifier = Modifier
+                    .fillMaxSize(0.93f)
+                    .graphicsLayer { rotationZ = angle }
+                    .clip(CircleShape)
+                    .background(Color(0xFF111111))
+                    .border(1.dp, Color.Black, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val radius = size.minDimension / 2f
+                    drawCircle(color = Color(0xFF101010), radius = radius)
+                    var r = radius * 0.30f
+                    var i = 0
+                    while (r < radius * 0.985f) {
+                        val groove = when (i % 4) { 0 -> Color(0xFF1A1A1A); 1 -> Color(0xFF141414); 2 -> Color(0xFF202020); else -> Color(0xFF121212) }
+                        drawCircle(color = groove, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+                        r += 3.dp.toPx(); i++
+                    }
+                    drawCircle(color = Color.White.copy(alpha = 0.06f), radius = radius * 0.295f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+                    drawArc(color = Color.White.copy(alpha = 0.10f), startAngle = 28f, sweepAngle = 34f, useCenter = true, topLeft = Offset.Zero, size = size)
+                    drawArc(color = Color.White.copy(alpha = 0.08f), startAngle = 200f, sweepAngle = 36f, useCenter = true, topLeft = Offset.Zero, size = size)
+                    drawCircle(brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), center = Offset(size.width * 0.32f, size.height * 0.28f), radius = radius * 0.55f), radius = radius * 0.55f, center = Offset(size.width * 0.32f, size.height * 0.28f))
+                }
+                Box(Modifier.fillMaxSize(0.38f).clip(CircleShape).border(2.dp, CinemaTokens.Coral.copy(alpha = 0.72f), CircleShape)) {
+                    com.techpalle.rythm.ui.components.SongArtwork(artworkUri = artworkUri, contentDescription = null, modifier = Modifier.fillMaxSize())
+                }
+                Box(Modifier.fillMaxSize(0.05f).background(CinemaTokens.Graphite, CircleShape).border(1.dp, CinemaTokens.DarkBorder, CircleShape))
+            }
+            // Tonearm overlay
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 6.dp)
+                    .fillMaxSize(0.28f)
+                    .graphicsLayer {
+                        rotationZ = if (playing) 16f else -4f
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.6f, 0.15f)
+                    }
+            ) {
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val sx = size.width / 64f; val sy = size.height / 128f
+                    val pivot = Offset(38f * sx, 20f * sy)
+                    drawCircle(color = Color(0xFF2A2A2A), radius = 13f * sx, center = pivot)
+                    drawCircle(color = Color(0xFF5E5852), radius = 13f * sx, center = pivot, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+                    drawCircle(color = CinemaTokens.Coral, radius = 5f * sx, center = pivot)
+                    drawLine(color = CinemaTokens.Muted, start = pivot, end = Offset(26f * sx, 88f * sy), strokeWidth = 3.5.dp.toPx(), cap = StrokeCap.Round)
+                    drawLine(color = CinemaTokens.Muted, start = Offset(26f * sx, 88f * sy), end = Offset(18f * sx, 104f * sy), strokeWidth = 3.5.dp.toPx(), cap = StrokeCap.Round)
+                    rotate(degrees = 24f, pivot = Offset(12f * sx, 100f * sy)) {
+                        drawRoundRect(color = CinemaTokens.Coral, topLeft = Offset(12f * sx, 100f * sy), size = Size(10f * sx, 16f * sy), cornerRadius = CornerRadius(2f * sx, 2f * sx))
+                        drawLine(color = Color(0xFFF5F1EB), start = Offset(17f * sx, 115f * sy), end = Offset(16f * sx, 122f * sy), strokeWidth = 1.2.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                }
+            }
+        }
     }
 }

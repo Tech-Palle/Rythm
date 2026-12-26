@@ -95,7 +95,8 @@ fun SkinnedNowPlayingContent(
 
     Box(modifier = Modifier.fillMaxSize().background(CinemaTokens.Obsidian)) {
         when (skin) {
-            PlayerSkin.CINEMA -> {
+            PlayerSkin.CINEMA, PlayerSkin.VINYL -> {
+                // Same Cinema backdrop for Vinyl; only the hero artwork differs.
                 SongArtwork(
                     artworkUri = song.artworkUri,
                     contentDescription = null,
@@ -110,7 +111,7 @@ fun SkinnedNowPlayingContent(
                     )
                 )
             }
-            PlayerSkin.CLASSIC, PlayerSkin.VINYL -> {
+            PlayerSkin.CLASSIC -> {
                 Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian))
             }
             PlayerSkin.FULL_BLEED -> Unit
@@ -136,7 +137,12 @@ fun SkinnedNowPlayingContent(
             Spacer(Modifier.height(18.dp))
 
             when (skin) {
-                PlayerSkin.VINYL -> VinylNowPlayingHero(artworkUri = song.artworkUri, playing = state.isPlaying)
+                PlayerSkin.VINYL -> {
+                    // Same slot as Cinema artwork, but vinyl disc replaces the artwork.
+                    Box(Modifier.size(280.dp), contentAlignment = Alignment.Center) {
+                        VinylNowPlayingHero(artworkUri = song.artworkUri, playing = state.isPlaying)
+                    }
+                }
                 PlayerSkin.CINEMA -> Box(Modifier.size(280.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, CinemaTokens.GlassBorder, RoundedCornerShape(18.dp))) {
                     SongArtwork(song.artworkUri, contentDescription = song.title, modifier = Modifier.fillMaxSize())
                 }
@@ -235,19 +241,19 @@ private fun VinylNowPlayingHero(artworkUri: String?, playing: Boolean) {
         label = "vinylHeroRot",
     )
     val angle = if (playing && animationsEnabled) rotation else 0f
-    Box(modifier = Modifier.size(300.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(292.dp).background(CinemaTokens.Graphite, CircleShape).border(1.dp, CinemaTokens.DarkBorder.copy(alpha = 0.4f), CircleShape))
+    Box(modifier = Modifier.size(280.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(272.dp).background(CinemaTokens.Graphite, CircleShape).border(1.dp, CinemaTokens.DarkBorder.copy(alpha = 0.4f), CircleShape))
         Box(
-            modifier = Modifier.size(272.dp).graphicsLayer { rotationZ = angle }.clip(CircleShape).background(Color(0xFF111111)).border(1.dp, Color.Black, CircleShape),
+            modifier = Modifier.size(252.dp).graphicsLayer { rotationZ = angle }.clip(CircleShape).background(Color(0xFF111111)).border(1.dp, Color.Black, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             VinylGroovesStatic()
-            Box(Modifier.size(104.dp).clip(CircleShape).border(2.dp, CinemaTokens.Coral.copy(alpha = 0.72f), CircleShape)) {
+            Box(Modifier.size(96.dp).clip(CircleShape).border(2.dp, CinemaTokens.Coral.copy(alpha = 0.72f), CircleShape)) {
                 SongArtwork(artworkUri, contentDescription = null, modifier = Modifier.fillMaxSize())
             }
-            Box(Modifier.size(14.dp).background(CinemaTokens.Graphite, CircleShape).border(1.dp, CinemaTokens.DarkBorder, CircleShape))
+            Box(Modifier.size(12.dp).background(CinemaTokens.Graphite, CircleShape).border(1.dp, CinemaTokens.DarkBorder, CircleShape))
         }
-        Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp).size(width = 72.dp, height = 150.dp).graphicsLayer {
+        Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 8.dp).size(width = 68.dp, height = 140.dp).graphicsLayer {
             rotationZ = if (playing) 16f else -4f
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.6f, 0.15f)
         }) {
