@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,6 +33,9 @@ import com.techpalle.rythm.ui.components.glassSurface
 import com.techpalle.rythm.ui.theme.OutfitFamily
 import com.techpalle.rythm.ui.theme.SpaceMonoFamily
 import com.techpalle.rythm.ui.theme.libraryPalette
+
+/** Nominal height (36dp controls + 10dp vertical padding); content pads by this under the overlay bar. */
+val LibraryActionHeaderHeight = 56.dp
 
 /** Count on the left, Play all / Shuffle pills and the glass sort button on the right. */
 @Composable
@@ -94,6 +98,7 @@ fun LibraryActionHeader(
                         highlightColor = palette.glassHighlight,
                         elevation = 0.dp,
                     )
+                    .clip(CircleShape)
                     .clickable(onClick = onToggleView),
                 contentAlignment = Alignment.Center,
             ) {
@@ -118,6 +123,7 @@ fun LibraryActionHeader(
                     highlightColor = palette.glassHighlight,
                     elevation = 0.dp,
                 )
+                .clip(CircleShape)
                 .clickable(onClick = onOpenSort),
             contentAlignment = Alignment.Center,
         ) {
@@ -150,6 +156,8 @@ private fun ActionPill(
                 highlightColor = palette.glassHighlight,
                 elevation = 0.dp,
             )
+            // Clip before clickable so the ripple follows the pill instead of its bounding box.
+            .clip(shape)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

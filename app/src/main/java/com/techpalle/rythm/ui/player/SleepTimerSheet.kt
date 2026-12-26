@@ -133,9 +133,9 @@ fun SleepTimerSheet(
                 .fillMaxWidth()
                 .sheetOutline(CinemaTokens.DarkBorder)
                 .padding(horizontal = CinemaTokens.PageMargin)
-                .padding(top = 8.dp, bottom = 16.dp)
+                .padding(top = 10.dp, bottom = 20.dp)
                 .verticalScroll(rememberScrollState())
-            .bottomOverscrollStretch(),
+                .bottomOverscrollStretch(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Sheet grabber (the ModalBottomSheet drag gesture still works).
@@ -156,9 +156,17 @@ fun SleepTimerSheet(
             SleepTimerDial(
                 minutes = minutes,
                 durationLabel = formatSleepDuration(minutes, minutePattern, hourPattern, hourMinutePattern),
-                stopsAtLabel = stopTime,
                 onMinutesChange = { minutes = it },
                 modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+            // "Stops at" lives below the dial (not inside it) so long/large-font
+            // labels never collide with the duration and can wrap across the sheet.
+            Text(
+                text = stopTime,
+                style = CinemaTokens.Clock,
+                color = CinemaTokens.Coral,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
 
             Row(
@@ -224,7 +232,6 @@ fun SleepTimerSheet(
 private fun SleepTimerDial(
     minutes: Int,
     durationLabel: String,
-    stopsAtLabel: String,
     onMinutesChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -308,11 +315,7 @@ private fun SleepTimerDial(
                 text = durationLabel,
                 style = CinemaTokens.SleepTimerHeadline,
                 color = CinemaTokens.Ivory,
-            )
-            Text(
-                text = stopsAtLabel,
-                style = CinemaTokens.Clock,
-                color = CinemaTokens.Coral,
+                textAlign = TextAlign.Center,
             )
         }
     }

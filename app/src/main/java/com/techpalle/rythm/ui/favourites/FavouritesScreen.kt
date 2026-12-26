@@ -301,58 +301,17 @@ fun FavouritesScreen(
     )
 }
 
-/** Dark header: square waveform mark, Playfair title, circular search button. */
+/** Shared top header matching the Library screen. */
 @Composable
 private fun FavouritesHeader(
     onSearchClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(screenPalette().surface)
-                .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                listOf(10.dp, 18.dp, 26.dp, 14.dp).forEach { barHeight ->
-                    Box(
-                        modifier = Modifier
-                            .size(width = 3.dp, height = barHeight)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(screenPalette().accent),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = stringResource(R.string.favourites_title),
-            style = StitchType.screenTitle,
-            color = screenPalette().primaryText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        GlassIconButton(
-            icon = Icons.Filled.Search,
-            contentDescription = stringResource(R.string.search),
-            onClick = onSearchClick,
-            size = 48.dp,
-            iconSize = 20.dp,
-        )
-    }
+    com.techpalle.rythm.ui.library.LibraryHeader(
+        title = stringResource(R.string.favourites_title),
+        onSearchClick = onSearchClick,
+        modifier = modifier,
+    )
 }
 
 /** Favourites sort: staged selection with Apply/Cancel via the shared sheet. */

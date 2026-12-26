@@ -631,6 +631,7 @@ private fun GlassIconButton(
     Box(
         modifier = Modifier
             .size(CinemaTokens.GlassTouchSize)
+            .clip(shape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1699,11 +1700,18 @@ private fun CollapseKnob(
     isLandscape: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    // Full-width hit strip for the tiny knob: no rectangular ripple that would
+    // contradict the small rounded handle visual; the tap still collapses.
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier
             .fillMaxWidth()
             .height(NowPlayingTokens.KnobTouchHeight)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Box(

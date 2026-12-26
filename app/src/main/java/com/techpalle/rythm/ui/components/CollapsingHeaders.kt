@@ -7,20 +7,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -29,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
-import com.techpalle.rythm.ui.motion.MotionLogic
 import com.techpalle.rythm.ui.theme.PlayfairDisplayFamily
 import com.techpalle.rythm.ui.theme.libraryPalette
 import com.techpalle.rythm.ui.theme.screenPalette
@@ -94,28 +87,21 @@ fun LargeTitleHeader(
 }
 
 /**
- * Pinned detail top bar. Back and overflow never move. The bar title fades in and rises only
- * during the handoff range; the big title below the artwork fades out over the same range.
+ * Pinned detail top bar for Album / Artist / Genre / Folder-Files details.
+ * Only the back button and an optional overflow stay pinned; the large title
+ * in the scrolling header remains the single title on these screens, so no
+ * collapsed title appears beside the back button.
  */
 @Composable
 fun DetailTopBar(
-    title: String,
-    fraction: () -> Float,
     onBack: () -> Unit,
     onOverflow: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    reducedMotion: Boolean = false,
-    // Owner feedback: the title reads beside the back arrow. One flag, one line to revert.
-    centeredTitle: Boolean = false,
 ) {
-    val palette = screenPalette()
-    val density = LocalDensity.current.density
     Row(
         modifier
             .fillMaxWidth()
             .height(HeaderSpacing.HEADER_HEIGHT_DP.dp)
-            // No bar background or divider: the album name floats alone, no box
-            // around it (owner feedback; supersedes the surface scrim of E6).
             .padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -125,26 +111,7 @@ fun DetailTopBar(
             onClick = onBack,
             size = 48.dp,
         )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            title,
-            color = palette.primaryText,
-            fontFamily = PlayfairDisplayFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 20.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = if (centeredTitle) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
-            modifier = Modifier
-                .weight(1f)
-                .graphicsLayer {
-                    // Alpha + rise only: no scale, so the handoff never wobbles.
-                    val f = fraction()
-                    alpha = MotionLogic.barTitleAlpha(f)
-                    translationY = MotionLogic.barTitleOffsetDp(f) * density
-                }
-                .semantics { heading() },
-        )
+        Spacer(Modifier.weight(1f))
         if (onOverflow != null) {
             GlassIconButton(
                 icon = Icons.Filled.MoreVert,
@@ -152,8 +119,6 @@ fun DetailTopBar(
                 onClick = onOverflow,
                 size = 48.dp,
             )
-        } else {
-            Spacer(Modifier.width(48.dp))
         }
     }
 }

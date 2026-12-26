@@ -1,8 +1,11 @@
 ﻿package com.techpalle.rythm.ui.library
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -56,12 +59,15 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
@@ -69,10 +75,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.border
@@ -80,6 +90,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -93,6 +104,8 @@ import com.techpalle.rythm.ui.components.RythmScreenScaffold
 import com.techpalle.rythm.ui.library.LibraryTabStrip
 import com.techpalle.rythm.ui.components.LocalAddToQueue
 import com.techpalle.rythm.ui.components.DetailTopBar
+import com.techpalle.rythm.ui.components.HideOnScrollController
+import com.techpalle.rythm.ui.components.hideOnScrollConnection
 import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.AlphabetFastScroller
@@ -286,9 +299,71 @@ private fun LibraryHome(
             else (activeListState.firstVisibleItemScrollOffset / 220f).coerceIn(0f, 1f)
         }
     }
+
+    // Action bar hide-on-scroll: same non-consuming state machine as the host bottom nav.
+    // The bar overlays the pager and only slides/fades; the list viewport never resizes.
+    val actionBarController = remember { HideOnScrollController() }
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val albumViewModeState = rememberUpdatedState(state.albumViewMode)
+    var actionBarHeightPx by remember { mutableIntStateOf(0) }
+    val actionBarHeight = if (actionBarHeightPx > 0) {
+        with(density) { actionBarHeightPx.toDp() }
+    } else {
+        LibraryActionHeaderHeight
+    }
+    val actionBarFraction by animateFloatAsState(
+        targetValue = if (actionBarController.visible) 1f else 0f,
+        animationSpec = tween(durationMillis = 280),
+        label = "libraryActionBarFraction",
+    )
+    val actionBarAtTopState = remember {
+        derivedStateOf {
+            when (pagerState.currentPage) {
+                0 -> songsListState.firstVisibleItemIndex == 0 &&
+                    songsListState.firstVisibleItemScrollOffset == 0
+                1 -> if (albumViewModeState.value == LibraryViewMode.GRID) {
+                    albumsGridState.firstVisibleItemIndex == 0 &&
+                        albumsGridState.firstVisibleItemScrollOffset == 0
+                } else {
+                    albumsListState.firstVisibleItemIndex == 0 &&
+                        albumsListState.firstVisibleItemScrollOffset == 0
+                }
+                2 -> artistsListState.firstVisibleItemIndex == 0 &&
+                    artistsListState.firstVisibleItemScrollOffset == 0
+                3 -> genresGridState.firstVisibleItemIndex == 0 &&
+                    genresGridState.firstVisibleItemScrollOffset == 0
+                else -> foldersListState.firstVisibleItemIndex == 0 &&
+                    foldersListState.firstVisibleItemScrollOffset == 0
+            }
+        }
+    }
+    val actionBarAtTop by actionBarAtTopState
+    val actionBarNestedScroll = remember(actionBarController, density) {
+        hideOnScrollConnection(
+            controller = actionBarController,
+            density = density,
+            atTop = { actionBarAtTopState.value },
+            // Never hide for touch exploration / TalkBack users.
+            accessibilityEnabled = {
+                val am = context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE)
+                    as? android.view.accessibility.AccessibilityManager
+                am?.isTouchExplorationEnabled == true
+            },
+        )
+    }
+    // A new tab or non-scrollable content always shows the bar again.
     LaunchedEffect(pagerState.settledPage) {
+        actionBarController.show()
         val page = pagerState.settledPage
         if (page != state.tab) onEvent(LibraryEvent.SelectTab(page))
+    }
+    LaunchedEffect(actionBarAtTop) {
+        if (actionBarAtTop) actionBarController.show()
+    }
+    val hasScrollableContent = state.permissionGranted && state.songs.isNotEmpty()
+    LaunchedEffect(hasScrollableContent) {
+        if (!hasScrollableContent) actionBarController.show()
     }
 
     Column(Modifier.fillMaxSize().background(palette.background)) {
@@ -324,28 +399,12 @@ private fun LibraryHome(
                 onEvent(LibraryEvent.SelectTab(page))
             },
         )
-        LibraryActionHeader(
-            countText = countText,
-            onOpenSort = { showSortSheet = true },
-            onPlayAll = if (tab == LibraryTab.SONGS) {
-                { onPlayAll(songs, QueueSource.LIBRARY) }
-            } else {
-                null
-            },
-            onShuffle = if (tab == LibraryTab.SONGS) {
-                { onShuffleAllLibrary(songs) }
-            } else {
-                null
-            },
-            viewMode = if (tab == LibraryTab.ALBUMS) state.albumViewMode else null,
-            onToggleView = if (tab == LibraryTab.ALBUMS) {
-                { onEvent(LibraryEvent.ToggleAlbumView) }
-            } else {
-                null
-            },
-        )
-
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clipToBounds()
+                .nestedScroll(actionBarNestedScroll),
+        ) {
             when {
                 !state.permissionGranted -> PermissionDenied(onOpenSettings)
                 state.isLoading && state.songs.isEmpty() -> Loading()
@@ -371,7 +430,15 @@ private fun LibraryHome(
                             },
                     ) {
                         when (page) {
-                            0 -> SongList(songs, onSongClick, handlers, currentSongId, isPlaying, songsListState)
+                            0 -> SongList(
+                                songs,
+                                onSongClick,
+                                handlers,
+                                currentSongId,
+                                isPlaying,
+                                songsListState,
+                                topContentPadding = actionBarHeight,
+                            )
                             1 -> Crossfade(targetState = state.albumViewMode, label = "albumsView") { mode ->
                                 when (mode) {
                                     LibraryViewMode.GRID -> AlbumGrid(
@@ -384,6 +451,7 @@ private fun LibraryHome(
                                             if (albumSongs.isNotEmpty()) onSongClick(albumSongs.first(), albumSongs, QueueSource.ALBUM)
                                         },
                                         gridState = albumsGridState,
+                                        topContentPadding = actionBarHeight,
                                     ) { onEvent(LibraryEvent.OpenAlbum(it)) }
                                     LibraryViewMode.LIST -> AlbumList(
                                         albums = albums,
@@ -391,6 +459,7 @@ private fun LibraryHome(
                                         currentSongId = currentSongId,
                                         isPlaying = isPlaying,
                                         listState = albumsListState,
+                                        topContentPadding = actionBarHeight,
                                         onPlayAlbum = { album ->
                                             val albumSongs = songs.filter { it.albumId == album.id }
                                             if (albumSongs.isNotEmpty()) onSongClick(albumSongs.first(), albumSongs, QueueSource.ALBUM)
@@ -398,9 +467,21 @@ private fun LibraryHome(
                                     ) { onEvent(LibraryEvent.OpenAlbum(it)) }
                                 }
                             }
-                            2 -> ArtistList(artists, artistsListState) { onEvent(LibraryEvent.OpenArtist(it)) }
-                            3 -> GenreList(genres, genresGridState) { onEvent(LibraryEvent.OpenGenre(it)) }
-                            4 -> FolderList(state.folders, foldersListState) { onEvent(LibraryEvent.OpenFolder(it)) }
+                            2 -> ArtistList(
+                                artists,
+                                artistsListState,
+                                topContentPadding = actionBarHeight,
+                            ) { onEvent(LibraryEvent.OpenArtist(it)) }
+                            3 -> GenreList(
+                                genres,
+                                genresGridState,
+                                topContentPadding = actionBarHeight,
+                            ) { onEvent(LibraryEvent.OpenGenre(it)) }
+                            4 -> FolderList(
+                                state.folders,
+                                foldersListState,
+                                topContentPadding = actionBarHeight,
+                            ) { onEvent(LibraryEvent.OpenFolder(it)) }
                         }
 
                         val tab = LibraryTab.fromIndex(page)
@@ -422,15 +503,48 @@ private fun LibraryHome(
                             Unit
                         }
                         when (tab) {
-                            LibraryTab.SONGS -> NameFastScrollerRail(songs, { it.title }, choice.key, choice.ascending, jump)
-                            LibraryTab.ALBUMS -> NameFastScrollerRail(albums, { it.title }, choice.key, choice.ascending, jump)
-                            LibraryTab.ARTISTS -> NameFastScrollerRail(artists, { it.name }, choice.key, choice.ascending, jump)
-                            LibraryTab.GENRES -> NameFastScrollerRail(genres, { it.name }, choice.key, choice.ascending, jump)
-                            LibraryTab.FOLDERS -> NameFastScrollerRail(state.folders, { it.name }, choice.key, choice.ascending, jump)
+                            LibraryTab.SONGS -> NameFastScrollerRail(songs, { it.title }, choice.key, choice.ascending, actionBarHeight, jump)
+                            LibraryTab.ALBUMS -> NameFastScrollerRail(albums, { it.title }, choice.key, choice.ascending, actionBarHeight, jump)
+                            LibraryTab.ARTISTS -> NameFastScrollerRail(artists, { it.name }, choice.key, choice.ascending, actionBarHeight, jump)
+                            LibraryTab.GENRES -> NameFastScrollerRail(genres, { it.name }, choice.key, choice.ascending, actionBarHeight, jump)
+                            LibraryTab.FOLDERS -> NameFastScrollerRail(state.folders, { it.name }, choice.key, choice.ascending, actionBarHeight, jump)
                         }
                     }
                 }
             }
+
+            // Overlay action bar: slides/fades away on swipe-up (see HideOnScrollController).
+            // The list keeps its viewport and only pads the first item, so hiding never
+            // relayouts content or leaves blank space.
+            LibraryActionHeader(
+                countText = countText,
+                onOpenSort = { showSortSheet = true },
+                onPlayAll = if (tab == LibraryTab.SONGS) {
+                    { onPlayAll(songs, QueueSource.LIBRARY) }
+                } else {
+                    null
+                },
+                onShuffle = if (tab == LibraryTab.SONGS) {
+                    { onShuffleAllLibrary(songs) }
+                } else {
+                    null
+                },
+                viewMode = if (tab == LibraryTab.ALBUMS) state.albumViewMode else null,
+                onToggleView = if (tab == LibraryTab.ALBUMS) {
+                    { onEvent(LibraryEvent.ToggleAlbumView) }
+                } else {
+                    null
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .onSizeChanged { actionBarHeightPx = it.height }
+                    .graphicsLayer {
+                        translationY = -size.height * (1f - actionBarFraction)
+                        alpha = actionBarFraction
+                    }
+                    // Swallow taps on the bar's blank area so rows behind it stay untouched.
+                    .pointerInput(Unit) { detectTapGestures(onTap = {}) },
+            )
         }
 
         if (showSortSheet) {
@@ -467,6 +581,7 @@ private fun <T> NameFastScrollerRail(
     nameOf: (T) -> String,
     sortKey: String,
     ascending: Boolean,
+    topInset: Dp,
     onJump: (Int) -> Unit,
 ) {
     val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
@@ -476,7 +591,7 @@ private fun <T> NameFastScrollerRail(
         FastScrollerLogic.indexByLetter(items, nameOf, descending = !ascending)
     }
     if (FastScrollerLogic.shouldShow(items.size, sortKey)) {
-        Box(Modifier.fillMaxSize().padding(top = 10.dp, bottom = listBottomPadding())) {
+        Box(Modifier.fillMaxSize().padding(top = 10.dp + topInset, bottom = listBottomPadding())) {
             AlphabetFastScroller(
                 indexByLetter = index,
                 onJump = onJump,
@@ -662,7 +777,6 @@ private fun DetailScreen(
         val heroMotion = Modifier.graphicsLayer {
             // Draw-phase read: a pull frame never recomposes the list.
             val heroScale = MotionLogic.heroZoom(-zoomPx.value, heroHeightPx, !animationsEnabled)
-            translationY = MotionLogic.heroParallaxPx(collapseFraction, heroHeightPx, !animationsEnabled)
             alpha = MotionLogic.heroAlpha(collapseFraction)
             scaleX = heroScale
             scaleY = heroScale
@@ -843,11 +957,8 @@ private fun DetailScreen(
             }
         }
         DetailTopBar(
-            title = state.detailTitle,
-            fraction = { collapseFraction },
             onBack = { onEvent(LibraryEvent.Back) },
             onOverflow = null,
-            reducedMotion = !animationsEnabled,
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
@@ -861,13 +972,17 @@ private fun SongList(
     currentSongId: Long?,
     isPlaying: Boolean,
     listState: LazyListState? = null,
+    topContentPadding: Dp = 0.dp,
 ) {
     val state = listState ?: rememberLazyListState()
     val palette = libraryPalette()
     LazyColumn(
         state = state,
         modifier = Modifier.bottomOverscrollStretch(),
-        contentPadding = PaddingValues(bottom = listBottomPadding()),
+        contentPadding = PaddingValues(
+            top = topContentPadding,
+            bottom = listBottomPadding(),
+        ),
     ) {
         items(songs, key = { it.id }) { song ->
             // Stable keys + animateItem give a smooth one-shot reorder when a
@@ -928,6 +1043,7 @@ private fun AlbumList(
     currentSongId: Long?,
     isPlaying: Boolean,
     listState: LazyListState? = null,
+    topContentPadding: Dp = 0.dp,
     onPlayAlbum: (Album) -> Unit,
     onClick: (Long) -> Unit,
 ) {
@@ -935,7 +1051,10 @@ private fun AlbumList(
     LazyColumn(
         state = state,
         modifier = Modifier.bottomOverscrollStretch(),
-        contentPadding = PaddingValues(bottom = listBottomPadding()),
+        contentPadding = PaddingValues(
+            top = topContentPadding,
+            bottom = listBottomPadding(),
+        ),
     ) {
         if (albums.isEmpty()) {
             item { EmptySection(stringResource(R.string.empty_albums)) }
@@ -964,6 +1083,7 @@ private fun AlbumGrid(
     isPlaying: Boolean,
     onPlayAlbum: (Album) -> Unit,
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState = rememberLazyGridState(),
+    topContentPadding: Dp = 0.dp,
     onClick: (Long) -> Unit,
 ) {
     val palette = libraryPalette()
@@ -971,7 +1091,12 @@ private fun AlbumGrid(
         state = gridState,
         columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
         modifier = Modifier.bottomOverscrollStretch(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = listBottomPadding()),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            top = topContentPadding + 16.dp,
+            end = 16.dp,
+            bottom = listBottomPadding(),
+        ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -981,11 +1106,12 @@ private fun AlbumGrid(
             }
         }
         gridItems(albums, key = { it.id }) { album ->
+            val cardPalette = screenPalette()
             Column(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .background(StitchPalette.surface)
-                    .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(12.dp))
+                    .background(cardPalette.cardAccentFill)
+                    .border(1.dp, cardPalette.glassBorder, RoundedCornerShape(12.dp))
                     .clickable { onClick(album.id) }
                     .padding(8.dp),
             ) {
@@ -1006,6 +1132,7 @@ private fun AlbumGrid(
                             .align(Alignment.BottomEnd)
                             .padding(4.dp)
                             .size(48.dp)
+                            .clip(CircleShape)
                             .clickable(
                                 enabled = albumSongs.isNotEmpty(),
                                 onClick = { if (albumPlaying) togglePlayPause() else onPlayAlbum(album) },
@@ -1032,14 +1159,14 @@ private fun AlbumGrid(
                 Text(
                     text = album.title,
                     style = StitchType.rowTitle,
-                    color = StitchPalette.primaryText,
+                    color = cardPalette.primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = album.artist.ifBlank { stringResource(R.string.unknown_artist) },
                     style = StitchType.meta,
-                    color = StitchPalette.secondaryText,
+                    color = cardPalette.secondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1048,7 +1175,7 @@ private fun AlbumGrid(
                 Text(
                     text = if (year > 0) "$year · $countText" else countText,
                     style = StitchType.meta,
-                    color = StitchPalette.accent,
+                    color = cardPalette.accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1077,13 +1204,17 @@ private fun EmptySection(message: String) {
 private fun ArtistList(
     artists: List<Artist>,
     listState: LazyListState? = null,
+    topContentPadding: Dp = 0.dp,
     onClick: (Long) -> Unit,
 ) {
     val state = listState ?: rememberLazyListState()
     LazyColumn(
         state = state,
         modifier = Modifier.bottomOverscrollStretch(),
-        contentPadding = PaddingValues(bottom = listBottomPadding()),
+        contentPadding = PaddingValues(
+            top = topContentPadding,
+            bottom = listBottomPadding(),
+        ),
     ) {
         if (artists.isEmpty()) {
             item { EmptySection(stringResource(R.string.empty_artists)) }
@@ -1110,7 +1241,9 @@ private fun ArtistList(
                             .clip(androidx.compose.foundation.shape.CircleShape),
                     )
                 },
-                modifier = Modifier.clickable { onClick(artist.id) },
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onClick(artist.id) },
             )
         }
     }
@@ -1120,6 +1253,7 @@ private fun ArtistList(
 private fun GenreList(
     genres: List<Genre>,
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    topContentPadding: Dp = 0.dp,
     onClick: (Long) -> Unit,
 ) {
     val palette = libraryPalette()
@@ -1127,7 +1261,12 @@ private fun GenreList(
         state = gridState,
         columns = GridCells.Adaptive(minSize = ScreenBreakpoints.GRID_TARGET_CELL_DP.dp),
         modifier = Modifier.bottomOverscrollStretch(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = listBottomPadding()),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            top = topContentPadding + 16.dp,
+            end = 16.dp,
+            bottom = listBottomPadding(),
+        ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1202,13 +1341,17 @@ private fun genreIcon(name: String): androidx.compose.ui.graphics.vector.ImageVe
 private fun FolderList(
     folders: List<Folder>,
     listState: LazyListState? = null,
+    topContentPadding: Dp = 0.dp,
     onClick: (String) -> Unit,
 ) {
     val state = listState ?: rememberLazyListState()
     LazyColumn(
         state = state,
         modifier = Modifier.bottomOverscrollStretch(),
-        contentPadding = PaddingValues(bottom = listBottomPadding()),
+        contentPadding = PaddingValues(
+            top = topContentPadding,
+            bottom = listBottomPadding(),
+        ),
     ) {
         if (folders.isEmpty()) {
             item { EmptySection(stringResource(R.string.empty_folders)) }
@@ -1252,6 +1395,7 @@ private fun FolderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1346,6 +1490,7 @@ private fun AlbumRow(
                 Box(
                     Modifier
                         .size(48.dp)
+                        .clip(CircleShape)
                         .clickable(enabled = hasSongs, onClick = onPlay),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1358,7 +1503,9 @@ private fun AlbumRow(
                 }
             }
         },
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
     )
 }
 
@@ -1483,7 +1630,8 @@ private fun StitchAlbumCardsRow(
                 modifier = Modifier
                     .width(140.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(StitchPalette.surface)
+                    .background(screenPalette().cardAccentFill)
+                    .border(1.dp, screenPalette().glassBorder, RoundedCornerShape(12.dp))
                     .clickable { onClick(album) }
                     .padding(8.dp),
             ) {
@@ -1504,6 +1652,7 @@ private fun StitchAlbumCardsRow(
                             .align(Alignment.BottomEnd)
                             .padding(2.dp)
                             .size(48.dp)
+                            .clip(CircleShape)
                             .clickable(enabled = albumSongs.isNotEmpty()) {
                                 if (albumPlaying) togglePlayPause() else onPlayAlbum(album)
                             },
@@ -1519,7 +1668,7 @@ private fun StitchAlbumCardsRow(
                             Icon(
                                 imageVector = if (albumPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = stringResource(R.string.play_album_name, album.title),
-                                tint = libraryPalette().onAccent,
+                                tint = screenPalette().onAccent,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -1529,7 +1678,7 @@ private fun StitchAlbumCardsRow(
                 Text(
                     text = album.title,
                     style = StitchType.rowTitle,
-                    color = StitchPalette.primaryText,
+                    color = screenPalette().primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1555,6 +1704,7 @@ private fun StitchCollageHero(
     subtitle: String,
     modifier: Modifier = Modifier,
 ) {
+    val palette = screenPalette()
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1563,8 +1713,8 @@ private fun StitchCollageHero(
             modifier = Modifier
                 .size(200.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(StitchPalette.surface)
-                .border(1.dp, StitchPalette.glassBorder, RoundedCornerShape(12.dp)),
+                .background(palette.surfaceHigh)
+                .border(1.dp, palette.glassBorder, RoundedCornerShape(12.dp)),
         ) {
             val slots = List(4) { artworkUris.getOrNull(it) }
             Column(Modifier.size(200.dp)) {
@@ -1590,20 +1740,20 @@ private fun StitchCollageHero(
         Text(
             text = title,
             style = StitchType.detailTitle,
-            color = StitchPalette.primaryText,
+            color = palette.primaryText,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         if (subtitle.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = subtitle,
                 style = StitchType.body,
-                color = StitchPalette.secondaryText,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                color = palette.secondaryText,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
         }
     }

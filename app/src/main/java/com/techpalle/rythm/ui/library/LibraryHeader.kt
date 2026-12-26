@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -58,12 +59,13 @@ import com.techpalle.rythm.ui.theme.libraryPalette
 
 private val HeaderSide = 20.dp
 
-/** Gradient Library header: waveform mark, serif title and a glass search button. */
+/** Gradient Library header: waveform mark, serif title and a trailing action. */
 @Composable
 fun LibraryHeader(
     title: String,
     onSearchClick: () -> Unit,
     modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val palette = libraryPalette()
 
@@ -101,27 +103,33 @@ fun LibraryHeader(
                 fontSize = 28.sp,
                 color = palette.primaryText,
                 maxLines = 1,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .glassSurface(
-                        shape = CircleShape,
-                        fill = palette.glassFill,
-                        borderColor = palette.glassBorder,
-                        highlightColor = palette.glassHighlight,
-                        elevation = 0.dp,
+            Spacer(Modifier.width(8.dp))
+            if (trailing != null) {
+                trailing()
+            } else {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .glassSurface(
+                            shape = CircleShape,
+                            fill = palette.glassFill,
+                            borderColor = palette.glassBorder,
+                            highlightColor = palette.glassHighlight,
+                            elevation = 0.dp,
+                        )
+                        .clip(CircleShape)
+                        .clickable(onClick = onSearchClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.search),
+                        tint = palette.secondaryText,
+                        modifier = Modifier.size(20.dp),
                     )
-                    .clickable(onClick = onSearchClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.search),
-                    tint = palette.secondaryText,
-                    modifier = Modifier.size(20.dp),
-                )
+                }
             }
         }
     }
