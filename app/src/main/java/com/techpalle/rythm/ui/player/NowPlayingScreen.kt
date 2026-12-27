@@ -159,6 +159,7 @@ fun NowPlayingContent(
     sleepTimerState: SleepTimerState,
     onCollapse: () -> Unit,
     geometry: PlayerGeometry,
+    skinName: String = "FULL_BLEED",
 ) {
     var showUpNext by rememberSaveable { mutableStateOf(false) }
     var showSleepSheet by rememberSaveable { mutableStateOf(false) }
@@ -229,6 +230,7 @@ fun NowPlayingContent(
         } else {
             CinemaNowPlaying(
                 song = song,
+                skinName = skinName,
                 state = state,
                 artworkSwipe = artworkSwipe,
                 onMoreOptions = onMoreOptions,
@@ -389,6 +391,7 @@ private val ThinMoon: ImageVector by lazy {
 @Composable
 private fun CinemaNowPlaying(
     song: com.techpalle.rythm.domain.model.Song,
+    skinName: String = "FULL_BLEED",
     state: PlayerUiState,
     artworkSwipe: ArtworkSwipeState,
     onMoreOptions: (() -> Unit)? = null,
@@ -403,6 +406,8 @@ private fun CinemaNowPlaying(
     geometry: PlayerGeometry,
     window: TrackWindow,
 ) {
+    val squared = skinName == "CLASSIC"
+    val cinemaBackdrop = skinName == "CINEMA"
     val density = LocalDensity.current
     val fontScale = density.fontScale
     val statusTop = with(density) { geometry.statusTop.toDp() }
@@ -435,6 +440,7 @@ private fun CinemaNowPlaying(
             Box(Modifier.heightIn(min = headerHeight)) {
                 CinemaHeader(
                     album = song.album,
+                    squared = squared,
                     sleepTimerState = sleepTimerState,
                     statusTop = statusTop,
                     startPadding = startPadding,
@@ -445,21 +451,28 @@ private fun CinemaNowPlaying(
             }
         }
         val artBlock: @Composable () -> Unit = {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(side + 32.dp)
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                // Empty slot: the shared artwork in PlayerSheet is the only sharp image.
-                Box(Modifier.size(side))
+            if (cinemaBackdrop) {
+                // Cinema: artwork is the full-bleed background, so this is just a spacer
+                // keeping the top-to-middle artwork clear above the sharp edge.
+                Spacer(Modifier.height(CinemaTokens.ArtworkSpacerPreferred.coerceAtMost(side + 32.dp)))
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(side + 32.dp)
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // Empty slot: the shared artwork in PlayerSheet is the only sharp image.
+                    Box(Modifier.size(side))
+                }
             }
         }
         val content: @Composable () -> Unit = {
             Box(Modifier.heightIn(min = contentHeight)) {
                 CinemaContent(
                     song = song,
+                    squared = squared,
                     state = state,
                     positionMs = positionMs,
                     onEvent = onEvent,
@@ -476,6 +489,7 @@ private fun CinemaNowPlaying(
             Box(Modifier.heightIn(min = dockHeight)) {
                 CinemaDock(
                     nextTitle = window.next?.title,
+                    squared = squared,
                     onOpenUpNext = onOpenUpNext,
                     startPadding = startPadding,
                     endPadding = endPadding,
@@ -529,9 +543,17 @@ private fun CinemaNowPlaying(
     }
 }
 
+private fun classicShape(radius: Dp, squared: Boolean) =
+    RoundedCornerShape(if (squared) CinemaTokens.RadiusSmall else radius)
+
+/** Classic button fill: solid graphite instead of translucent glass. */
+private fun classicFill(squared: Boolean, glass: Color) =
+    if (squared) CinemaTokens.SlateHigh.copy(alpha = 0.92f) else glass
+
 @Composable
 private fun CinemaHeader(
     album: String,
+    squared: Boolean = false,
     sleepTimerState: SleepTimerState,
     statusTop: Dp,
     startPadding: Dp,
@@ -556,14 +578,16 @@ private fun CinemaHeader(
             icon = Icons.Filled.KeyboardArrowDown,
             contentDescription = stringResource(R.string.minimize_player),
             onClick = onCollapse,
+            squared = squared,
         )
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            AudioBadge(album = album)
+            AudioBadge(album = album, squared = squared)
         }
         GlassIconButton(
             icon = Icons.Filled.Bedtime,
             contentDescription = stringResource(R.string.sleep_timer),
             onClick = onOpenSleepTimer,
+            squared = squared,
             stateDescription = stringResource(
                 if (timerActive) R.string.sleep_timer_on else R.string.sleep_timer_off,
             ),
@@ -573,9 +597,9 @@ private fun CinemaHeader(
 }
 
 @Composable
-private fun AudioBadge(album: String) {
+private fun AudioBadge(album: String, squared: Boolean = false) {
     val albumLabel = if (album.isBlank()) stringResource(R.string.unknown_album) else album
-    val shape = RoundedCornerShape(CinemaTokens.RadiusPill)
+    val shape = classicShape(CinemaTokens.RadiusPill, squared)
     Column(
         modifier = Modifier
             .shadow(CinemaTokens.GlassElevation, shape, clip = false)
@@ -615,6 +639,7 @@ private fun GlassIconButton(
     stateDescription: String? = null,
     showDot: Boolean = false,
     iconSize: Dp = 24.dp,
+    squared: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -622,12 +647,12 @@ private fun GlassIconButton(
         targetValue = if (pressed) {
             CinemaTokens.Graphite.copy(alpha = 0.40f)
         } else {
-            CinemaTokens.GlassFill
+            classicFill(squared, CinemaTokens.GlassFill)
         },
         animationSpec = tween(durationMillis = 100),
         label = "glassFill",
     )
-    val shape = RoundedCornerShape(CinemaTokens.GlassCorner)
+    val shape = classicShape(CinemaTokens.GlassCorner, squared)
     Box(
         modifier = Modifier
             .size(CinemaTokens.GlassTouchSize)
@@ -688,6 +713,7 @@ private fun GlassIconButton(
 @Composable
 private fun CinemaContent(
     song: com.techpalle.rythm.domain.model.Song,
+    squared: Boolean = false,
     state: PlayerUiState,
     positionMs: State<Long>,
     onEvent: (PlayerEvent) -> Unit,
@@ -736,11 +762,12 @@ private fun CinemaContent(
             CinemaFavouriteButton(
                 isFavourite = isFavourite,
                 onToggle = onToggleFavourite,
+                squared = squared,
             )
             Spacer(Modifier.width(8.dp))
             // Design: rythm_now_playing_full_bleed.html "more-options-btn",
             // identical 48dp rounded-md glass button next to the favourite button.
-            CinemaMoreButton(onClick = onMoreOptions ?: {}, enabled = onMoreOptions != null)
+            CinemaMoreButton(onClick = onMoreOptions ?: {}, enabled = onMoreOptions != null, squared = squared)
         }
 
         Spacer(Modifier.height(CinemaTokens.MinSectionGap))
@@ -756,6 +783,7 @@ private fun CinemaContent(
             state = state,
             onEvent = onEvent,
             compact = compact,
+            squared = squared,
         )
     }
 }
@@ -764,6 +792,7 @@ private fun CinemaContent(
 private fun CinemaFavouriteButton(
     isFavourite: Boolean,
     onToggle: () -> Unit,
+    squared: Boolean = false,
 ) {
     val animations = rememberAnimationsEnabled()
     val interaction = remember { MutableInteractionSource() }
@@ -786,12 +815,12 @@ private fun CinemaFavouriteButton(
     val stateLabel = stringResource(
         if (isFavourite) R.string.favourite else R.string.not_favourite,
     )
-    val shape = RoundedCornerShape(CinemaTokens.FavouriteCorner)
+    val shape = classicShape(CinemaTokens.FavouriteCorner, squared)
     Box(
         modifier = Modifier
             .size(CinemaTokens.FavouriteSize)
             .clip(shape)
-            .background(CinemaTokens.FavouriteFill)
+            .background(classicFill(squared, CinemaTokens.FavouriteFill))
             .border(1.dp, CinemaTokens.DarkBorder, shape)
             .clickable(
                 interactionSource = interaction,
@@ -821,6 +850,7 @@ private fun CinemaFavouriteButton(
 private fun CinemaMoreButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
+    squared: Boolean = false,
 ) {
     val animations = rememberAnimationsEnabled()
     val interaction = remember { MutableInteractionSource() }
@@ -830,12 +860,12 @@ private fun CinemaMoreButton(
         animationSpec = if (pressed) RythmMotion.buttonPressDown() else RythmMotion.buttonPressUp(),
         label = "moreOptionsPress",
     )
-    val shape = RoundedCornerShape(CinemaTokens.FavouriteCorner)
+    val shape = classicShape(CinemaTokens.FavouriteCorner, squared)
     Box(
         modifier = Modifier
             .size(CinemaTokens.FavouriteSize)
             .clip(shape)
-            .background(CinemaTokens.FavouriteFill)
+            .background(classicFill(squared, CinemaTokens.FavouriteFill))
             .border(1.dp, CinemaTokens.DarkBorder, shape)
             .clickable(
                 enabled = enabled,
@@ -928,6 +958,7 @@ private fun CinemaTransportRow(
     state: PlayerUiState,
     onEvent: (PlayerEvent) -> Unit,
     compact: Boolean,
+    squared: Boolean = false,
 ) {
     val repeatLabel = when (state.repeat) {
         RepeatMode.OFF -> R.string.repeat_off
@@ -951,23 +982,27 @@ private fun CinemaTransportRow(
                 if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off,
             ),
             onClick = { onEvent(PlayerEvent.ToggleShuffle) },
+            squared = squared,
         )
         CinemaSkipButton(
             icon = Icons.Filled.SkipPrevious,
             contentDescription = stringResource(R.string.previous),
             size = if (compact) CinemaTokens.SkipSizeCompact else CinemaTokens.SkipSize,
             onClick = { onEvent(PlayerEvent.Previous) },
+            squared = squared,
         )
         CinemaPlayButton(
             isPlaying = state.isPlaying,
             compact = compact,
             onClick = { onEvent(PlayerEvent.TogglePlayPause) },
+            squared = squared,
         )
         CinemaSkipButton(
             icon = Icons.Filled.SkipNext,
             contentDescription = stringResource(R.string.next),
             size = if (compact) CinemaTokens.SkipSizeCompact else CinemaTokens.SkipSize,
             onClick = { onEvent(PlayerEvent.Next) },
+            squared = squared,
         )
         CinemaToggleButton(
             icon = if (state.repeat == RepeatMode.ONE) {
@@ -979,6 +1014,7 @@ private fun CinemaTransportRow(
             contentDescription = stringResource(repeatLabel),
             stateDescription = stringResource(repeatLabel),
             onClick = { onEvent(PlayerEvent.CycleRepeat) },
+            squared = squared,
         )
     }
 }
@@ -990,11 +1026,12 @@ private fun CinemaToggleButton(
     contentDescription: String,
     stateDescription: String,
     onClick: () -> Unit,
+    squared: Boolean = false,
 ) {
     Box(
         Modifier
             .size(CinemaTokens.MinorTouchSize)
-            .clip(RoundedCornerShape(CinemaTokens.MinorCorner))
+            .clip(classicShape(CinemaTokens.MinorCorner, squared))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.stateDescription = stateDescription },
         contentAlignment = Alignment.Center,
@@ -1002,7 +1039,7 @@ private fun CinemaToggleButton(
         Box(
             modifier = Modifier
                 .size(CinemaTokens.MinorControlSize)
-                .clip(RoundedCornerShape(CinemaTokens.MinorCorner))
+                .clip(classicShape(CinemaTokens.MinorCorner, squared))
                 .background(if (active) CinemaTokens.Slate else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
@@ -1022,6 +1059,7 @@ private fun CinemaSkipButton(
     contentDescription: String,
     size: Dp,
     onClick: () -> Unit,
+    squared: Boolean = false,
 ) {
     val animations = rememberAnimationsEnabled()
     val interaction = remember { MutableInteractionSource() }
@@ -1038,9 +1076,9 @@ private fun CinemaSkipButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
-            .background(CinemaTokens.SkipFill)
-            .border(1.dp, CinemaTokens.SkipBorder, CircleShape)
+            .clip(if (squared) RoundedCornerShape(CinemaTokens.RadiusSmall) else CircleShape)
+            .background(if (squared) CinemaTokens.SlateHigh else CinemaTokens.SkipFill)
+            .border(1.dp, CinemaTokens.SkipBorder, if (squared) RoundedCornerShape(CinemaTokens.RadiusSmall) else CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1063,6 +1101,7 @@ private fun CinemaPlayButton(
     isPlaying: Boolean,
     compact: Boolean,
     onClick: () -> Unit,
+    squared: Boolean = false,
 ) {
     val animations = rememberAnimationsEnabled()
     val interaction = remember { MutableInteractionSource() }
@@ -1086,16 +1125,19 @@ private fun CinemaPlayButton(
 
     val playSize = if (compact) CinemaTokens.PlaySizeCompact else CinemaTokens.PlaySize
     val totalSize = playSize + CinemaTokens.PlayRingWidth * 2
+    val playShape = if (squared) RoundedCornerShape(CinemaTokens.RadiusSmall) else CircleShape
     Box(Modifier.size(totalSize), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = ringScale.value
-                    scaleY = ringScale.value
-                }
-                .background(CinemaTokens.PlayHalo, CircleShape),
-        )
+        if (!squared) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = ringScale.value
+                        scaleY = ringScale.value
+                    }
+                    .background(CinemaTokens.PlayHalo, CircleShape),
+            )
+        }
         Box(
             modifier = Modifier
                 .size(playSize)
@@ -1103,10 +1145,10 @@ private fun CinemaPlayButton(
                     scaleX = scale
                     scaleY = scale
                 }
-                .shadow(8.dp, CircleShape)
-                .clip(CircleShape)
+                .shadow(8.dp, playShape)
+                .clip(playShape)
                 .background(CinemaTokens.Terracotta)
-                .border(1.dp, CinemaTokens.PlayBorder, CircleShape)
+                .border(1.dp, CinemaTokens.PlayBorder, playShape)
                 .clickable(
                     interactionSource = interaction,
                     indication = null,
@@ -1136,6 +1178,7 @@ private fun CinemaPlayButton(
 @Composable
 private fun CinemaDock(
     nextTitle: String?,
+    squared: Boolean = false,
     onOpenUpNext: () -> Unit,
     startPadding: Dp,
     endPadding: Dp,
@@ -1154,9 +1197,9 @@ private fun CinemaDock(
                 bottom = CinemaTokens.DockBottomPadding + bottomInset,
             )
             .heightIn(min = CinemaTokens.DockMinHeight)
-            .clip(RoundedCornerShape(CinemaTokens.DockCorner))
-            .background(CinemaTokens.QueueFill)
-            .border(1.dp, CinemaTokens.DarkBorder, RoundedCornerShape(CinemaTokens.DockCorner))
+            .clip(classicShape(CinemaTokens.DockCorner, squared))
+            .background(if (squared) CinemaTokens.SlateHigh else CinemaTokens.QueueFill)
+            .border(1.dp, CinemaTokens.DarkBorder, classicShape(CinemaTokens.DockCorner, squared))
             .clickable(role = Role.Button, onClick = onOpenUpNext)
             .semantics { contentDescription = openQueueLabel }
             .padding(

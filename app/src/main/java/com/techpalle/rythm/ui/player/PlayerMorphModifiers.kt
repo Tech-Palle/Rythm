@@ -41,6 +41,7 @@ internal fun Modifier.onPlayerSheet(frame: () -> PlayerFrame): Modifier =
 internal fun Modifier.playerArt(
     frame: () -> PlayerFrame,
     alpha: () -> Float = { 1f },
+    corner: (() -> androidx.compose.ui.unit.Dp)? = null,
 ): Modifier =
     layout { measurable, constraints ->
         val art = frame().art
@@ -52,7 +53,7 @@ internal fun Modifier.playerArt(
         )
         layout(constraints.maxWidth, constraints.maxHeight) {
             placeable.placeWithLayer(art.left.roundToInt(), art.top.roundToInt()) {
-                shape = RoundedCornerShape(frame().artCorner)
+                shape = RoundedCornerShape(corner?.invoke() ?: frame().artCorner)
                 clip = true
                 this.alpha = alpha()
             }

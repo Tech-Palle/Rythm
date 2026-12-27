@@ -38,6 +38,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -51,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
@@ -275,30 +281,47 @@ fun PlayerSheet(
 
                 // Portrait backdrop: artwork-derived gradient behind expanded content only.
                 // Mini/collapsed state keeps the plain card surface (no artwork/gradient).
+                // Classic has no backdrop; Cinema uses the full-bleed artwork itself as backdrop.
                 if (!geometry.isLandscape && composeExpanded) {
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = frame().progress }) {
-                        CinemaPageBackground(songId = song.id, artworkUri = song.artworkUri)
+                        when (playerSkinName) {
+                            "CLASSIC" -> Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian))
+                            "CINEMA" -> Unit
+                            else -> CinemaPageBackground(songId = song.id, artworkUri = song.artworkUri)
+                        }
                     }
+                }
+                if (!geometry.isLandscape && playerSkinName == "CINEMA") {
+                    CinemaArtworkBackdrop(
+                        artworkUri = song.artworkUri,
+                        geometry = geometry,
+                        frame = frame,
+                    )
                 }
 
                 // The one shared artwork and the full page content, in the order that keeps the
                 // landscape layout identical: landscape draws its opaque page background under
                 // the square cover, portrait draws the cover under the transparent page.
                 val artworkLayer: @Composable () -> Unit = {
-                    if (playerSkinName == "VINYL") {
-                        VinylSharedArtwork(
+                    when (playerSkinName) {
+                        "VINYL" -> VinylSharedArtwork(
                             artworkUri = song.artworkUri,
                             playing = state.isPlaying,
                             frame = frame,
                         )
-                    } else {
-                        SharedArtwork(
+                        "CINEMA" -> Unit
+                        else -> SharedArtwork(
                             artworkUri = song.artworkUri,
                             window = window,
                             swipe = artworkSwipe,
                             requestSizePx = artworkRequestSizePx(geometry.expandedArtSize),
                             frame = frame,
                             isPortrait = !geometry.isLandscape,
+                            corner = if (playerSkinName == "CLASSIC" && !geometry.isLandscape) {
+                                { CinemaTokens.RadiusSmall }
+                            } else {
+                                null
+                            },
                             fallbackColor = if (geometry.isLandscape) {
                                 MaterialTheme.colorScheme.surfaceVariant
                             } else {
@@ -314,32 +337,21 @@ fun PlayerSheet(
                                 .fillMaxSize()
                                 .playerPage(frame, alpha = { frame().expandedAlpha }),
                         ) {
-                            if (playerSkinName == "FULL_BLEED" || playerSkinName == "VINYL") {
-                                // VINYL uses the default Now Playing UI; only artwork is replaced.
-                                NowPlayingContent(
-                                    state = state,
-                                    artworkSwipe = artworkSwipe,
-                                    onMoreOptions = onTrackOptions,
-                                    positionMs = positionMs,
-                                    onEvent = onEvent,
-                                    isFavourite = isFavourite,
-                                    onToggleFavourite = onToggleFavourite,
-                                    sleepTimerState = sleepTimerState,
-                                    onCollapse = morph::collapse,
-                                    geometry = geometry,
-                                )
-                            } else {
-                                com.techpalle.rythm.ui.settings.SkinnedNowPlayingContent(
-                                    skinName = playerSkinName,
-                                    state = state,
-                                    positionMs = positionMs,
-                                    onEvent = onEvent,
-                                    isFavourite = isFavourite,
-                                    onToggleFavourite = onToggleFavourite,
-                                    onMoreOptions = onTrackOptions,
-                                    onCollapse = morph::collapse,
-                                )
-                            }
+                            // All skins use the default Now Playing layout; only the artwork,
+                            // backdrop and control shapes vary per skin.
+                            NowPlayingContent(
+                                state = state,
+                                artworkSwipe = artworkSwipe,
+                                onMoreOptions = onTrackOptions,
+                                positionMs = positionMs,
+                                onEvent = onEvent,
+                                isFavourite = isFavourite,
+                                onToggleFavourite = onToggleFavourite,
+                                sleepTimerState = sleepTimerState,
+                                onCollapse = morph::collapse,
+                                geometry = geometry,
+                                skinName = playerSkinName,
+                            )
                         }
                     }
                 }
@@ -404,6 +416,7 @@ private fun SharedArtwork(
     requestSizePx: Int,
     frame: () -> PlayerFrame,
     isPortrait: Boolean,
+    corner: (() -> Dp)? = null,
     fallbackColor: Color,
 ) {
     val context = LocalContext.current
@@ -432,7 +445,7 @@ private fun SharedArtwork(
     val description = stringResource(R.string.album_art)
     Box(Modifier.fillMaxSize()) {
         val artModifier = Modifier
-            .playerArt(frame)
+            .playerArt(frame, corner = corner)
             // 24dp rounded-square cover with a 1dp ivory border and soft shadow
             // in BOTH orientations (the landscape design uses ring-1 + shadow-2xl).
             // Shadow strength follows morph progress and is read in the draw phase.
@@ -440,7 +453,7 @@ private fun SharedArtwork(
                 shadowElevation = 24.dp.toPx() * frame().progress
                 ambientShadowColor = Color.Black.copy(alpha = 0.25f)
                 spotShadowColor = Color.Black.copy(alpha = 0.25f)
-                shape = RoundedCornerShape(frame().artCorner)
+                shape = RoundedCornerShape(corner?.invoke() ?: frame().artCorner)
                 clip = false
             }
             .drawWithContent {
@@ -451,7 +464,7 @@ private fun SharedArtwork(
                     color = CinemaTokens.Ivory.copy(alpha = 0.20f),
                     topLeft = Offset(inset, inset),
                     size = Size(size.width - stroke, size.height - stroke),
-                    cornerRadius = CornerRadius(frame().artCorner.toPx(), frame().artCorner.toPx()),
+                    cornerRadius = CornerRadius((corner?.invoke() ?: frame().artCorner).toPx(), (corner?.invoke() ?: frame().artCorner).toPx()),
                     style = Stroke(width = stroke),
                 )
             }
@@ -578,6 +591,113 @@ private fun VinylSharedArtwork(
                     }
                 }
             }
+        }
+    }
+}
+
+
+/**
+ * Cinema skin background: sharp full-bleed artwork from the top down to ~66% of the screen,
+ * progressively masked into a blurred artwork gradient with dark controls scrim.
+ * Reference: D:\downloads\rythm_now_playing_cinema.html
+ */
+@Composable
+private fun CinemaArtworkBackdrop(
+    artworkUri: String?,
+    geometry: PlayerGeometry,
+    frame: () -> PlayerFrame,
+) {
+    val context = LocalContext.current
+    val blurRequest = remember(artworkUri) {
+        ImageRequest.Builder(context)
+            .data(artworkUri ?: R.drawable.default_artwork)
+            .size(256)
+            .placeholder(R.drawable.default_artwork)
+            .error(R.drawable.default_artwork)
+            .fallback(R.drawable.default_artwork)
+            .build()
+    }
+    val sharpRequest = remember(artworkUri) {
+        ImageRequest.Builder(context)
+            .data(artworkUri ?: R.drawable.default_artwork)
+            .size(artworkRequestSizePx(geometry.rootWidth))
+            .precision(Precision.INEXACT)
+            .crossfade(false)
+            .placeholder(R.drawable.default_artwork)
+            .error(R.drawable.default_artwork)
+            .fallback(R.drawable.default_artwork)
+            .build()
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = frame().progress },
+    ) {
+        // Full-height blurred artwork base with rich colour bleed.
+        AsyncImage(
+            model = blurRequest,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().blur(28.dp),
+        )
+        // Dark atmospheric wash so the lower controls stay legible.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.18f),
+                    0.35f to CinemaTokens.Obsidian.copy(alpha = 0.32f),
+                    0.66f to CinemaTokens.Obsidian.copy(alpha = 0.72f),
+                    1f to CinemaTokens.Obsidian.copy(alpha = 0.94f),
+                ),
+            ),
+        )
+        // Sharp artwork from top to 66% of the sheet, fading into the blurred base.
+        Box(
+            Modifier
+                .cinemaBackdropArt(frame = frame, geometry = geometry)
+                .artFadeMask { 1f - frame().progress },
+        ) {
+            AsyncImage(
+                model = sharpRequest,
+                contentDescription = stringResource(R.string.album_art),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        // Soft top scrim for header legibility.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.42f),
+                    0.14f to Color.Transparent,
+                ),
+            ),
+        )
+    }
+}
+
+/** Interpolates the mini artwork into a full-bleed 66%-tall cinema backdrop during expansion. */
+private fun Modifier.cinemaBackdropArt(
+    frame: () -> PlayerFrame,
+    geometry: PlayerGeometry,
+): Modifier = layout { measurable, constraints ->
+    val p = frame().progress
+    val miniSheet = geometry.miniSheet
+    val miniArt = geometry.miniArt
+    val left = androidx.compose.ui.util.lerp(miniArt.left - miniSheet.left, 0f, p)
+    val top = androidx.compose.ui.util.lerp(miniArt.top - miniSheet.top, 0f, p)
+    val right = androidx.compose.ui.util.lerp(miniArt.right - miniSheet.left, geometry.rootWidth, p)
+    val bottom = androidx.compose.ui.util.lerp(miniArt.bottom - miniSheet.top, geometry.rootHeight * 0.66f, p)
+    val placeable = measurable.measure(
+        Constraints.fixed(
+            (right - left).roundToInt().coerceAtLeast(0),
+            (bottom - top).roundToInt().coerceAtLeast(0),
+        ),
+    )
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        placeable.placeWithLayer(left.roundToInt(), top.roundToInt()) {
+            shape = RoundedCornerShape(androidx.compose.ui.unit.lerp(MINI_ART_CORNER_DP.dp, 0.dp, p))
+            clip = true
         }
     }
 }
