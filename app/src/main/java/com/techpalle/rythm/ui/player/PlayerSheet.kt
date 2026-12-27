@@ -219,7 +219,7 @@ fun PlayerSheet(
 
         // One artwork-swipe holder per track: the key change resets the offset in the
         // same composition as the new artwork, so a committed swipe never flickers.
-        val artworkSwipe = remember(window.current?.uid) { ArtworkSwipeState() }
+        val artworkSwipe = remember { ArtworkSwipeState() }
 
         // Read once in the composition; the draw phase only interpolates between the two.
         val palette = com.techpalle.rythm.ui.theme.libraryPalette()
@@ -301,7 +301,11 @@ fun PlayerSheet(
                         when (playerSkinName) {
                             "CLASSIC" -> Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian))
                             "CINEMA" -> Unit
-                            else -> CinemaPageBackground(songId = song.id, artworkUri = song.artworkUri)
+                            else -> CinemaPageBackground(
+                                songId = song.id,
+                                artworkUri = song.artworkUri,
+                                transitionDurationMs = if (playerSkinName == "VINYL") 650 else 300,
+                            )
                         }
                     }
                 }
@@ -323,6 +327,7 @@ fun PlayerSheet(
                             artworkUri = song.artworkUri,
                             playing = state.isPlaying,
                             frame = frame,
+                            swipe = artworkSwipe,
                             swapDirection = vinylSwapDirection,
                         )
                         "CINEMA" -> SharedArtwork(
@@ -537,35 +542,42 @@ private fun VinylSharedArtwork(
     artworkUri: String?,
     playing: Boolean,
     frame: () -> PlayerFrame,
+    swipe: ArtworkSwipeState,
     swapDirection: Int = -1,
 ) {
     val animationsEnabled = com.techpalle.rythm.ui.theme.rememberAnimationsEnabled()
     val rotation = remember { androidx.compose.animation.core.Animatable(0f) }
-    val tonearm = remember {
-        androidx.compose.animation.core.Animatable(VinylDiscSwapLogic.tonearmDegrees(playing, false))
-    }
     val swapProgress = remember { androidx.compose.animation.core.Animatable(0f) }
-    // Key the swap on song identity, NOT artworkUri: many tracks share null/identical artwork.
     var currentSongId by remember { mutableLongStateOf(songId) }
     var currentUri by remember { mutableStateOf(artworkUri) }
     var incomingSongId by remember { mutableLongStateOf(-1L) }
     var incomingUri by remember { mutableStateOf<String?>(null) }
     var swapping by remember { mutableStateOf(false) }
     var direction by remember { mutableIntStateOf(swapDirection) }
+    var pendingFingerDirection by remember { mutableIntStateOf(0) }
 
-    // Tonearm: lift/park during a change, drop/engage when settled (while playing).
-    LaunchedEffect(playing, swapping, animationsEnabled) {
-        val target = VinylDiscSwapLogic.tonearmDegrees(playing, swapping)
-        if (animationsEnabled) {
-            val duration = if (swapping) VinylDiscSwapLogic.LIFT_DURATION_MS else VinylDiscSwapLogic.DROP_DURATION_MS
-            tonearm.animateTo(target, androidx.compose.animation.core.tween(duration))
-        } else {
-            tonearm.snapTo(target)
-        }
+    LaunchedEffect(swipe.committedDirection) {
+        if (swipe.committedDirection != 0) pendingFingerDirection = swipe.committedDirection
     }
 
-    // Record: stops immediately when a swap starts or playback pauses; resumes after the
-    // needle is placed again (only while playing and settled).
+    // Needle: smoothly lifts/parks during a finger drag or disc change, and drops back
+    // onto the record once the new disc is seated (while playing).
+    val needleAngle by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = VinylDiscSwapLogic.tonearmDegrees(playing, swapping || swipe.dragging || swipe.active),
+        animationSpec = if (animationsEnabled) {
+            androidx.compose.animation.core.spring(
+                dampingRatio = 0.86f,
+                stiffness = 170f,
+                visibilityThreshold = 0.05f,
+            )
+        } else {
+            androidx.compose.animation.core.tween(0)
+        },
+        label = "vinylNeedle",
+    )
+
+    // Record keeps spinning during a slow finger drag; stops only for an actual disc change
+    // or pause, then resumes smoothly after the needle lands.
     LaunchedEffect(playing, swapping, animationsEnabled) {
         rotation.stop()
         if (!playing || swapping || !animationsEnabled) return@LaunchedEffect
@@ -573,14 +585,16 @@ private fun VinylSharedArtwork(
         rotation.animateTo(
             targetValue = rotation.value + 360f,
             animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = androidx.compose.animation.core.tween(7000, easing = androidx.compose.animation.core.LinearEasing),
+                animation = androidx.compose.animation.core.tween(
+                    VinylDiscSwapLogic.SPIN_DURATION_MS,
+                    easing = androidx.compose.animation.core.LinearEasing,
+                ),
                 repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
             ),
         )
     }
 
-    // Track change (left/right swipe or Next/Prev button): needle pause/lift first, then old
-    // disc slides out while the new one slides in from the opposite side in parallel.
+    // Track change from a left/right swipe or Next/Prev button.
     LaunchedEffect(songId) {
         if (songId == currentSongId) return@LaunchedEffect
         if (!animationsEnabled) {
@@ -590,34 +604,65 @@ private fun VinylSharedArtwork(
             swapping = false
             incomingSongId = -1L
             incomingUri = null
+            swipe.committedDirection = 0
             return@LaunchedEffect
         }
-        // Cancel any in-flight swap; latest track wins.
-        rotation.stop()
-        direction = swapDirection
+        val fingerDir = pendingFingerDirection
+        val fromSwipe = fingerDir != 0 || swipe.committed || swipe.dragging || swipe.active
+        direction = if (fingerDir != 0) fingerDir else swapDirection
+        pendingFingerDirection = 0
         incomingSongId = songId
         incomingUri = artworkUri
         swapping = true
-        swapProgress.snapTo(0f)
-        // Needle pause/lift animation first (only waits when playing).
-        if (playing) kotlinx.coroutines.delay(VinylDiscSwapLogic.LIFT_DURATION_MS.toLong())
-        swapProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = androidx.compose.animation.core.tween(VinylDiscSwapLogic.SWAP_DURATION_MS),
-        )
-        currentSongId = songId
-        currentUri = artworkUri
-        // Guard cancellation: if a newer songId restarted this effect, don't clear its state.
+        if (fromSwipe) {
+            // Finger/settle already slid the old disc out and brought the new one to center.
+            // Let the needle drop onto the seated disc, then commit with no visual jump.
+            swapProgress.snapTo(1f)
+            kotlinx.coroutines.delay(VinylDiscSwapLogic.DROP_DURATION_MS.toLong())
+        } else {
+            // Button press: lift needle, then slide old disc out and new disc in smoothly.
+            swapProgress.snapTo(0f)
+            kotlinx.coroutines.delay(VinylDiscSwapLogic.LIFT_DURATION_MS.toLong())
+            swapProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = androidx.compose.animation.core.spring(
+                    dampingRatio = 0.92f,
+                    stiffness = 190f,
+                    visibilityThreshold = 0.002f,
+                ),
+            )
+        }
         if (isActive) {
+            currentSongId = songId
+            currentUri = artworkUri
             swapProgress.snapTo(0f)
             swapping = false
             incomingSongId = -1L
             incomingUri = null
+            swipe.committedDirection = 0
         }
     }
 
-    val angle = rotation.value
-    val positions = VinylDiscSwapLogic.discPositions(swapProgress.value, direction)
+    // Draw-phase reads only: 60fps motion with zero recomposition per frame.
+    val fingerDriven = swipe.dragging || swipe.active
+    val effectiveDirection = if (fingerDriven && swipe.dragProgress != 0f) {
+        if (swipe.dragProgress < 0f) -1 else 1
+    } else {
+        direction
+    }
+    val outgoingFraction: () -> Float = {
+        if (fingerDriven) kotlin.math.abs(swipe.dragProgress).coerceIn(0f, 1f)
+        else if (swapping || incomingSongId >= 0L) swapProgress.value.coerceIn(0f, 1f)
+        else 0f
+    }
+    val outgoingAlpha: () -> Float = { 1f - (outgoingFraction() * 0.85f).coerceIn(0f, 1f) }
+    val incomingFraction: () -> Float = {
+        -(1f - outgoingFraction())
+    }
+    val incomingAlpha: () -> Float = {
+        if (fingerDriven || swapping || incomingSongId >= 0L) outgoingFraction() else 0f
+    }
+
     Box(Modifier.fillMaxSize()) {
         val artModifier = Modifier
             .playerArt(frame)
@@ -629,39 +674,51 @@ private fun VinylSharedArtwork(
                 clip = false
             }
         Box(artModifier, contentAlignment = Alignment.Center) {
-            // Plinth
+            // Minimal gramophone base: dark circular plinth with subtle matte rings.
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(CinemaTokens.Graphite, CircleShape)
-                    .border(1.dp, CinemaTokens.DarkBorder.copy(alpha = 0.4f), CircleShape),
+                    .clip(CircleShape)
+                    .background(Brush.radialGradient(listOf(CinemaTokens.Graphite, CinemaTokens.Obsidian)))
+                    .border(1.dp, CinemaTokens.DarkBorder.copy(alpha = 0.55f), CircleShape),
             )
-            // Outgoing disc
+            Box(
+                Modifier
+                    .fillMaxSize(0.965f)
+                    .border(0.7.dp, CinemaTokens.Ivory.copy(alpha = 0.06f), CircleShape),
+            )
+            Box(
+                Modifier
+                    .fillMaxSize(0.945f)
+                    .background(CinemaTokens.Slate.copy(alpha = 0.35f), CircleShape)
+                    .border(0.5.dp, CinemaTokens.DarkBorder.copy(alpha = 0.5f), CircleShape),
+            )
+            // Outgoing record
             VinylDiscFace(
                 artworkUri = currentUri,
                 variant = (currentSongId % 2L).toInt(),
-                rotation = angle,
-                offsetFraction = positions.outgoingOffsetFraction,
-                discAlpha = positions.outgoingAlpha,
+                rotation = { rotation.value },
+                offsetFraction = { effectiveDirection * outgoingFraction() },
+                discAlpha = outgoingAlpha,
             )
-            // Incoming disc (parallel slide from opposite side)
-            if (swapping && incomingSongId >= 0L) {
+            // Incoming record (parallel slide from the opposite side)
+            if (fingerDriven || incomingSongId >= 0L) {
                 VinylDiscFace(
-                    artworkUri = incomingUri,
-                    variant = (incomingSongId % 2L).toInt(),
-                    rotation = angle,
-                    offsetFraction = positions.incomingOffsetFraction,
-                    discAlpha = positions.incomingAlpha,
+                    artworkUri = if (fingerDriven) artworkUri else incomingUri,
+                    variant = if (fingerDriven) ((currentSongId + effectiveDirection) % 2L).toInt() else (incomingSongId % 2L).toInt(),
+                    rotation = { rotation.value },
+                    offsetFraction = { effectiveDirection * incomingFraction() },
+                    discAlpha = incomingAlpha,
                 )
             }
-            // Tonearm overlay: animated lift/park and drop/engage.
+            // Tonearm overlay: smooth lift/park and drop/engage.
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 6.dp, end = 6.dp)
                     .fillMaxSize(0.28f)
                     .graphicsLayer {
-                        rotationZ = tonearm.value
+                        rotationZ = needleAngle
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.6f, 0.15f)
                     },
             ) {
@@ -687,19 +744,18 @@ private fun VinylSharedArtwork(
 private fun VinylDiscFace(
     artworkUri: String?,
     variant: Int = 0,
-    rotation: Float,
-    offsetFraction: Float,
-    discAlpha: Float,
+    rotation: () -> Float,
+    offsetFraction: () -> Float,
+    discAlpha: () -> Float,
 ) {
-    if (discAlpha <= 0.001f) return
     val labelTrim = if (variant % 2 == 0) CinemaTokens.Coral else CinemaTokens.Peach
     Box(
         modifier = Modifier
             .fillMaxSize(0.93f)
             .graphicsLayer {
-                translationX = offsetFraction * size.width
-                rotationZ = rotation
-                alpha = discAlpha
+                translationX = offsetFraction() * size.width
+                rotationZ = rotation()
+                alpha = discAlpha().coerceIn(0f, 1f)
             }
             .clip(CircleShape)
             .background(Color(0xFF111111))

@@ -19,6 +19,7 @@ object VinylDiscSwapLogic {
     const val LIFT_DURATION_MS = 200
     const val SWAP_DURATION_MS = 360
     const val DROP_DURATION_MS = 220
+    const val SPIN_DURATION_MS = 7000
 
     /** Progress-based positions for the outgoing and incoming discs during a swap. */
     data class DiscPositions(

@@ -71,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -296,7 +297,7 @@ fun NowPlayingContent(
  * smoothly when the song changes.
  */
 @Composable
-internal fun CinemaPageBackground(songId: Long, artworkUri: String?) {
+internal fun CinemaPageBackground(songId: Long, artworkUri: String?, transitionDurationMs: Int = 300) {
     val fallback = defaultPlayerColors(
         primary = CinemaTokens.Coral,
         surface = CinemaTokens.Obsidian,
@@ -317,9 +318,9 @@ internal fun CinemaPageBackground(songId: Long, artworkUri: String?) {
     val topTarget = lerp(CinemaTokens.Obsidian, extracted.container, 0.55f)
     val midTarget = lerp(CinemaTokens.Obsidian, extracted.accent, 0.22f)
     val bottomTarget = CinemaTokens.Obsidian
-    val top by animateColorAsState(topTarget, animationSpec = tween(300), label = "bgTop")
-    val mid by animateColorAsState(midTarget, animationSpec = tween(300), label = "bgMid")
-    val bottom by animateColorAsState(bottomTarget, animationSpec = tween(300), label = "bgBottom")
+    val top by animateColorAsState(topTarget, animationSpec = tween(transitionDurationMs, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "bgTop")
+    val mid by animateColorAsState(midTarget, animationSpec = tween(transitionDurationMs, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "bgMid")
+    val bottom by animateColorAsState(bottomTarget, animationSpec = tween(transitionDurationMs, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "bgBottom")
 
     Box(
         Modifier
@@ -1779,6 +1780,7 @@ private fun ArtworkSwipeArea(
     val scope = rememberCoroutineScope()
     // Latest settle wins: a new drag cancels the running animation.
     var settleJob by remember(window.current?.uid) { mutableStateOf<Job?>(null) }
+    var swipeWidthPx by remember { mutableFloatStateOf(1f) }
 
     fun settle(target: Float, initialVelocityPx: Float, onDone: (() -> Unit)? = null) {
         settleJob?.cancel()
@@ -1787,12 +1789,17 @@ private fun ArtworkSwipeArea(
                 initialValue = swipe.offsetPx,
                 targetValue = target,
                 initialVelocity = initialVelocityPx,
-                animationSpec = spring(dampingRatio = 0.8f, stiffness = 500f),
-            ) { value, _ -> swipe.offsetPx = value }
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+            ) { value, _ ->
+                swipe.offsetPx = value
+                swipe.dragProgress = (value / swipeWidthPx.coerceAtLeast(1f)).coerceIn(-1f, 1f)
+            }
             onDone?.invoke()
             if (target == 0f) {
                 swipe.active = false
                 swipe.committed = false
+                swipe.committedDirection = 0
+                swipe.dragProgress = 0f
             } else {
                 swipe.committed = true
             }
@@ -1807,6 +1814,13 @@ private fun ArtworkSwipeArea(
         }
     }
 
+    // When the track actually changes, snap the gesture holder back to neutral so the
+    // new artwork is centered (the Vinyl disc swap captures the committed direction first).
+    LaunchedEffect(window.current?.uid) {
+        settleJob?.cancel()
+        swipe.reset()
+    }
+
     Box(
         modifier = modifier.pointerInput(
             window.current?.uid,
@@ -1819,19 +1833,24 @@ private fun ArtworkSwipeArea(
                     settleJob?.cancel()
                     tracker.resetTracking()
                     swipe.active = true
+                    swipe.dragging = true
+                    swipe.committedDirection = 0
                 },
                 onHorizontalDrag = { change, dragAmount ->
                     change.consume()
                     tracker.addPosition(change.uptimeMillis, change.position)
                     val width = size.width.toFloat().coerceAtLeast(1f)
+                    swipeWidthPx = width
                     // Blocked direction: heavy damping (rubber-band at queue ends).
                     val blocked = (dragAmount < 0 && !window.hasNext) ||
                         (dragAmount > 0 && !window.hasPrevious)
                     val damped = if (blocked) dragAmount * 0.35f else dragAmount
                     swipe.offsetPx = (swipe.offsetPx + damped).coerceIn(-width, width)
+                    swipe.dragProgress = (swipe.offsetPx / width).coerceIn(-1f, 1f)
                 },
                 onDragEnd = {
-                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    swipe.dragging = false
+                    val width = swipeWidthPx.coerceAtLeast(1f)
                     val velocityPx = tracker.calculateVelocity().x
                     val velocityDpPerSec = velocityPx / density.density
                     when (
@@ -1844,17 +1863,22 @@ private fun ArtworkSwipeArea(
                     ) {
                         SwipeAction.NEXT -> {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            swipe.committedDirection = -1
                             // Fast swipes keep their velocity so the slide always shows.
                             settle(-width, velocityPx) { onSwipeNext() }
                         }
                         SwipeAction.PREVIOUS -> {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            swipe.committedDirection = 1
                             settle(width, velocityPx) { onSwipePrevious() }
                         }
                         SwipeAction.NONE -> settle(0f, velocityPx)
                     }
                 },
-                onDragCancel = { settle(0f, 0f) },
+                onDragCancel = {
+                    swipe.dragging = false
+                    settle(0f, 0f)
+                },
             )
         },
     )
