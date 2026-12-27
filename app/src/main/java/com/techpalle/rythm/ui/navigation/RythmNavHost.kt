@@ -552,6 +552,7 @@ fun RythmNavHost(
                         }
                         composable<SettingsRoute> {
                             SettingsScreen(
+                                playerSkinName = playerSkinName,
                                 onOpenNowPlayingStyle = { navController.navigateForward(NowPlayingStyleRoute) },
                             )
                         }

@@ -67,7 +67,10 @@ import com.techpalle.rythm.ui.theme.libraryPalette
  * toggles, pills, sliders and buttons are visual placeholders only.
  */
 @Composable
-fun SettingsScreen(onOpenNowPlayingStyle: () -> Unit = {}) {
+fun SettingsScreen(
+    playerSkinName: String = "FULL_BLEED",
+    onOpenNowPlayingStyle: () -> Unit = {},
+) {
     val palette = libraryPalette()
     Column(Modifier.fillMaxSize().background(palette.background)) {
         SettingsHeader(palette)
@@ -162,7 +165,11 @@ fun SettingsScreen(onOpenNowPlayingStyle: () -> Unit = {}) {
                         icon = Icons.Filled.Album,
                         title = stringResource(R.string.settings_player_style),
                         description = stringResource(R.string.settings_player_style_desc),
-                        value = stringResource(R.string.settings_player_style_value),
+                        value = stringResource(
+                            com.techpalle.rythm.ui.settings.PlayerSkin.entries
+                                .firstOrNull { it.name == playerSkinName }?.titleRes
+                                ?: R.string.settings_player_style_value,
+                        ),
                         onClick = onOpenNowPlayingStyle,
                     )
                     SettingsDivider(palette)

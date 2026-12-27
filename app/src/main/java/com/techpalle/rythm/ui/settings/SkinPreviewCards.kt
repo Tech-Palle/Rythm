@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.components.SongArtwork
+import com.techpalle.rythm.ui.player.CinemaPageBackground
 import com.techpalle.rythm.ui.player.VinylDiscSwapLogic
 import com.techpalle.rythm.ui.theme.CinemaTokens
 import com.techpalle.rythm.ui.theme.OutfitFamily
@@ -154,7 +155,7 @@ fun PlayerSkinCard(
         // Backdrops: Full Bleed blurs the artwork; Cinema covers the background with the artwork
         // progressively masked into the dark wash. Classic has NO blur, Vinyl has no backdrop art.
         when (skin) {
-            PlayerSkin.FULL_BLEED -> FullBleedBackdrop(artworkUri)
+            PlayerSkin.FULL_BLEED -> CinemaPageBackground(songId = song?.id ?: 0L, artworkUri = artworkUri)
             PlayerSkin.CINEMA -> CinemaCoveredBackdrop(artworkUri)
             PlayerSkin.CLASSIC,
             PlayerSkin.VINYL -> Unit
@@ -222,13 +223,11 @@ fun PlayerSkinCard(
                             tint = accent,
                             frosted = skin != PlayerSkin.VINYL,
                         )
-                        if (skin != PlayerSkin.CLASSIC) {
-                            DecorativeIconChip(
-                                icon = Icons.Filled.MoreVert,
-                                tint = CinemaTokens.Ivory,
-                                frosted = skin == PlayerSkin.FULL_BLEED || skin == PlayerSkin.CINEMA,
-                            )
-                        }
+                        DecorativeIconChip(
+                            icon = Icons.Filled.MoreVert,
+                            tint = CinemaTokens.Ivory,
+                            frosted = skin == PlayerSkin.FULL_BLEED || skin == PlayerSkin.CINEMA,
+                        )
                     }
                 }
 
@@ -281,29 +280,6 @@ fun PlayerSkinCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun FullBleedBackdrop(artworkUri: String?) {
-    Box(Modifier.fillMaxSize()) {
-        SongArtwork(
-            artworkUri = artworkUri,
-            contentDescription = null,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { scaleX = 1.15f; scaleY = 1.15f }
-                .blur(20.dp),
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to CinemaTokens.Obsidian.copy(alpha = 0.35f),
-                    0.55f to CinemaTokens.Obsidian.copy(alpha = 0.55f),
-                    1f to CinemaTokens.Obsidian.copy(alpha = 0.95f),
-                ),
-            ),
-        )
     }
 }
 
@@ -512,8 +488,8 @@ private fun MiniWaveform(
 
 @Composable
 private fun DecorativeTransportRow(skin: PlayerSkin, playing: Boolean) {
-    val squared = false
-    val shape = if (squared) RoundedCornerShape(4.dp) else CircleShape
+    val squared = skin == PlayerSkin.CLASSIC
+    val shape = if (squared) RoundedCornerShape(6.dp) else CircleShape
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,

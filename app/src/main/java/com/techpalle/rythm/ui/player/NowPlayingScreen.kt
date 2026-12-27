@@ -407,7 +407,6 @@ private fun CinemaNowPlaying(
     window: TrackWindow,
 ) {
     val squared = skinName == "CLASSIC"
-    val cinemaBackdrop = skinName == "CINEMA"
     val density = LocalDensity.current
     val fontScale = density.fontScale
     val statusTop = with(density) { geometry.statusTop.toDp() }
@@ -451,21 +450,16 @@ private fun CinemaNowPlaying(
             }
         }
         val artBlock: @Composable () -> Unit = {
-            if (cinemaBackdrop) {
-                // Cinema: artwork is the full-bleed background, so this is just a spacer
-                // keeping the top-to-middle artwork clear above the sharp edge.
-                Spacer(Modifier.height(CinemaTokens.ArtworkSpacerPreferred.coerceAtMost(side + 32.dp)))
-            } else {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(side + 32.dp)
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Empty slot: the shared artwork in PlayerSheet is the only sharp image.
-                    Box(Modifier.size(side))
-                }
+            // Same slot for every skin so the title, seek bar, transport and up-next dock
+            // land in identical positions. For Cinema the full-bleed artwork shows through.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(side + 32.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(side))
             }
         }
         val content: @Composable () -> Unit = {
