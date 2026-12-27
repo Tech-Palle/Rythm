@@ -59,6 +59,88 @@ class VinylDiscSwapLogicTest {
     }
 
     @Test
+    fun tonearm_lift_tracks_angle_between_parked_and_engaged() {
+        assertEquals(0f, VinylDiscSwapLogic.tonearmLift(VinylDiscSwapLogic.TONEARM_ENGAGED_DEG), 0.001f)
+        assertEquals(1f, VinylDiscSwapLogic.tonearmLift(VinylDiscSwapLogic.TONEARM_PARKED_DEG), 0.001f)
+        assertEquals(0.5f, VinylDiscSwapLogic.tonearmLift(6f), 0.001f)
+        assertEquals(0f, VinylDiscSwapLogic.tonearmLift(40f), 0.001f)
+        assertEquals(1f, VinylDiscSwapLogic.tonearmLift(-40f), 0.001f)
+    }
+
+    @Test
+    fun visuals_rest_and_end_states_are_clean() {
+        val rest = VinylDiscSwapLogic.visuals(0f, -1, hasIncoming = true)
+        assertEquals(0f, rest.outgoing.offsetFraction, 0.001f)
+        assertEquals(0f, rest.outgoing.tiltDegrees, 0.001f)
+        assertEquals(1f, rest.outgoing.scale, 0.001f)
+        assertEquals(1f, rest.outgoing.alpha, 0.001f)
+        assertTrue(rest.incomingVisible)
+        assertEquals(VinylDiscSwapLogic.SWAP_TRAVEL_DISC_WIDTHS, rest.incoming.offsetFraction, 0.001f)
+        assertEquals(VinylDiscSwapLogic.INCOMING_SCALE_MIN, rest.incoming.scale, 0.001f)
+
+        val end = VinylDiscSwapLogic.visuals(1f, -1, hasIncoming = true)
+        assertEquals(-VinylDiscSwapLogic.SWAP_TRAVEL_DISC_WIDTHS, end.outgoing.offsetFraction, 0.001f)
+        assertEquals(VinylDiscSwapLogic.OUTGOING_SCALE_MIN, end.outgoing.scale, 0.001f)
+        assertEquals(0f, end.incoming.offsetFraction, 0.001f)
+        assertEquals(0f, end.incoming.tiltDegrees, 0.001f)
+        assertEquals(1f, end.incoming.scale, 0.001f)
+        assertEquals(1f, end.incoming.alpha, 0.001f)
+        assertEquals(0f, end.incoming.lift, 0.001f)
+    }
+
+    @Test
+    fun visuals_travel_clears_the_slot_at_both_ends() {
+        // A disc needs just over 1.086 disc widths to clear the 0.8528-art-width disc slot.
+        val clearWidths = (0.5f + 0.5f * VinylDiscSwapLogic.DECK_SIZE_FRACTION * VinylDiscSwapLogic.DISC_SIZE_FRACTION) /
+            (VinylDiscSwapLogic.DECK_SIZE_FRACTION * VinylDiscSwapLogic.DISC_SIZE_FRACTION)
+        val rest = VinylDiscSwapLogic.visuals(0f, 1, hasIncoming = true)
+        val end = VinylDiscSwapLogic.visuals(1f, 1, hasIncoming = true)
+        assertTrue(kotlin.math.abs(rest.incoming.offsetFraction) >= clearWidths)
+        assertTrue(kotlin.math.abs(end.outgoing.offsetFraction) >= clearWidths)
+    }
+
+    @Test
+    fun visuals_never_leave_the_platter_centre_empty() {
+        // offsetFraction is in disc widths, so a disc covers the platter centre while
+        // |offsetFraction| <= 0.5. At every progress at least one disc must cover it.
+        val dirs = listOf(-1, 1)
+        for (dir in dirs) {
+            for (step in 0..100) {
+                val p = step / 100f
+                val v = VinylDiscSwapLogic.visuals(p, dir, hasIncoming = true)
+                val outgoingCovers = kotlin.math.abs(v.outgoing.offsetFraction) <= 0.5f
+                val incomingCovers = kotlin.math.abs(v.incoming.offsetFraction) <= 0.5f
+                assertTrue("centre empty at p=$p dir=$dir", outgoingCovers || incomingCovers)
+            }
+        }
+    }
+
+    @Test
+    fun visuals_tilt_and_travel_mirror_with_direction() {
+        val next = VinylDiscSwapLogic.visuals(0.4f, -1, hasIncoming = true)
+        val prev = VinylDiscSwapLogic.visuals(0.4f, 1, hasIncoming = true)
+        assertEquals(-next.outgoing.offsetFraction, prev.outgoing.offsetFraction, 0.001f)
+        assertEquals(-next.incoming.offsetFraction, prev.incoming.offsetFraction, 0.001f)
+        assertEquals(-next.outgoing.tiltDegrees, prev.outgoing.tiltDegrees, 0.001f)
+        assertEquals(-next.incoming.tiltDegrees, prev.incoming.tiltDegrees, 0.001f)
+        assertEquals(next.outgoing.scale, prev.outgoing.scale, 0.001f)
+        assertEquals(next.incoming.scale, prev.incoming.scale, 0.001f)
+        // Incoming and outgoing roll the same way as the swipe.
+        assertTrue(kotlin.math.sign(next.outgoing.tiltDegrees) == -1f)
+        assertTrue(kotlin.math.sign(next.incoming.tiltDegrees) == -1f)
+    }
+
+    @Test
+    fun visuals_without_neighbour_only_tug_the_outgoing_disc() {
+        val tug = VinylDiscSwapLogic.visuals(1f, 1, hasIncoming = false)
+        assertFalse(tug.incomingVisible)
+        assertEquals(1f, tug.outgoing.alpha, 0.001f)
+        assertEquals(VinylDiscSwapLogic.ELASTIC_TRAVEL_DISC_WIDTHS, tug.outgoing.offsetFraction, 0.001f)
+        assertEquals(VinylDiscSwapLogic.ELASTIC_SCALE_MIN, tug.outgoing.scale, 0.001f)
+        assertEquals(0f, tug.incoming.alpha, 0.001f)
+    }
+
+    @Test
     fun waveformRatio_handles_zero_duration_and_clamps() {
         assertEquals(0.46f, VinylDiscSwapLogic.waveformRatio(0L, 0L), 0.001f)
         assertEquals(0.25f, VinylDiscSwapLogic.waveformRatio(30_000L, 120_000L), 0.001f)

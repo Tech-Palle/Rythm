@@ -1,6 +1,13 @@
 package com.techpalle.rythm.ui.player
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,9 +47,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.layout
@@ -50,7 +60,12 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -328,6 +343,7 @@ fun PlayerSheet(
                             playing = state.isPlaying,
                             frame = frame,
                             swipe = artworkSwipe,
+                            window = window,
                             swapDirection = vinylSwapDirection,
                         )
                         "CINEMA" -> SharedArtwork(
@@ -543,11 +559,12 @@ private fun VinylSharedArtwork(
     playing: Boolean,
     frame: () -> PlayerFrame,
     swipe: ArtworkSwipeState,
+    window: TrackWindow,
     swapDirection: Int = -1,
 ) {
     val animationsEnabled = com.techpalle.rythm.ui.theme.rememberAnimationsEnabled()
-    val rotation = remember { androidx.compose.animation.core.Animatable(0f) }
-    val swapProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val rotation = remember { Animatable(0f) }
+    val swapProgress = remember { Animatable(0f) }
     var currentSongId by remember { mutableLongStateOf(songId) }
     var currentUri by remember { mutableStateOf(artworkUri) }
     var incomingSongId by remember { mutableLongStateOf(-1L) }
@@ -560,18 +577,13 @@ private fun VinylSharedArtwork(
         if (swipe.committedDirection != 0) pendingFingerDirection = swipe.committedDirection
     }
 
-    // Needle: smoothly lifts/parks during a finger drag or disc change, and drops back
-    // onto the record once the new disc is seated (while playing).
-    val needleAngle by androidx.compose.animation.core.animateFloatAsState(
+    // Needle: weighted swing that lifts before a disc change and settles onto the new disc.
+    val needleAngle by animateFloatAsState(
         targetValue = VinylDiscSwapLogic.tonearmDegrees(playing, swapping || swipe.dragging || swipe.active),
         animationSpec = if (animationsEnabled) {
-            androidx.compose.animation.core.spring(
-                dampingRatio = 0.86f,
-                stiffness = 170f,
-                visibilityThreshold = 0.05f,
-            )
+            spring(dampingRatio = 0.80f, stiffness = 160f, visibilityThreshold = 0.05f)
         } else {
-            androidx.compose.animation.core.tween(0)
+            tween(0)
         },
         label = "vinylNeedle",
     )
@@ -584,12 +596,9 @@ private fun VinylSharedArtwork(
         kotlinx.coroutines.delay(VinylDiscSwapLogic.DROP_DURATION_MS.toLong())
         rotation.animateTo(
             targetValue = rotation.value + 360f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = androidx.compose.animation.core.tween(
-                    VinylDiscSwapLogic.SPIN_DURATION_MS,
-                    easing = androidx.compose.animation.core.LinearEasing,
-                ),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+            animationSpec = infiniteRepeatable(
+                animation = tween(VinylDiscSwapLogic.SPIN_DURATION_MS, easing = LinearEasing),
+                repeatMode = AnimRepeatMode.Restart,
             ),
         )
     }
@@ -604,10 +613,11 @@ private fun VinylSharedArtwork(
             swapping = false
             incomingSongId = -1L
             incomingUri = null
+            pendingFingerDirection = 0
             swipe.committedDirection = 0
             return@LaunchedEffect
         }
-        val fingerDir = pendingFingerDirection
+        val fingerDir = if (pendingFingerDirection != 0) pendingFingerDirection else swipe.committedDirection
         val fromSwipe = fingerDir != 0 || swipe.committed || swipe.dragging || swipe.active
         direction = if (fingerDir != 0) fingerDir else swapDirection
         pendingFingerDirection = 0
@@ -615,21 +625,18 @@ private fun VinylSharedArtwork(
         incomingUri = artworkUri
         swapping = true
         if (fromSwipe) {
-            // Finger/settle already slid the old disc out and brought the new one to center.
-            // Let the needle drop onto the seated disc, then commit with no visual jump.
+            // The swipe settle already brought the incoming disc to the centre: seat it and
+            // let the needle drop onto it without any visual jump.
             swapProgress.snapTo(1f)
             kotlinx.coroutines.delay(VinylDiscSwapLogic.DROP_DURATION_MS.toLong())
         } else {
-            // Button press: lift needle, then slide old disc out and new disc in smoothly.
+            // Button press: needle lifts, then the old disc is eased out while the new one
+            // glides into the centre with the same motion as a committed swipe.
             swapProgress.snapTo(0f)
             kotlinx.coroutines.delay(VinylDiscSwapLogic.LIFT_DURATION_MS.toLong())
             swapProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = androidx.compose.animation.core.spring(
-                    dampingRatio = 0.92f,
-                    stiffness = 190f,
-                    visibilityThreshold = 0.002f,
-                ),
+                animationSpec = spring(dampingRatio = 0.90f, stiffness = 250f, visibilityThreshold = 0.002f),
             )
         }
         if (isActive) {
@@ -643,97 +650,125 @@ private fun VinylSharedArtwork(
         }
     }
 
-    // Draw-phase reads only: 60fps motion with zero recomposition per frame.
+    // Composition-level flags only; per-frame progress stays in draw-phase lambdas.
+    val trackChanged = songId != currentSongId
     val fingerDriven = swipe.dragging || swipe.active
-    val effectiveDirection = if (fingerDriven && swipe.dragProgress != 0f) {
-        if (swipe.dragProgress < 0f) -1 else 1
-    } else {
-        direction
+    val fingerDir by remember {
+        derivedStateOf {
+            when {
+                swipe.dragProgress < -0.0005f -> -1
+                swipe.dragProgress > 0.0005f -> 1
+                else -> 0
+            }
+        }
     }
-    val outgoingFraction: () -> Float = {
-        if (fingerDriven) kotlin.math.abs(swipe.dragProgress).coerceIn(0f, 1f)
-        else if (swapping || incomingSongId >= 0L) swapProgress.value.coerceIn(0f, 1f)
-        else 0f
+    val fingerNeighbor = when (fingerDir) {
+        -1 -> window.next
+        1 -> window.previous
+        else -> null
     }
-    val outgoingAlpha: () -> Float = { 1f - (outgoingFraction() * 0.85f).coerceIn(0f, 1f) }
-    val incomingFraction: () -> Float = {
-        -(1f - outgoingFraction())
+    val handoffFromSwipe = trackChanged && fingerDriven
+    val showFingerIncoming = fingerDriven && (handoffFromSwipe || fingerNeighbor != null)
+    val programSwapActive = !fingerDriven && (swapping || incomingSongId >= 0L)
+    val showProgramIncoming = programSwapActive && incomingSongId >= 0L
+
+    // While a drag is active the incoming label is the real neighbour for that side; during
+    // the commit handoff it is the new current song. This removes the wrong-art flash.
+    val incomingArtworkUri: String? = when {
+        showFingerIncoming && handoffFromSwipe -> artworkUri
+        showFingerIncoming -> fingerNeighbor?.artworkUri
+        showProgramIncoming -> incomingUri
+        else -> null
     }
-    val incomingAlpha: () -> Float = {
-        if (fingerDriven || swapping || incomingSongId >= 0L) outgoingFraction() else 0f
+    val incomingVariant: Int = when {
+        showFingerIncoming && handoffFromSwipe -> (songId % 2L).toInt()
+        showFingerIncoming -> ((fingerNeighbor?.songId ?: currentSongId) % 2L).toInt()
+        showProgramIncoming -> (incomingSongId % 2L).toInt()
+        else -> 0
+    }
+
+    // Draw-phase reads only: 60fps motion with zero recomposition per frame.
+    val outgoingVisual: () -> VinylDiscSwapLogic.DiscVisual = {
+        when {
+            fingerDriven -> {
+                if (handoffFromSwipe) {
+                    val dir = if (fingerDir != 0) fingerDir else direction
+                    VinylDiscSwapLogic.visuals(1f, dir, hasIncoming = true).outgoing
+                } else {
+                    val p = kotlin.math.abs(swipe.dragProgress).coerceIn(0f, 1f)
+                    val dir = if (swipe.dragProgress < 0f) -1 else if (swipe.dragProgress > 0f) 1 else direction
+                    VinylDiscSwapLogic.visuals(p, dir, hasIncoming = fingerNeighbor != null).outgoing
+                }
+            }
+            programSwapActive -> VinylDiscSwapLogic.visuals(swapProgress.value, direction, hasIncoming = true).outgoing
+            else -> VinylDiscSwapLogic.visuals(0f, direction, hasIncoming = false).outgoing
+        }
+    }
+    val incomingVisual: () -> VinylDiscSwapLogic.DiscVisual = {
+        when {
+            showFingerIncoming -> {
+                val dir = when {
+                    handoffFromSwipe -> if (fingerDir != 0) fingerDir else direction
+                    swipe.dragProgress < 0f -> -1
+                    swipe.dragProgress > 0f -> 1
+                    else -> direction
+                }
+                val p = if (handoffFromSwipe) 1f else kotlin.math.abs(swipe.dragProgress).coerceIn(0f, 1f)
+                VinylDiscSwapLogic.visuals(p, dir, hasIncoming = true).incoming
+            }
+            showProgramIncoming -> VinylDiscSwapLogic.visuals(swapProgress.value, direction, hasIncoming = true).incoming
+            else -> VinylDiscSwapLogic.DiscVisual(0f, 0f, 1f, 0f, 0f)
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
         val artModifier = Modifier
             .playerArt(frame)
             .graphicsLayer {
-                shadowElevation = 18.dp.toPx() * frame().progress
-                ambientShadowColor = Color.Black.copy(alpha = 0.25f)
-                spotShadowColor = Color.Black.copy(alpha = 0.25f)
+                shadowElevation = 20.dp.toPx() * frame().progress
+                ambientShadowColor = Color.Black.copy(alpha = 0.28f)
+                spotShadowColor = Color.Black.copy(alpha = 0.28f)
                 shape = CircleShape
                 clip = false
             }
         Box(artModifier, contentAlignment = Alignment.Center) {
-            // Minimal gramophone base: dark circular plinth with subtle matte rings.
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(CinemaTokens.Graphite, CinemaTokens.Obsidian)))
-                    .border(1.dp, CinemaTokens.DarkBorder.copy(alpha = 0.55f), CircleShape),
-            )
-            Box(
-                Modifier
-                    .fillMaxSize(0.965f)
-                    .border(0.7.dp, CinemaTokens.Ivory.copy(alpha = 0.06f), CircleShape),
-            )
-            Box(
-                Modifier
-                    .fillMaxSize(0.945f)
-                    .background(CinemaTokens.Slate.copy(alpha = 0.35f), CircleShape)
-                    .border(0.5.dp, CinemaTokens.DarkBorder.copy(alpha = 0.5f), CircleShape),
-            )
-            // Outgoing record
-            VinylDiscFace(
-                artworkUri = currentUri,
-                variant = (currentSongId % 2L).toInt(),
-                rotation = { rotation.value },
-                offsetFraction = { effectiveDirection * outgoingFraction() },
-                discAlpha = outgoingAlpha,
-            )
-            // Incoming record (parallel slide from the opposite side)
-            if (fingerDriven || incomingSongId >= 0L) {
-                VinylDiscFace(
-                    artworkUri = if (fingerDriven) artworkUri else incomingUri,
-                    variant = if (fingerDriven) ((currentSongId + effectiveDirection) % 2L).toInt() else (incomingSongId % 2L).toInt(),
-                    rotation = { rotation.value },
-                    offsetFraction = { effectiveDirection * incomingFraction() },
-                    discAlpha = incomingAlpha,
-                )
-            }
-            // Tonearm overlay: smooth lift/park and drop/engage.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 6.dp)
-                    .fillMaxSize(0.28f)
-                    .graphicsLayer {
-                        rotationZ = needleAngle
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.6f, 0.15f)
-                    },
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxSize(VinylDiscSwapLogic.DECK_SIZE_FRACTION),
+                contentAlignment = Alignment.Center,
             ) {
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    val sx = size.width / 64f; val sy = size.height / 128f
-                    val pivot = Offset(38f * sx, 20f * sy)
-                    drawCircle(color = Color(0xFF2A2A2A), radius = 13f * sx, center = pivot)
-                    drawCircle(color = Color(0xFF5E5852), radius = 13f * sx, center = pivot, style = Stroke(width = 1.5.dp.toPx()))
-                    drawCircle(color = CinemaTokens.Coral, radius = 5f * sx, center = pivot)
-                    drawLine(color = CinemaTokens.Muted, start = pivot, end = Offset(26f * sx, 88f * sy), strokeWidth = 3.5.dp.toPx(), cap = StrokeCap.Round)
-                    drawLine(color = CinemaTokens.Muted, start = Offset(26f * sx, 88f * sy), end = Offset(18f * sx, 104f * sy), strokeWidth = 3.5.dp.toPx(), cap = StrokeCap.Round)
-                    rotate(degrees = 24f, pivot = Offset(12f * sx, 100f * sy)) {
-                        drawRoundRect(color = CinemaTokens.Coral, topLeft = Offset(12f * sx, 100f * sy), size = Size(10f * sx, 16f * sy), cornerRadius = CornerRadius(2f * sx, 2f * sx))
-                        drawLine(color = Color(0xFFF5F1EB), start = Offset(17f * sx, 115f * sy), end = Offset(16f * sx, 122f * sy), strokeWidth = 1.2.dp.toPx(), cap = StrokeCap.Round)
-                    }
+                val deckSize = maxWidth
+                // Matte deck plinth with a machined rim (reference: 176 plinth around a 164 disc).
+                Canvas(Modifier.fillMaxSize()) { drawVinylDeck() }
+
+                // Outgoing / platter record.
+                VinylDiscFace(
+                    artworkUri = currentUri,
+                    variant = (currentSongId % 2L).toInt(),
+                    rotation = { rotation.value },
+                    visual = outgoingVisual,
+                )
+                // Incoming record: the neighbour's label art enters from the opposite side,
+                // so a swipe reads as a real record swap instead of a duplicate disc.
+                if (showFingerIncoming || showProgramIncoming) {
+                    VinylDiscFace(
+                        artworkUri = incomingArtworkUri,
+                        variant = incomingVariant,
+                        rotation = { rotation.value },
+                        visual = incomingVisual,
+                    )
+                }
+                // Tonearm: reference geometry (52x104 on a 176 deck), overhanging the top-right.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = deckSize * (8f / 176f), y = -deckSize * (8f / 176f))
+                        .size(width = deckSize * (52f / 176f), height = deckSize * (104f / 176f))
+                        .graphicsLayer {
+                            rotationZ = needleAngle
+                            transformOrigin = TransformOrigin(38f / 64f, 20f / 128f)
+                        },
+                ) {
+                    TonearmCanvas(lift = { VinylDiscSwapLogic.tonearmLift(needleAngle) })
                 }
             }
         }
@@ -745,42 +780,467 @@ private fun VinylDiscFace(
     artworkUri: String?,
     variant: Int = 0,
     rotation: () -> Float,
-    offsetFraction: () -> Float,
-    discAlpha: () -> Float,
+    visual: () -> VinylDiscSwapLogic.DiscVisual,
 ) {
     val labelTrim = if (variant % 2 == 0) CinemaTokens.Coral else CinemaTokens.Peach
     Box(
         modifier = Modifier
-            .fillMaxSize(0.93f)
+            .fillMaxSize(VinylDiscSwapLogic.DISC_SIZE_FRACTION)
             .graphicsLayer {
-                translationX = offsetFraction() * size.width
-                rotationZ = rotation()
-                alpha = discAlpha().coerceIn(0f, 1f)
-            }
-            .clip(CircleShape)
-            .background(Color(0xFF111111))
-            .border(1.dp, Color.Black, CircleShape),
+                val v = visual()
+                translationX = v.offsetFraction * size.width
+                translationY = -v.lift * VinylDiscSwapLogic.DISC_LIFT_DP.dp.toPx()
+                rotationZ = v.tiltDegrees
+                scaleX = v.scale
+                scaleY = v.scale
+                alpha = v.alpha.coerceIn(0f, 1f)
+            },
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val radius = size.minDimension / 2f
-            drawCircle(color = Color(0xFF101010), radius = radius)
-            var r = radius * 0.30f
-            var i = 0
-            while (r < radius * 0.985f) {
-                val groove = when (i % 4) { 0 -> Color(0xFF1A1A1A); 1 -> Color(0xFF141414); 2 -> Color(0xFF202020); else -> Color(0xFF121212) }
-                drawCircle(color = groove, radius = r, style = Stroke(width = 1.dp.toPx()))
-                r += 3.dp.toPx(); i++
+        // Everything inside this layer turns with the record: lacquer, grooves, label and spindle.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { rotationZ = rotation() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.fillMaxSize()) { drawVinylRecord() }
+            // Printed centre label (reference: 64 label, 2dp coral ring, artwork fills it).
+            Box(
+                modifier = Modifier
+                    .fillMaxSize(64f / 164f)
+                    .clip(CircleShape)
+                    .background(Color(0xFF0E0E0E))
+                    .border(2.dp, labelTrim.copy(alpha = 0.82f), CircleShape)
+                    .padding(2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .border(0.5.dp, CinemaTokens.Ivory.copy(alpha = 0.22f), CircleShape),
+                ) {
+                    com.techpalle.rythm.ui.components.SongArtwork(
+                        artworkUri = artworkUri,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    // Soft printed-paper sheen across the label.
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    0f to Color.White.copy(alpha = 0.10f),
+                                    0.42f to Color.Transparent,
+                                    1f to Color.Black.copy(alpha = 0.10f),
+                                ),
+                            ),
+                    )
+                }
             }
-            drawCircle(color = Color.White.copy(alpha = 0.06f), radius = radius * 0.295f, style = Stroke(width = 1.dp.toPx()))
-            drawArc(color = Color.White.copy(alpha = 0.10f), startAngle = 28f, sweepAngle = 34f, useCenter = true, topLeft = Offset.Zero, size = size)
-            drawArc(color = Color.White.copy(alpha = 0.08f), startAngle = 200f, sweepAngle = 36f, useCenter = true, topLeft = Offset.Zero, size = size)
-            drawCircle(brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), center = Offset(size.width * 0.32f, size.height * 0.28f), radius = radius * 0.55f), radius = radius * 0.55f, center = Offset(size.width * 0.32f, size.height * 0.28f))
+            // Spindle cap.
+            Canvas(Modifier.fillMaxSize()) { drawVinylSpindle() }
         }
-        Box(Modifier.fillMaxSize(0.38f).clip(CircleShape).border(2.dp, labelTrim.copy(alpha = 0.72f), CircleShape)) {
-            com.techpalle.rythm.ui.components.SongArtwork(artworkUri = artworkUri, contentDescription = null, modifier = Modifier.fillMaxSize())
+        // Studio light on the grooves: stays fixed in the room while the record turns beneath it.
+        Canvas(Modifier.fillMaxSize()) { drawVinylSheen() }
+    }
+}
+
+/** Matte deck plinth, recessed platter, machined rim and fine strobe ticks. */
+private fun DrawScope.drawVinylDeck() {
+    val radius = size.minDimension / 2f
+    val center = Offset(size.width / 2f, size.height / 2f)
+    val hairline = 1.dp.toPx()
+
+    // Matte body, lit softly from the upper-left.
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color(0xFF2E2E2E),
+            0.52f to Color(0xFF232323),
+            1f to Color(0xFF141414),
+            center = Offset(center.x - radius * 0.30f, center.y - radius * 0.36f),
+            radius = radius * 1.85f,
+        ),
+        radius = radius,
+        center = center,
+    )
+    // Bevel: dark outer edge plus a thin catch-light on the upper-left arc.
+    drawCircle(
+        color = CinemaTokens.DarkBorder.copy(alpha = 0.90f),
+        radius = radius,
+        center = center,
+        style = Stroke(width = hairline),
+    )
+    val bevelInset = hairline * 1.7f
+    drawArc(
+        color = CinemaTokens.Ivory.copy(alpha = 0.13f),
+        startAngle = 198f,
+        sweepAngle = 98f,
+        useCenter = false,
+        topLeft = Offset(center.x - radius + bevelInset, center.y - radius + bevelInset),
+        size = Size((radius - bevelInset) * 2f, (radius - bevelInset) * 2f),
+        style = Stroke(width = 0.9.dp.toPx(), cap = StrokeCap.Round),
+    )
+
+    // Recessed platter that seats the record.
+    val discRadius = radius * VinylDiscSwapLogic.DISC_SIZE_FRACTION
+    drawCircle(
+        color = Color(0xFF191919),
+        radius = (discRadius + radius) / 2f,
+        center = center,
+        style = Stroke(width = (radius - discRadius) * 0.74f),
+    )
+    drawCircle(
+        color = Color.Black.copy(alpha = 0.62f),
+        radius = discRadius + 1.3.dp.toPx(),
+        center = center,
+        style = Stroke(width = 2.6.dp.toPx()),
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = 0.055f),
+        radius = radius * 0.964f,
+        center = center,
+        style = Stroke(width = 0.7.dp.toPx()),
+    )
+
+    // Strobe ticks on the outer rim (fixed to the deck, like a machined turntable platter).
+    val tickInner = radius * 0.974f
+    val tickOuter = radius * 0.992f
+    for (i in 0 until 36) {
+        val angle = Math.toRadians(i * 10.0 - 90.0)
+        val cos = kotlin.math.cos(angle).toFloat()
+        val sin = kotlin.math.sin(angle).toFloat()
+        drawLine(
+            color = CinemaTokens.Ivory.copy(alpha = if (i % 3 == 0) 0.10f else 0.05f),
+            start = Offset(center.x + cos * tickInner, center.y + sin * tickInner),
+            end = Offset(center.x + cos * tickOuter, center.y + sin * tickOuter),
+            strokeWidth = 0.7.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+    }
+    // Coral index marker at 12 o'clock ties the deck to the player accent.
+    drawCircle(
+        color = CinemaTokens.Coral.copy(alpha = 0.90f),
+        radius = 1.6.dp.toPx(),
+        center = Offset(center.x, center.y - radius * 0.978f),
+    )
+}
+
+/** Grooved lacquer surface with fine concentric grooves, track bands and a glossy rim. */
+private fun DrawScope.drawVinylRecord() {
+    val radius = size.minDimension / 2f
+    val center = Offset(size.width / 2f, size.height / 2f)
+    val labelRadius = radius * (64f / 164f)
+    val grooveStart = labelRadius * 1.20f
+    val grooveEnd = radius * 0.968f
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color(0xFF1A1A1A),
+            0.42f to Color(0xFF121212),
+            0.82f to Color(0xFF0D0D0D),
+            1f to Color(0xFF080808),
+            center = Offset(center.x - radius * 0.22f, center.y - radius * 0.26f),
+            radius = radius * 1.55f,
+        ),
+        radius = radius,
+        center = center,
+    )
+
+    // Fine repeating grooves with brighter bands where one track meets the next.
+    val step = 2.0.dp.toPx()
+    var r = grooveStart
+    var i = 0
+    while (r < grooveEnd) {
+        val band = i % 9 == 4
+        val tone = when (i % 4) {
+            0 -> Color(0xFF1E1E1E)
+            1 -> Color(0xFF171717)
+            2 -> Color(0xFF1B1B1B)
+            else -> Color(0xFF151515)
         }
-        Box(Modifier.fillMaxSize(0.05f).background(CinemaTokens.Graphite, CircleShape).border(1.dp, CinemaTokens.DarkBorder, CircleShape))
+        drawCircle(
+            color = if (band) Color(0xFF2B2B2B) else tone,
+            radius = r,
+            center = center,
+            style = Stroke(width = if (band) 0.9.dp.toPx() else 0.55.dp.toPx()),
+        )
+        r += step
+        i++
+    }
+
+    // Smooth run-out band between the grooves and the label.
+    drawCircle(
+        color = Color(0xFF0B0B0B),
+        radius = (labelRadius + grooveStart) / 2f,
+        center = center,
+        style = Stroke(width = grooveStart - labelRadius),
+    )
+    drawCircle(
+        color = Color(0xFF222222),
+        radius = grooveStart - 1.1.dp.toPx(),
+        center = center,
+        style = Stroke(width = 0.8.dp.toPx()),
+    )
+
+    // Glossy lead-in rim.
+    drawCircle(
+        color = Color(0xFF060606),
+        radius = radius * 0.984f,
+        center = center,
+        style = Stroke(width = radius * 0.025f),
+    )
+    drawCircle(
+        color = Color(0xFF202020),
+        radius = radius * 0.970f,
+        center = center,
+        style = Stroke(width = 0.8.dp.toPx()),
+    )
+
+    // Label seat: a soft drop shadow so the printed disc sits above the grooves.
+    drawCircle(
+        color = Color.Black.copy(alpha = 0.50f),
+        radius = labelRadius + 1.6.dp.toPx(),
+        center = center,
+    )
+    drawCircle(
+        color = Color.Black.copy(alpha = 0.28f),
+        radius = labelRadius + 3.4.dp.toPx(),
+        center = center,
+        style = Stroke(width = 2.4.dp.toPx()),
+    )
+}
+
+/** Fixed studio sheen on the grooved area: it stays still while the record spins beneath it. */
+private fun DrawScope.drawVinylSheen() {
+    val radius = size.minDimension / 2f
+    val center = Offset(size.width / 2f, size.height / 2f)
+    val labelRadius = radius * (64f / 164f)
+    val inner = labelRadius + 1.5.dp.toPx()
+    val outer = radius * 0.982f
+
+    // Annulus clip so the highlight glides over the grooves and never washes out the label.
+    val annulus = Path().apply {
+        fillType = PathFillType.EvenOdd
+        addOval(Rect(center, outer))
+        addOval(Rect(center, inner))
+    }
+    clipPath(annulus) {
+        // Two opposite light bands, like light catching the groove walls on a real record.
+        drawCircle(
+            brush = Brush.sweepGradient(
+                0.000f to Color.Transparent,
+                0.105f to Color.Transparent,
+                0.140f to Color.White.copy(alpha = 0.055f),
+                0.175f to Color.White.copy(alpha = 0.105f),
+                0.210f to Color.White.copy(alpha = 0.050f),
+                0.245f to Color.Transparent,
+                0.500f to Color.Transparent,
+                0.610f to Color.Transparent,
+                0.645f to Color.White.copy(alpha = 0.040f),
+                0.680f to Color.White.copy(alpha = 0.080f),
+                0.715f to Color.White.copy(alpha = 0.040f),
+                0.750f to Color.Transparent,
+                1.000f to Color.Transparent,
+                center = center,
+            ),
+            radius = outer,
+            center = center,
+        )
+        // Soft directional studio highlight across the upper-left of the grooves.
+        drawCircle(
+            brush = Brush.linearGradient(
+                colors = listOf(Color.White.copy(alpha = 0.075f), Color.Transparent),
+                start = Offset(center.x - radius * 0.75f, center.y - radius * 0.75f),
+                end = Offset(center.x + radius * 0.15f, center.y + radius * 0.15f),
+            ),
+            radius = outer,
+            center = center,
+        )
+        // Subtle warm coral bounce on the opposite side.
+        drawCircle(
+            brush = Brush.linearGradient(
+                colors = listOf(Color.Transparent, CinemaTokens.Coral.copy(alpha = 0.045f)),
+                start = Offset(center.x - radius * 0.20f, center.y - radius * 0.20f),
+                end = Offset(center.x + radius * 0.80f, center.y + radius * 0.80f),
+            ),
+            radius = outer,
+            center = center,
+        )
+    }
+
+    // Glossy rim catch-lights.
+    drawArc(
+        color = CinemaTokens.Ivory.copy(alpha = 0.16f),
+        startAngle = 202f,
+        sweepAngle = 100f,
+        useCenter = false,
+        topLeft = Offset(center.x - radius * 0.988f, center.y - radius * 0.988f),
+        size = Size(radius * 1.976f, radius * 1.976f),
+        style = Stroke(width = 0.9.dp.toPx(), cap = StrokeCap.Round),
+    )
+    drawArc(
+        color = Color.White.copy(alpha = 0.07f),
+        startAngle = 24f,
+        sweepAngle = 70f,
+        useCenter = false,
+        topLeft = Offset(center.x - radius * 0.988f, center.y - radius * 0.988f),
+        size = Size(radius * 1.976f, radius * 1.976f),
+        style = Stroke(width = 0.8.dp.toPx(), cap = StrokeCap.Round),
+    )
+}
+
+/** Metal spindle cap (reference: 10dp spindle on a 164dp disc). */
+private fun DrawScope.drawVinylSpindle() {
+    val spindleRadius = size.minDimension * (5f / 164f)
+    val center = Offset(size.width / 2f, size.height / 2f)
+    drawCircle(
+        brush = Brush.radialGradient(
+            0f to Color(0xFF6A6662),
+            0.55f to Color(0xFF2C2A28),
+            1f to Color(0xFF0C0C0C),
+            center = Offset(center.x - spindleRadius * 0.38f, center.y - spindleRadius * 0.42f),
+            radius = spindleRadius * 2f,
+        ),
+        radius = spindleRadius,
+        center = center,
+    )
+    drawCircle(
+        color = Color.Black.copy(alpha = 0.85f),
+        radius = spindleRadius,
+        center = center,
+        style = Stroke(width = 1.dp.toPx()),
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = 0.55f),
+        radius = spindleRadius * 0.20f,
+        center = Offset(center.x - spindleRadius * 0.28f, center.y - spindleRadius * 0.32f),
+    )
+}
+
+/** Reference tonearm (64x128 viewBox) with metal shading, counterweight and lifted shadow. */
+@Composable
+private fun TonearmCanvas(lift: () -> Float) {
+    Canvas(Modifier.fillMaxSize()) {
+        val u = size.width / 64f
+        val liftAmount = lift().coerceIn(0f, 1f)
+        val pivot = Offset(38f * u, 20f * u)
+        val elbow = Offset(26f * u, 88f * u)
+        val tip = Offset(18f * u, 104f * u)
+        val shadowShift = Offset((1.3f + 1.5f * liftAmount) * u, (2.2f + 2.0f * liftAmount) * u)
+        val shadowAlpha = 0.24f + 0.10f * liftAmount
+
+        // Soft shadow on the deck and record; it separates more while the arm is lifted.
+        drawCircle(
+            color = Color.Black.copy(alpha = 0.26f + 0.12f * liftAmount),
+            radius = 14f * u,
+            center = pivot + shadowShift,
+        )
+        drawLine(
+            color = Color.Black.copy(alpha = shadowAlpha),
+            start = pivot + shadowShift,
+            end = elbow + shadowShift,
+            strokeWidth = 5.0f * u,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = Color.Black.copy(alpha = shadowAlpha),
+            start = elbow + shadowShift,
+            end = tip + shadowShift,
+            strokeWidth = 5.0f * u,
+            cap = StrokeCap.Round,
+        )
+
+        // Counterweight behind the pivot.
+        val weightEnd = Offset(42.5f * u, 7.5f * u)
+        drawLine(
+            color = Color(0xFF262626),
+            start = pivot,
+            end = weightEnd,
+            strokeWidth = 7.5f * u,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = Color(0xFF4A4642),
+            start = pivot + Offset(-2f * u, 2f * u),
+            end = weightEnd + Offset(-1f * u, 1.4f * u),
+            strokeWidth = 1.2f * u,
+            cap = StrokeCap.Round,
+        )
+
+        // Arm rod: dark metal edge plus a bright metallic core.
+        drawLine(color = Color(0xFF615C56), start = pivot, end = elbow, strokeWidth = 4.2f * u, cap = StrokeCap.Round)
+        drawLine(color = Color(0xFF615C56), start = elbow, end = tip, strokeWidth = 4.2f * u, cap = StrokeCap.Round)
+        drawLine(color = Color(0xFFD9D2CA), start = pivot, end = elbow, strokeWidth = 2.3f * u, cap = StrokeCap.Round)
+        drawLine(color = Color(0xFFD9D2CA), start = elbow, end = tip, strokeWidth = 2.3f * u, cap = StrokeCap.Round)
+
+        // Joint collar.
+        drawCircle(color = Color(0xFF8C857E), radius = 2.4f * u, center = elbow)
+        drawCircle(color = Color(0xFF4B4641), radius = 1.1f * u, center = elbow)
+
+        // Headshell: coral cartridge body, rotated 24 degrees like the reference.
+        rotate(degrees = 24f, pivot = Offset(12f * u, 100f * u)) {
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.30f),
+                topLeft = Offset(13.2f * u, 102.6f * u),
+                size = Size(11f * u, 17f * u),
+                cornerRadius = CornerRadius(2.6f * u, 2.6f * u),
+            )
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(CinemaTokens.Peach, CinemaTokens.Coral, CinemaTokens.Terracotta),
+                    start = Offset(11f * u, 99f * u),
+                    end = Offset(23f * u, 117f * u),
+                ),
+                topLeft = Offset(11f * u, 99f * u),
+                size = Size(11f * u, 17f * u),
+                cornerRadius = CornerRadius(2.6f * u, 2.6f * u),
+            )
+            drawRoundRect(
+                color = Color(0xFF2A2624),
+                topLeft = Offset(13.6f * u, 110.6f * u),
+                size = Size(5.8f * u, 5.2f * u),
+                cornerRadius = CornerRadius(1f * u, 1f * u),
+            )
+            drawLine(
+                color = CinemaTokens.Ivory,
+                start = Offset(16.5f * u, 115.2f * u),
+                end = Offset(16f * u, 122f * u),
+                strokeWidth = 1.3f * u,
+                cap = StrokeCap.Round,
+            )
+        }
+
+        // Pivot base: layered bearing with a coral cap and a specular dot.
+        drawCircle(color = Color(0xFF2A2A2A), radius = 13f * u, center = pivot)
+        drawCircle(
+            color = Color(0xFF56504B),
+            radius = 13f * u,
+            center = pivot,
+            style = Stroke(width = 1.5f * u),
+        )
+        drawCircle(
+            color = Color(0xFF1C1C1C),
+            radius = 9f * u,
+            center = pivot,
+            style = Stroke(width = 0.8f * u),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(CinemaTokens.Peach, CinemaTokens.Coral, CinemaTokens.Terracotta),
+                center = Offset(pivot.x - 1.4f * u, pivot.y - 1.6f * u),
+                radius = 6.4f * u,
+            ),
+            radius = 5f * u,
+            center = pivot,
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.55f),
+            radius = 1.1f * u,
+            center = Offset(pivot.x - 1.5f * u, pivot.y - 1.7f * u),
+        )
     }
 }
 

@@ -501,6 +501,7 @@ private fun CinemaNowPlaying(
                     .size(side),
                 window = window,
                 swipe = artworkSwipe,
+                vinyl = skinName == "VINYL",
                 onSwipeNext = { onEvent(PlayerEvent.Next) },
                 onSwipePrevious = { onEvent(PlayerEvent.Previous) },
             )
@@ -1774,6 +1775,7 @@ private fun ArtworkSwipeArea(
     swipe: ArtworkSwipeState,
     onSwipeNext: () -> Unit,
     onSwipePrevious: () -> Unit,
+    vinyl: Boolean = false,
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -1781,6 +1783,8 @@ private fun ArtworkSwipeArea(
     // Latest settle wins: a new drag cancels the running animation.
     var settleJob by remember(window.current?.uid) { mutableStateOf<Job?>(null) }
     var swipeWidthPx by remember { mutableFloatStateOf(1f) }
+    // Vinyl only: a single quiet tick when the drag first becomes a valid release-to-swap.
+    var commitTickFelt by remember { mutableStateOf(false) }
 
     fun settle(target: Float, initialVelocityPx: Float, onDone: (() -> Unit)? = null) {
         settleJob?.cancel()
@@ -1789,7 +1793,17 @@ private fun ArtworkSwipeArea(
                 initialValue = swipe.offsetPx,
                 targetValue = target,
                 initialVelocity = initialVelocityPx,
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                animationSpec = if (vinyl) {
+                    // Vinyl: committed swipes keep their momentum and land firmly; cancelled
+                    // drags recoil like a soft rubber band.
+                    if (target == 0f) {
+                        spring(dampingRatio = 0.82f, stiffness = 320f)
+                    } else {
+                        spring(dampingRatio = 0.88f, stiffness = 420f)
+                    }
+                } else {
+                    spring(dampingRatio = 0.9f, stiffness = 420f)
+                },
             ) { value, _ ->
                 swipe.offsetPx = value
                 swipe.dragProgress = (value / swipeWidthPx.coerceAtLeast(1f)).coerceIn(-1f, 1f)
@@ -1835,6 +1849,7 @@ private fun ArtworkSwipeArea(
                     swipe.active = true
                     swipe.dragging = true
                     swipe.committedDirection = 0
+                    commitTickFelt = false
                 },
                 onHorizontalDrag = { change, dragAmount ->
                     change.consume()
@@ -1844,9 +1859,34 @@ private fun ArtworkSwipeArea(
                     // Blocked direction: heavy damping (rubber-band at queue ends).
                     val blocked = (dragAmount < 0 && !window.hasNext) ||
                         (dragAmount > 0 && !window.hasPrevious)
-                    val damped = if (blocked) dragAmount * 0.35f else dragAmount
+                    val damped = if (blocked) {
+                        if (vinyl) {
+                            // Vinyl: resistance grows the further the record is pulled past the end.
+                            val overscroll = (kotlin.math.abs(swipe.offsetPx) / width).coerceIn(0f, 1f)
+                            dragAmount * (0.42f - 0.20f * overscroll)
+                        } else {
+                            dragAmount * 0.35f
+                        }
+                    } else {
+                        dragAmount
+                    }
                     swipe.offsetPx = (swipe.offsetPx + damped).coerceIn(-width, width)
                     swipe.dragProgress = (swipe.offsetPx / width).coerceIn(-1f, 1f)
+                    if (vinyl) {
+                        val velocityDpPerSec = tracker.calculateVelocity().x / density.density
+                        val candidate = resolveSwipe(
+                            distanceFraction = swipe.dragProgress,
+                            velocityDpPerSec = velocityDpPerSec,
+                            hasPrevious = window.hasPrevious,
+                            hasNext = window.hasNext,
+                        )
+                        if (candidate != SwipeAction.NONE && !commitTickFelt) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            commitTickFelt = true
+                        } else if (candidate == SwipeAction.NONE) {
+                            commitTickFelt = false
+                        }
+                    }
                 },
                 onDragEnd = {
                     swipe.dragging = false
