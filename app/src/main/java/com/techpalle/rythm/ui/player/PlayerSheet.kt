@@ -28,6 +28,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.techpalle.rythm.ui.player.VinylDiscSwapLogic
+import com.techpalle.rythm.ui.player.PlayerEvent
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -56,6 +60,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.isActive
 import kotlin.math.roundToInt
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -110,6 +115,15 @@ fun PlayerSheet(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val scope = rememberCoroutineScope()
+    var vinylSwapDirection by remember { mutableIntStateOf(-1) }
+    val wrappedOnEvent: (PlayerEvent) -> Unit = { event ->
+        when (event) {
+            PlayerEvent.Next -> vinylSwapDirection = -1
+            PlayerEvent.Previous -> vinylSwapDirection = 1
+            else -> Unit
+        }
+        onEvent(event)
+    }
     val morph = remember(scope) { PlayerMorphState(scope) }
 
     // System bars only: the player must not resize when a dialog opens the keyboard.
@@ -305,9 +319,11 @@ fun PlayerSheet(
                 val artworkLayer: @Composable () -> Unit = {
                     when (playerSkinName) {
                         "VINYL" -> VinylSharedArtwork(
+                            songId = song.id,
                             artworkUri = song.artworkUri,
                             playing = state.isPlaying,
                             frame = frame,
+                            swapDirection = vinylSwapDirection,
                         )
                         "CINEMA" -> SharedArtwork(
                             artworkUri = song.artworkUri,
@@ -357,7 +373,7 @@ fun PlayerSheet(
                                 artworkSwipe = artworkSwipe,
                                 onMoreOptions = onTrackOptions,
                                 positionMs = positionMs,
-                                onEvent = onEvent,
+                                onEvent = wrappedOnEvent,
                                 isFavourite = isFavourite,
                                 onToggleFavourite = onToggleFavourite,
                                 sleepTimerState = sleepTimerState,
@@ -389,7 +405,7 @@ fun PlayerSheet(
                     MiniPlayerContent(
                         state = state,
                         window = window,
-                        onEvent = onEvent,
+                        onEvent = wrappedOnEvent,
                         alpha = { frame().miniAlpha },
                         cardHeightDp = miniCardHeightDp,
                         artSizeDp = miniArtSizeDp,
@@ -517,17 +533,43 @@ private fun SharedArtwork(
 
 @Composable
 private fun VinylSharedArtwork(
+    songId: Long,
     artworkUri: String?,
     playing: Boolean,
     frame: () -> PlayerFrame,
+    swapDirection: Int = -1,
 ) {
     val animationsEnabled = com.techpalle.rythm.ui.theme.rememberAnimationsEnabled()
     val rotation = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(playing, animationsEnabled) {
-        if (!playing || !animationsEnabled) {
-            rotation.stop()
-            return@LaunchedEffect
+    val tonearm = remember {
+        androidx.compose.animation.core.Animatable(VinylDiscSwapLogic.tonearmDegrees(playing, false))
+    }
+    val swapProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    // Key the swap on song identity, NOT artworkUri: many tracks share null/identical artwork.
+    var currentSongId by remember { mutableLongStateOf(songId) }
+    var currentUri by remember { mutableStateOf(artworkUri) }
+    var incomingSongId by remember { mutableLongStateOf(-1L) }
+    var incomingUri by remember { mutableStateOf<String?>(null) }
+    var swapping by remember { mutableStateOf(false) }
+    var direction by remember { mutableIntStateOf(swapDirection) }
+
+    // Tonearm: lift/park during a change, drop/engage when settled (while playing).
+    LaunchedEffect(playing, swapping, animationsEnabled) {
+        val target = VinylDiscSwapLogic.tonearmDegrees(playing, swapping)
+        if (animationsEnabled) {
+            val duration = if (swapping) VinylDiscSwapLogic.LIFT_DURATION_MS else VinylDiscSwapLogic.DROP_DURATION_MS
+            tonearm.animateTo(target, androidx.compose.animation.core.tween(duration))
+        } else {
+            tonearm.snapTo(target)
         }
+    }
+
+    // Record: stops immediately when a swap starts or playback pauses; resumes after the
+    // needle is placed again (only while playing and settled).
+    LaunchedEffect(playing, swapping, animationsEnabled) {
+        rotation.stop()
+        if (!playing || swapping || !animationsEnabled) return@LaunchedEffect
+        kotlinx.coroutines.delay(VinylDiscSwapLogic.DROP_DURATION_MS.toLong())
         rotation.animateTo(
             targetValue = rotation.value + 360f,
             animationSpec = androidx.compose.animation.core.infiniteRepeatable(
@@ -536,7 +578,46 @@ private fun VinylSharedArtwork(
             ),
         )
     }
+
+    // Track change (left/right swipe or Next/Prev button): needle pause/lift first, then old
+    // disc slides out while the new one slides in from the opposite side in parallel.
+    LaunchedEffect(songId) {
+        if (songId == currentSongId) return@LaunchedEffect
+        if (!animationsEnabled) {
+            currentSongId = songId
+            currentUri = artworkUri
+            swapProgress.snapTo(0f)
+            swapping = false
+            incomingSongId = -1L
+            incomingUri = null
+            return@LaunchedEffect
+        }
+        // Cancel any in-flight swap; latest track wins.
+        rotation.stop()
+        direction = swapDirection
+        incomingSongId = songId
+        incomingUri = artworkUri
+        swapping = true
+        swapProgress.snapTo(0f)
+        // Needle pause/lift animation first (only waits when playing).
+        if (playing) kotlinx.coroutines.delay(VinylDiscSwapLogic.LIFT_DURATION_MS.toLong())
+        swapProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.tween(VinylDiscSwapLogic.SWAP_DURATION_MS),
+        )
+        currentSongId = songId
+        currentUri = artworkUri
+        // Guard cancellation: if a newer songId restarted this effect, don't clear its state.
+        if (isActive) {
+            swapProgress.snapTo(0f)
+            swapping = false
+            incomingSongId = -1L
+            incomingUri = null
+        }
+    }
+
     val angle = rotation.value
+    val positions = VinylDiscSwapLogic.discPositions(swapProgress.value, direction)
     Box(Modifier.fillMaxSize()) {
         val artModifier = Modifier
             .playerArt(frame)
@@ -549,53 +630,46 @@ private fun VinylSharedArtwork(
             }
         Box(artModifier, contentAlignment = Alignment.Center) {
             // Plinth
-            Box(Modifier.fillMaxSize().background(CinemaTokens.Graphite, CircleShape).border(1.dp, CinemaTokens.DarkBorder.copy(alpha = 0.4f), CircleShape))
-            // Disc
             Box(
-                modifier = Modifier
-                    .fillMaxSize(0.93f)
-                    .graphicsLayer { rotationZ = angle }
-                    .clip(CircleShape)
-                    .background(Color(0xFF111111))
-                    .border(1.dp, Color.Black, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    val radius = size.minDimension / 2f
-                    drawCircle(color = Color(0xFF101010), radius = radius)
-                    var r = radius * 0.30f
-                    var i = 0
-                    while (r < radius * 0.985f) {
-                        val groove = when (i % 4) { 0 -> Color(0xFF1A1A1A); 1 -> Color(0xFF141414); 2 -> Color(0xFF202020); else -> Color(0xFF121212) }
-                        drawCircle(color = groove, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
-                        r += 3.dp.toPx(); i++
-                    }
-                    drawCircle(color = Color.White.copy(alpha = 0.06f), radius = radius * 0.295f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
-                    drawArc(color = Color.White.copy(alpha = 0.10f), startAngle = 28f, sweepAngle = 34f, useCenter = true, topLeft = Offset.Zero, size = size)
-                    drawArc(color = Color.White.copy(alpha = 0.08f), startAngle = 200f, sweepAngle = 36f, useCenter = true, topLeft = Offset.Zero, size = size)
-                    drawCircle(brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), center = Offset(size.width * 0.32f, size.height * 0.28f), radius = radius * 0.55f), radius = radius * 0.55f, center = Offset(size.width * 0.32f, size.height * 0.28f))
-                }
-                Box(Modifier.fillMaxSize(0.38f).clip(CircleShape).border(2.dp, CinemaTokens.Coral.copy(alpha = 0.72f), CircleShape)) {
-                    com.techpalle.rythm.ui.components.SongArtwork(artworkUri = artworkUri, contentDescription = null, modifier = Modifier.fillMaxSize())
-                }
-                Box(Modifier.fillMaxSize(0.05f).background(CinemaTokens.Graphite, CircleShape).border(1.dp, CinemaTokens.DarkBorder, CircleShape))
+                Modifier
+                    .fillMaxSize()
+                    .background(CinemaTokens.Graphite, CircleShape)
+                    .border(1.dp, CinemaTokens.DarkBorder.copy(alpha = 0.4f), CircleShape),
+            )
+            // Outgoing disc
+            VinylDiscFace(
+                artworkUri = currentUri,
+                variant = (currentSongId % 2L).toInt(),
+                rotation = angle,
+                offsetFraction = positions.outgoingOffsetFraction,
+                discAlpha = positions.outgoingAlpha,
+            )
+            // Incoming disc (parallel slide from opposite side)
+            if (swapping && incomingSongId >= 0L) {
+                VinylDiscFace(
+                    artworkUri = incomingUri,
+                    variant = (incomingSongId % 2L).toInt(),
+                    rotation = angle,
+                    offsetFraction = positions.incomingOffsetFraction,
+                    discAlpha = positions.incomingAlpha,
+                )
             }
-            // Tonearm overlay
+            // Tonearm overlay: animated lift/park and drop/engage.
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 6.dp, end = 6.dp)
                     .fillMaxSize(0.28f)
                     .graphicsLayer {
-                        rotationZ = if (playing) 16f else -4f
+                        rotationZ = tonearm.value
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.6f, 0.15f)
-                    }
+                    },
             ) {
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                     val sx = size.width / 64f; val sy = size.height / 128f
                     val pivot = Offset(38f * sx, 20f * sy)
                     drawCircle(color = Color(0xFF2A2A2A), radius = 13f * sx, center = pivot)
-                    drawCircle(color = Color(0xFF5E5852), radius = 13f * sx, center = pivot, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+                    drawCircle(color = Color(0xFF5E5852), radius = 13f * sx, center = pivot, style = Stroke(width = 1.5.dp.toPx()))
                     drawCircle(color = CinemaTokens.Coral, radius = 5f * sx, center = pivot)
                     drawLine(color = CinemaTokens.Muted, start = pivot, end = Offset(26f * sx, 88f * sy), strokeWidth = 3.5.dp.toPx(), cap = StrokeCap.Round)
                     drawLine(color = CinemaTokens.Muted, start = Offset(26f * sx, 88f * sy), end = Offset(18f * sx, 104f * sy), strokeWidth = 3.5.dp.toPx(), cap = StrokeCap.Round)
@@ -609,6 +683,50 @@ private fun VinylSharedArtwork(
     }
 }
 
+@Composable
+private fun VinylDiscFace(
+    artworkUri: String?,
+    variant: Int = 0,
+    rotation: Float,
+    offsetFraction: Float,
+    discAlpha: Float,
+) {
+    if (discAlpha <= 0.001f) return
+    val labelTrim = if (variant % 2 == 0) CinemaTokens.Coral else CinemaTokens.Peach
+    Box(
+        modifier = Modifier
+            .fillMaxSize(0.93f)
+            .graphicsLayer {
+                translationX = offsetFraction * size.width
+                rotationZ = rotation
+                alpha = discAlpha
+            }
+            .clip(CircleShape)
+            .background(Color(0xFF111111))
+            .border(1.dp, Color.Black, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val radius = size.minDimension / 2f
+            drawCircle(color = Color(0xFF101010), radius = radius)
+            var r = radius * 0.30f
+            var i = 0
+            while (r < radius * 0.985f) {
+                val groove = when (i % 4) { 0 -> Color(0xFF1A1A1A); 1 -> Color(0xFF141414); 2 -> Color(0xFF202020); else -> Color(0xFF121212) }
+                drawCircle(color = groove, radius = r, style = Stroke(width = 1.dp.toPx()))
+                r += 3.dp.toPx(); i++
+            }
+            drawCircle(color = Color.White.copy(alpha = 0.06f), radius = radius * 0.295f, style = Stroke(width = 1.dp.toPx()))
+            drawArc(color = Color.White.copy(alpha = 0.10f), startAngle = 28f, sweepAngle = 34f, useCenter = true, topLeft = Offset.Zero, size = size)
+            drawArc(color = Color.White.copy(alpha = 0.08f), startAngle = 200f, sweepAngle = 36f, useCenter = true, topLeft = Offset.Zero, size = size)
+            drawCircle(brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), center = Offset(size.width * 0.32f, size.height * 0.28f), radius = radius * 0.55f), radius = radius * 0.55f, center = Offset(size.width * 0.32f, size.height * 0.28f))
+        }
+        Box(Modifier.fillMaxSize(0.38f).clip(CircleShape).border(2.dp, labelTrim.copy(alpha = 0.72f), CircleShape)) {
+            com.techpalle.rythm.ui.components.SongArtwork(artworkUri = artworkUri, contentDescription = null, modifier = Modifier.fillMaxSize())
+        }
+        Box(Modifier.fillMaxSize(0.05f).background(CinemaTokens.Graphite, CircleShape).border(1.dp, CinemaTokens.DarkBorder, CircleShape))
+    }
+}
 
 /**
  * Cinema skin background: sharp full-bleed artwork from the top down to ~66% of the screen,
