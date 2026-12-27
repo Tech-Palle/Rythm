@@ -71,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -159,6 +160,7 @@ fun NowPlayingContent(
     sleepTimerState: SleepTimerState,
     onCollapse: () -> Unit,
     geometry: PlayerGeometry,
+    skinName: String = "FULL_BLEED",
 ) {
     var showUpNext by rememberSaveable { mutableStateOf(false) }
     var showSleepSheet by rememberSaveable { mutableStateOf(false) }
@@ -229,6 +231,7 @@ fun NowPlayingContent(
         } else {
             CinemaNowPlaying(
                 song = song,
+                skinName = skinName,
                 state = state,
                 artworkSwipe = artworkSwipe,
                 onMoreOptions = onMoreOptions,
@@ -294,7 +297,7 @@ fun NowPlayingContent(
  * smoothly when the song changes.
  */
 @Composable
-internal fun CinemaPageBackground(songId: Long, artworkUri: String?) {
+internal fun CinemaPageBackground(songId: Long, artworkUri: String?, transitionDurationMs: Int = 300) {
     val fallback = defaultPlayerColors(
         primary = CinemaTokens.Coral,
         surface = CinemaTokens.Obsidian,
@@ -315,9 +318,9 @@ internal fun CinemaPageBackground(songId: Long, artworkUri: String?) {
     val topTarget = lerp(CinemaTokens.Obsidian, extracted.container, 0.55f)
     val midTarget = lerp(CinemaTokens.Obsidian, extracted.accent, 0.22f)
     val bottomTarget = CinemaTokens.Obsidian
-    val top by animateColorAsState(topTarget, animationSpec = tween(300), label = "bgTop")
-    val mid by animateColorAsState(midTarget, animationSpec = tween(300), label = "bgMid")
-    val bottom by animateColorAsState(bottomTarget, animationSpec = tween(300), label = "bgBottom")
+    val top by animateColorAsState(topTarget, animationSpec = tween(transitionDurationMs, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "bgTop")
+    val mid by animateColorAsState(midTarget, animationSpec = tween(transitionDurationMs, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "bgMid")
+    val bottom by animateColorAsState(bottomTarget, animationSpec = tween(transitionDurationMs, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "bgBottom")
 
     Box(
         Modifier
@@ -389,6 +392,7 @@ private val ThinMoon: ImageVector by lazy {
 @Composable
 private fun CinemaNowPlaying(
     song: com.techpalle.rythm.domain.model.Song,
+    skinName: String = "FULL_BLEED",
     state: PlayerUiState,
     artworkSwipe: ArtworkSwipeState,
     onMoreOptions: (() -> Unit)? = null,
@@ -403,6 +407,7 @@ private fun CinemaNowPlaying(
     geometry: PlayerGeometry,
     window: TrackWindow,
 ) {
+    val squared = skinName == "CLASSIC"
     val density = LocalDensity.current
     val fontScale = density.fontScale
     val statusTop = with(density) { geometry.statusTop.toDp() }
@@ -435,6 +440,7 @@ private fun CinemaNowPlaying(
             Box(Modifier.heightIn(min = headerHeight)) {
                 CinemaHeader(
                     album = song.album,
+                    squared = squared,
                     sleepTimerState = sleepTimerState,
                     statusTop = statusTop,
                     startPadding = startPadding,
@@ -445,6 +451,8 @@ private fun CinemaNowPlaying(
             }
         }
         val artBlock: @Composable () -> Unit = {
+            // Same slot for every skin so the title, seek bar, transport and up-next dock
+            // land in identical positions. For Cinema the full-bleed artwork shows through.
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -452,7 +460,6 @@ private fun CinemaNowPlaying(
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                // Empty slot: the shared artwork in PlayerSheet is the only sharp image.
                 Box(Modifier.size(side))
             }
         }
@@ -460,6 +467,7 @@ private fun CinemaNowPlaying(
             Box(Modifier.heightIn(min = contentHeight)) {
                 CinemaContent(
                     song = song,
+                    squared = squared,
                     state = state,
                     positionMs = positionMs,
                     onEvent = onEvent,
@@ -476,6 +484,7 @@ private fun CinemaNowPlaying(
             Box(Modifier.heightIn(min = dockHeight)) {
                 CinemaDock(
                     nextTitle = window.next?.title,
+                    squared = squared,
                     onOpenUpNext = onOpenUpNext,
                     startPadding = startPadding,
                     endPadding = endPadding,
@@ -492,6 +501,7 @@ private fun CinemaNowPlaying(
                     .size(side),
                 window = window,
                 swipe = artworkSwipe,
+                vinyl = skinName == "VINYL",
                 onSwipeNext = { onEvent(PlayerEvent.Next) },
                 onSwipePrevious = { onEvent(PlayerEvent.Previous) },
             )
@@ -529,9 +539,17 @@ private fun CinemaNowPlaying(
     }
 }
 
+private fun classicShape(radius: Dp, squared: Boolean) =
+    RoundedCornerShape(if (squared) CinemaTokens.RadiusSmall else radius)
+
+/** Classic button fill: solid graphite instead of translucent glass. */
+private fun classicFill(squared: Boolean, glass: Color) =
+    if (squared) CinemaTokens.SlateHigh.copy(alpha = 0.92f) else glass
+
 @Composable
 private fun CinemaHeader(
     album: String,
+    squared: Boolean = false,
     sleepTimerState: SleepTimerState,
     statusTop: Dp,
     startPadding: Dp,
@@ -556,14 +574,16 @@ private fun CinemaHeader(
             icon = Icons.Filled.KeyboardArrowDown,
             contentDescription = stringResource(R.string.minimize_player),
             onClick = onCollapse,
+            squared = squared,
         )
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            AudioBadge(album = album)
+            AudioBadge(album = album, squared = squared)
         }
         GlassIconButton(
             icon = Icons.Filled.Bedtime,
             contentDescription = stringResource(R.string.sleep_timer),
             onClick = onOpenSleepTimer,
+            squared = squared,
             stateDescription = stringResource(
                 if (timerActive) R.string.sleep_timer_on else R.string.sleep_timer_off,
             ),
@@ -573,9 +593,9 @@ private fun CinemaHeader(
 }
 
 @Composable
-private fun AudioBadge(album: String) {
+private fun AudioBadge(album: String, squared: Boolean = false) {
     val albumLabel = if (album.isBlank()) stringResource(R.string.unknown_album) else album
-    val shape = RoundedCornerShape(CinemaTokens.RadiusPill)
+    val shape = classicShape(CinemaTokens.RadiusPill, squared)
     Column(
         modifier = Modifier
             .shadow(CinemaTokens.GlassElevation, shape, clip = false)
@@ -615,6 +635,7 @@ private fun GlassIconButton(
     stateDescription: String? = null,
     showDot: Boolean = false,
     iconSize: Dp = 24.dp,
+    squared: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -622,12 +643,12 @@ private fun GlassIconButton(
         targetValue = if (pressed) {
             CinemaTokens.Graphite.copy(alpha = 0.40f)
         } else {
-            CinemaTokens.GlassFill
+            classicFill(squared, CinemaTokens.GlassFill)
         },
         animationSpec = tween(durationMillis = 100),
         label = "glassFill",
     )
-    val shape = RoundedCornerShape(CinemaTokens.GlassCorner)
+    val shape = classicShape(CinemaTokens.GlassCorner, squared)
     Box(
         modifier = Modifier
             .size(CinemaTokens.GlassTouchSize)
@@ -688,6 +709,7 @@ private fun GlassIconButton(
 @Composable
 private fun CinemaContent(
     song: com.techpalle.rythm.domain.model.Song,
+    squared: Boolean = false,
     state: PlayerUiState,
     positionMs: State<Long>,
     onEvent: (PlayerEvent) -> Unit,
@@ -736,11 +758,12 @@ private fun CinemaContent(
             CinemaFavouriteButton(
                 isFavourite = isFavourite,
                 onToggle = onToggleFavourite,
+                squared = squared,
             )
             Spacer(Modifier.width(8.dp))
             // Design: rythm_now_playing_full_bleed.html "more-options-btn",
             // identical 48dp rounded-md glass button next to the favourite button.
-            CinemaMoreButton(onClick = onMoreOptions ?: {}, enabled = onMoreOptions != null)
+            CinemaMoreButton(onClick = onMoreOptions ?: {}, enabled = onMoreOptions != null, squared = squared)
         }
 
         Spacer(Modifier.height(CinemaTokens.MinSectionGap))
@@ -756,6 +779,7 @@ private fun CinemaContent(
             state = state,
             onEvent = onEvent,
             compact = compact,
+            squared = squared,
         )
     }
 }
@@ -764,6 +788,7 @@ private fun CinemaContent(
 private fun CinemaFavouriteButton(
     isFavourite: Boolean,
     onToggle: () -> Unit,
+    squared: Boolean = false,
 ) {
     val animations = rememberAnimationsEnabled()
     val interaction = remember { MutableInteractionSource() }
@@ -786,12 +811,12 @@ private fun CinemaFavouriteButton(
     val stateLabel = stringResource(
         if (isFavourite) R.string.favourite else R.string.not_favourite,
     )
-    val shape = RoundedCornerShape(CinemaTokens.FavouriteCorner)
+    val shape = classicShape(CinemaTokens.FavouriteCorner, squared)
     Box(
         modifier = Modifier
             .size(CinemaTokens.FavouriteSize)
             .clip(shape)
-            .background(CinemaTokens.FavouriteFill)
+            .background(classicFill(squared, CinemaTokens.FavouriteFill))
             .border(1.dp, CinemaTokens.DarkBorder, shape)
             .clickable(
                 interactionSource = interaction,
@@ -821,6 +846,7 @@ private fun CinemaFavouriteButton(
 private fun CinemaMoreButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
+    squared: Boolean = false,
 ) {
     val animations = rememberAnimationsEnabled()
     val interaction = remember { MutableInteractionSource() }
@@ -830,12 +856,12 @@ private fun CinemaMoreButton(
         animationSpec = if (pressed) RythmMotion.buttonPressDown() else RythmMotion.buttonPressUp(),
         label = "moreOptionsPress",
     )
-    val shape = RoundedCornerShape(CinemaTokens.FavouriteCorner)
+    val shape = classicShape(CinemaTokens.FavouriteCorner, squared)
     Box(
         modifier = Modifier
             .size(CinemaTokens.FavouriteSize)
             .clip(shape)
-            .background(CinemaTokens.FavouriteFill)
+            .background(classicFill(squared, CinemaTokens.FavouriteFill))
             .border(1.dp, CinemaTokens.DarkBorder, shape)
             .clickable(
                 enabled = enabled,
@@ -928,6 +954,7 @@ private fun CinemaTransportRow(
     state: PlayerUiState,
     onEvent: (PlayerEvent) -> Unit,
     compact: Boolean,
+    squared: Boolean = false,
 ) {
     val repeatLabel = when (state.repeat) {
         RepeatMode.OFF -> R.string.repeat_off
@@ -951,23 +978,27 @@ private fun CinemaTransportRow(
                 if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off,
             ),
             onClick = { onEvent(PlayerEvent.ToggleShuffle) },
+            squared = squared,
         )
         CinemaSkipButton(
             icon = Icons.Filled.SkipPrevious,
             contentDescription = stringResource(R.string.previous),
             size = if (compact) CinemaTokens.SkipSizeCompact else CinemaTokens.SkipSize,
             onClick = { onEvent(PlayerEvent.Previous) },
+            squared = squared,
         )
         CinemaPlayButton(
             isPlaying = state.isPlaying,
             compact = compact,
             onClick = { onEvent(PlayerEvent.TogglePlayPause) },
+            squared = squared,
         )
         CinemaSkipButton(
             icon = Icons.Filled.SkipNext,
             contentDescription = stringResource(R.string.next),
             size = if (compact) CinemaTokens.SkipSizeCompact else CinemaTokens.SkipSize,
             onClick = { onEvent(PlayerEvent.Next) },
+            squared = squared,
         )
         CinemaToggleButton(
             icon = if (state.repeat == RepeatMode.ONE) {
@@ -979,6 +1010,7 @@ private fun CinemaTransportRow(
             contentDescription = stringResource(repeatLabel),
             stateDescription = stringResource(repeatLabel),
             onClick = { onEvent(PlayerEvent.CycleRepeat) },
+            squared = squared,
         )
     }
 }
@@ -990,11 +1022,12 @@ private fun CinemaToggleButton(
     contentDescription: String,
     stateDescription: String,
     onClick: () -> Unit,
+    squared: Boolean = false,
 ) {
     Box(
         Modifier
             .size(CinemaTokens.MinorTouchSize)
-            .clip(RoundedCornerShape(CinemaTokens.MinorCorner))
+            .clip(classicShape(CinemaTokens.MinorCorner, squared))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.stateDescription = stateDescription },
         contentAlignment = Alignment.Center,
@@ -1002,7 +1035,7 @@ private fun CinemaToggleButton(
         Box(
             modifier = Modifier
                 .size(CinemaTokens.MinorControlSize)
-                .clip(RoundedCornerShape(CinemaTokens.MinorCorner))
+                .clip(classicShape(CinemaTokens.MinorCorner, squared))
                 .background(if (active) CinemaTokens.Slate else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
@@ -1022,6 +1055,7 @@ private fun CinemaSkipButton(
     contentDescription: String,
     size: Dp,
     onClick: () -> Unit,
+    squared: Boolean = false,
 ) {
     val animations = rememberAnimationsEnabled()
     val interaction = remember { MutableInteractionSource() }
@@ -1038,9 +1072,9 @@ private fun CinemaSkipButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
-            .background(CinemaTokens.SkipFill)
-            .border(1.dp, CinemaTokens.SkipBorder, CircleShape)
+            .clip(if (squared) RoundedCornerShape(CinemaTokens.RadiusSmall) else CircleShape)
+            .background(if (squared) CinemaTokens.SlateHigh else CinemaTokens.SkipFill)
+            .border(1.dp, CinemaTokens.SkipBorder, if (squared) RoundedCornerShape(CinemaTokens.RadiusSmall) else CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1063,6 +1097,7 @@ private fun CinemaPlayButton(
     isPlaying: Boolean,
     compact: Boolean,
     onClick: () -> Unit,
+    squared: Boolean = false,
 ) {
     val animations = rememberAnimationsEnabled()
     val interaction = remember { MutableInteractionSource() }
@@ -1086,16 +1121,19 @@ private fun CinemaPlayButton(
 
     val playSize = if (compact) CinemaTokens.PlaySizeCompact else CinemaTokens.PlaySize
     val totalSize = playSize + CinemaTokens.PlayRingWidth * 2
+    val playShape = if (squared) RoundedCornerShape(CinemaTokens.RadiusSmall) else CircleShape
     Box(Modifier.size(totalSize), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = ringScale.value
-                    scaleY = ringScale.value
-                }
-                .background(CinemaTokens.PlayHalo, CircleShape),
-        )
+        if (!squared) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = ringScale.value
+                        scaleY = ringScale.value
+                    }
+                    .background(CinemaTokens.PlayHalo, CircleShape),
+            )
+        }
         Box(
             modifier = Modifier
                 .size(playSize)
@@ -1103,10 +1141,10 @@ private fun CinemaPlayButton(
                     scaleX = scale
                     scaleY = scale
                 }
-                .shadow(8.dp, CircleShape)
-                .clip(CircleShape)
+                .shadow(8.dp, playShape)
+                .clip(playShape)
                 .background(CinemaTokens.Terracotta)
-                .border(1.dp, CinemaTokens.PlayBorder, CircleShape)
+                .border(1.dp, CinemaTokens.PlayBorder, playShape)
                 .clickable(
                     interactionSource = interaction,
                     indication = null,
@@ -1136,6 +1174,7 @@ private fun CinemaPlayButton(
 @Composable
 private fun CinemaDock(
     nextTitle: String?,
+    squared: Boolean = false,
     onOpenUpNext: () -> Unit,
     startPadding: Dp,
     endPadding: Dp,
@@ -1154,9 +1193,9 @@ private fun CinemaDock(
                 bottom = CinemaTokens.DockBottomPadding + bottomInset,
             )
             .heightIn(min = CinemaTokens.DockMinHeight)
-            .clip(RoundedCornerShape(CinemaTokens.DockCorner))
-            .background(CinemaTokens.QueueFill)
-            .border(1.dp, CinemaTokens.DarkBorder, RoundedCornerShape(CinemaTokens.DockCorner))
+            .clip(classicShape(CinemaTokens.DockCorner, squared))
+            .background(if (squared) CinemaTokens.SlateHigh else CinemaTokens.QueueFill)
+            .border(1.dp, CinemaTokens.DarkBorder, classicShape(CinemaTokens.DockCorner, squared))
             .clickable(role = Role.Button, onClick = onOpenUpNext)
             .semantics { contentDescription = openQueueLabel }
             .padding(
@@ -1736,12 +1775,16 @@ private fun ArtworkSwipeArea(
     swipe: ArtworkSwipeState,
     onSwipeNext: () -> Unit,
     onSwipePrevious: () -> Unit,
+    vinyl: Boolean = false,
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     // Latest settle wins: a new drag cancels the running animation.
     var settleJob by remember(window.current?.uid) { mutableStateOf<Job?>(null) }
+    var swipeWidthPx by remember { mutableFloatStateOf(1f) }
+    // Vinyl only: a single quiet tick when the drag first becomes a valid release-to-swap.
+    var commitTickFelt by remember { mutableStateOf(false) }
 
     fun settle(target: Float, initialVelocityPx: Float, onDone: (() -> Unit)? = null) {
         settleJob?.cancel()
@@ -1750,12 +1793,27 @@ private fun ArtworkSwipeArea(
                 initialValue = swipe.offsetPx,
                 targetValue = target,
                 initialVelocity = initialVelocityPx,
-                animationSpec = spring(dampingRatio = 0.8f, stiffness = 500f),
-            ) { value, _ -> swipe.offsetPx = value }
+                animationSpec = if (vinyl) {
+                    // Vinyl: committed swipes keep their momentum and land firmly; cancelled
+                    // drags recoil like a soft rubber band.
+                    if (target == 0f) {
+                        spring(dampingRatio = 0.82f, stiffness = 320f)
+                    } else {
+                        spring(dampingRatio = 0.88f, stiffness = 420f)
+                    }
+                } else {
+                    spring(dampingRatio = 0.9f, stiffness = 420f)
+                },
+            ) { value, _ ->
+                swipe.offsetPx = value
+                swipe.dragProgress = (value / swipeWidthPx.coerceAtLeast(1f)).coerceIn(-1f, 1f)
+            }
             onDone?.invoke()
             if (target == 0f) {
                 swipe.active = false
                 swipe.committed = false
+                swipe.committedDirection = 0
+                swipe.dragProgress = 0f
             } else {
                 swipe.committed = true
             }
@@ -1770,6 +1828,13 @@ private fun ArtworkSwipeArea(
         }
     }
 
+    // When the track actually changes, snap the gesture holder back to neutral so the
+    // new artwork is centered (the Vinyl disc swap captures the committed direction first).
+    LaunchedEffect(window.current?.uid) {
+        settleJob?.cancel()
+        swipe.reset()
+    }
+
     Box(
         modifier = modifier.pointerInput(
             window.current?.uid,
@@ -1782,19 +1847,50 @@ private fun ArtworkSwipeArea(
                     settleJob?.cancel()
                     tracker.resetTracking()
                     swipe.active = true
+                    swipe.dragging = true
+                    swipe.committedDirection = 0
+                    commitTickFelt = false
                 },
                 onHorizontalDrag = { change, dragAmount ->
                     change.consume()
                     tracker.addPosition(change.uptimeMillis, change.position)
                     val width = size.width.toFloat().coerceAtLeast(1f)
+                    swipeWidthPx = width
                     // Blocked direction: heavy damping (rubber-band at queue ends).
                     val blocked = (dragAmount < 0 && !window.hasNext) ||
                         (dragAmount > 0 && !window.hasPrevious)
-                    val damped = if (blocked) dragAmount * 0.35f else dragAmount
+                    val damped = if (blocked) {
+                        if (vinyl) {
+                            // Vinyl: resistance grows the further the record is pulled past the end.
+                            val overscroll = (kotlin.math.abs(swipe.offsetPx) / width).coerceIn(0f, 1f)
+                            dragAmount * (0.42f - 0.20f * overscroll)
+                        } else {
+                            dragAmount * 0.35f
+                        }
+                    } else {
+                        dragAmount
+                    }
                     swipe.offsetPx = (swipe.offsetPx + damped).coerceIn(-width, width)
+                    swipe.dragProgress = (swipe.offsetPx / width).coerceIn(-1f, 1f)
+                    if (vinyl) {
+                        val velocityDpPerSec = tracker.calculateVelocity().x / density.density
+                        val candidate = resolveSwipe(
+                            distanceFraction = swipe.dragProgress,
+                            velocityDpPerSec = velocityDpPerSec,
+                            hasPrevious = window.hasPrevious,
+                            hasNext = window.hasNext,
+                        )
+                        if (candidate != SwipeAction.NONE && !commitTickFelt) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            commitTickFelt = true
+                        } else if (candidate == SwipeAction.NONE) {
+                            commitTickFelt = false
+                        }
+                    }
                 },
                 onDragEnd = {
-                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    swipe.dragging = false
+                    val width = swipeWidthPx.coerceAtLeast(1f)
                     val velocityPx = tracker.calculateVelocity().x
                     val velocityDpPerSec = velocityPx / density.density
                     when (
@@ -1807,17 +1903,22 @@ private fun ArtworkSwipeArea(
                     ) {
                         SwipeAction.NEXT -> {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            swipe.committedDirection = -1
                             // Fast swipes keep their velocity so the slide always shows.
                             settle(-width, velocityPx) { onSwipeNext() }
                         }
                         SwipeAction.PREVIOUS -> {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            swipe.committedDirection = 1
                             settle(width, velocityPx) { onSwipePrevious() }
                         }
                         SwipeAction.NONE -> settle(0f, velocityPx)
                     }
                 },
-                onDragCancel = { settle(0f, 0f) },
+                onDragCancel = {
+                    swipe.dragging = false
+                    settle(0f, 0f)
+                },
             )
         },
     )

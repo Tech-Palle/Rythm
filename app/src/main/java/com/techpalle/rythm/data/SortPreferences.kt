@@ -109,6 +109,15 @@ class SortPreferences(context: Context) {
         dataStore.edit { prefs -> prefs[REPEAT_KEY] = mode.name }
     }
 
+    /** Selected Now Playing skin name (PlayerSkin enum name). Default is FULL_BLEED. */
+    fun observePlayerSkin(): Flow<String> = dataStore.data.map { prefs ->
+        prefs[PLAYER_SKIN_KEY] ?: "FULL_BLEED"
+    }
+
+    suspend fun savePlayerSkin(name: String) {
+        dataStore.edit { prefs -> prefs[PLAYER_SKIN_KEY] = name }
+    }
+
     private fun keyKey(tab: LibraryTab) = stringPreferencesKey("sort_${tab.name.lowercase()}_key")
 
     private fun ascendingKey(tab: LibraryTab) = booleanPreferencesKey("sort_${tab.name.lowercase()}_asc")
@@ -125,5 +134,6 @@ class SortPreferences(context: Context) {
         val FAVOURITES_ASC = booleanPreferencesKey("sort_favourites_asc")
         val ALBUM_VIEW_KEY = stringPreferencesKey("library_albums_view")
         val REPEAT_KEY = stringPreferencesKey("repeat_mode")
+        val PLAYER_SKIN_KEY = stringPreferencesKey("player_skin")
     }
 }

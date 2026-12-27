@@ -15,9 +15,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -49,6 +51,7 @@ sealed interface PlayerEvent {
     ) : PlayerEvent
     data object StartSleepEndOfTrack : PlayerEvent
     data object CancelSleepTimer : PlayerEvent
+    data class SetPlayerSkin(val name: String) : PlayerEvent
 }
 
 class PlayerViewModel(
@@ -57,6 +60,9 @@ class PlayerViewModel(
 ) : ViewModel() {
 
     val uiState: kotlinx.coroutines.flow.StateFlow<PlayerUiState> = controller.uiState
+
+    val playerSkinName: kotlinx.coroutines.flow.StateFlow<String> = sortPreferences.observePlayerSkin()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "FULL_BLEED")
 
     private val positionCollectors = MutableStateFlow(0)
 
@@ -122,6 +128,7 @@ class PlayerViewModel(
             is PlayerEvent.StartSleepTimer -> controller.sleepTimer.start(event.durationMs, event.options)
             PlayerEvent.StartSleepEndOfTrack -> controller.sleepTimer.startEndOfTrack()
             PlayerEvent.CancelSleepTimer -> controller.sleepTimer.cancel()
+            is PlayerEvent.SetPlayerSkin -> viewModelScope.launch { sortPreferences.savePlayerSkin(event.name) }
         }
     }
 }
