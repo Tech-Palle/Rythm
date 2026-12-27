@@ -309,7 +309,20 @@ fun PlayerSheet(
                             playing = state.isPlaying,
                             frame = frame,
                         )
-                        "CINEMA" -> Unit
+                        "CINEMA" -> SharedArtwork(
+                            artworkUri = song.artworkUri,
+                            window = window,
+                            swipe = artworkSwipe,
+                            requestSizePx = artworkRequestSizePx(geometry.expandedArtSize),
+                            frame = frame,
+                            isPortrait = !geometry.isLandscape,
+                            alpha = { 1f - frame().progress },
+                            fallbackColor = if (geometry.isLandscape) {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            } else {
+                                CinemaTokens.Graphite
+                            },
+                        )
                         else -> SharedArtwork(
                             artworkUri = song.artworkUri,
                             window = window,
@@ -417,6 +430,7 @@ private fun SharedArtwork(
     frame: () -> PlayerFrame,
     isPortrait: Boolean,
     corner: (() -> Dp)? = null,
+    alpha: () -> Float = { 1f },
     fallbackColor: Color,
 ) {
     val context = LocalContext.current
@@ -445,7 +459,7 @@ private fun SharedArtwork(
     val description = stringResource(R.string.album_art)
     Box(Modifier.fillMaxSize()) {
         val artModifier = Modifier
-            .playerArt(frame, corner = corner)
+            .playerArt(frame, corner = corner, alpha = alpha)
             // 24dp rounded-square cover with a 1dp ivory border and soft shadow
             // in BOTH orientations (the landscape design uses ring-1 + shadow-2xl).
             // Shadow strength follows morph progress and is read in the draw phase.
@@ -608,15 +622,6 @@ private fun CinemaArtworkBackdrop(
     frame: () -> PlayerFrame,
 ) {
     val context = LocalContext.current
-    val blurRequest = remember(artworkUri) {
-        ImageRequest.Builder(context)
-            .data(artworkUri ?: R.drawable.default_artwork)
-            .size(256)
-            .placeholder(R.drawable.default_artwork)
-            .error(R.drawable.default_artwork)
-            .fallback(R.drawable.default_artwork)
-            .build()
-    }
     val sharpRequest = remember(artworkUri) {
         ImageRequest.Builder(context)
             .data(artworkUri ?: R.drawable.default_artwork)
@@ -633,21 +638,16 @@ private fun CinemaArtworkBackdrop(
             .fillMaxSize()
             .graphicsLayer { alpha = frame().progress },
     ) {
-        // Full-height blurred artwork base with rich colour bleed.
-        AsyncImage(
-            model = blurRequest,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().blur(28.dp),
-        )
-        // Dark atmospheric wash so the lower controls stay legible.
+        // Dark atmospheric wash so the lower controls stay legible; the sharp artwork
+        // above progressively fades into it with no blur and no hard divider.
+        Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian))
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.18f),
-                    0.35f to CinemaTokens.Obsidian.copy(alpha = 0.32f),
-                    0.66f to CinemaTokens.Obsidian.copy(alpha = 0.72f),
-                    1f to CinemaTokens.Obsidian.copy(alpha = 0.94f),
+                    0f to CinemaTokens.Obsidian.copy(alpha = 0.10f),
+                    0.35f to CinemaTokens.Obsidian.copy(alpha = 0.26f),
+                    0.66f to CinemaTokens.Obsidian.copy(alpha = 0.70f),
+                    1f to CinemaTokens.Obsidian.copy(alpha = 0.96f),
                 ),
             ),
         )

@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -309,41 +310,48 @@ private fun FullBleedBackdrop(artworkUri: String?) {
 @Composable
 private fun CinemaCoveredBackdrop(artworkUri: String?) {
     Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian)) {
-        // Blurred color wash underneath, then the artwork covering the upper ~66% and fading out.
-        SongArtwork(
-            artworkUri = artworkUri,
-            contentDescription = null,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f }
-                .blur(24.dp),
-        )
+        // Same as the Cinema Now Playing backdrop: no blur, sharp artwork covering the upper
+        // ~66% with an alpha fade into the dark wash so it merges into the lower screen.
         Box(
             Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.66f),
+                .fillMaxHeight(0.66f)
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.White,
+                            0.33f to Color.White,
+                            1f to Color.Transparent,
+                        ),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                },
         ) {
             SongArtwork(
                 artworkUri = artworkUri,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
             )
+            // Soft top scrim for header legibility.
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        0f to CinemaTokens.Obsidian.copy(alpha = 0.35f),
-                        0.65f to Color.Transparent,
-                        1f to CinemaTokens.Obsidian,
+                        0f to Color.Black.copy(alpha = 0.35f),
+                        0.22f to Color.Transparent,
                     ),
                 ),
             )
         }
+        // Dark atmospheric wash so the lower controls stay legible.
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
-                    0.45f to CinemaTokens.Obsidian.copy(alpha = 0.45f),
-                    1f to CinemaTokens.Obsidian.copy(alpha = 0.92f),
+                    0.42f to CinemaTokens.Obsidian.copy(alpha = 0.38f),
+                    0.66f to CinemaTokens.Obsidian.copy(alpha = 0.78f),
+                    1f to CinemaTokens.Obsidian.copy(alpha = 0.96f),
                 ),
             ),
         )
