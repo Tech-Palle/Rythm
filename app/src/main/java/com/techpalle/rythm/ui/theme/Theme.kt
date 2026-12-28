@@ -8,6 +8,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 
 /** Duration of the graceful color cross-fade when the app color changes. */
@@ -34,6 +35,9 @@ fun RythmTheme(
     val palette = AppColorPalettes.byId(appColorId)
     val target = if (darkTheme) palette.dark else palette.light
     val tokens = animateAppColorTokens(target)
+    // Always-dark players (Now Playing, sheets, skin previews) follow the palette's dark tokens.
+    val darkTokens = animateAppColorTokens(palette.dark)
+    SideEffect { activeRythmDarkTokens = darkTokens }
     val resolved = RythmAppTheme(palette = palette, dark = darkTheme, tokens = tokens)
     val colorScheme = tokens.toColorScheme(darkTheme)
 

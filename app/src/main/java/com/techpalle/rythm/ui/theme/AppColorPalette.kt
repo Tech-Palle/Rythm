@@ -6,6 +6,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -720,6 +723,14 @@ val LocalRythmAppTheme = staticCompositionLocalOf {
 
 @Composable
 fun rythmAppTheme(): RythmAppTheme = LocalRythmAppTheme.current
+
+/**
+ * Latest resolved dark tokens (animated), for always-dark surfaces such as Now
+ * Playing, its sheets and skin previews. Updated once by [RythmTheme] through a
+ * SideEffect, so design-token getters (e.g. [CinemaTokens]) stay reactive
+ * without every screen reading a CompositionLocal.
+ */
+internal var activeRythmDarkTokens: AppColorTokens by mutableStateOf(AppColorPalettes.default.dark)
 
 /** Tinted accent container shared by the app palettes (nav pill, chips, row highlights). */
 fun AppColorTokens.accentDim(dark: Boolean): Color =

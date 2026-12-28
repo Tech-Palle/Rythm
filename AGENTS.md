@@ -113,7 +113,10 @@ App color swatch picker (horizontally scrollable) fed by
 `ui/theme/AppColorPalette.kt`: `AppColorPalettes.all` holds Coral (default),
 Fjord, Sage, Amber, Garnet, Olive, Iris and Sapphire. `RythmTheme` cross-fades
 the tokens once (`animateAppColorTokens`, 500 ms), so `libraryPalette()`,
-`screenPalette()` and `MaterialTheme.colorScheme` animate together. To add a
+`screenPalette()` and `MaterialTheme.colorScheme` animate together. Now
+Playing, its sheets and skin previews use `CinemaTokens`, whose color tokens are
+getters over the animated dark palette tokens (`activeRythmDarkTokens`), so the
+always-dark player follows the app color too. To add a
 color, add one `AppColorPalette` entry plus a `color_<id>` string; nothing else
 changes. Persisted as `app_color` in `SortPreferences`.
 
