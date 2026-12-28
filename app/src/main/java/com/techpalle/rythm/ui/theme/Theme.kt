@@ -1,58 +1,95 @@
 package com.techpalle.rythm.ui.theme
 
-import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Orange80,
-    secondary = OrangeGrey80,
-    tertiary = Peach80,
-    background = RythmDark,
-    surface = RythmDarkSurface,
-    onPrimary = RythmDark,
-    onBackground = RythmCream,
-    onSurface = RythmCream,
-)
+/** Duration of the graceful color cross-fade when the app color changes. */
+private const val APP_COLOR_TRANSITION_MS = 500
 
-private val LightColorScheme = lightColorScheme(
-    primary = Orange40,
-    secondary = OrangeGrey40,
-    tertiary = Peach40,
-    background = RythmCream,
-    surface = Color(0xFFFFFFFF),
-    onPrimary = Color.White,
-    onBackground = RythmDark,
-    onSurface = RythmDark,
-)
-
+/**
+ * App theme. The Material color scheme and every screen palette come from the
+ * selected [AppColorPalette] ([appColorId]) for the current light/dark mode.
+ *
+ * Tokens are animated here once, so all downstream palettes (library, screen,
+ * Material) cross-fade together with no extra animation code per screen.
+ *
+ * [dynamicColor] is kept for call-site compatibility (previews pass false);
+ * the explicit app color always wins over wallpaper colors.
+ */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun RythmTheme(
+    appColorId: String = AppColorPalettes.default.id,
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val palette = AppColorPalettes.byId(appColorId)
+    val target = if (darkTheme) palette.dark else palette.light
+    val tokens = animateAppColorTokens(target)
+    val resolved = RythmAppTheme(palette = palette, dark = darkTheme, tokens = tokens)
+    val colorScheme = tokens.toColorScheme(darkTheme)
 
-        darkTheme -> DarkColorScheme
-
-        else -> LightColorScheme
+    CompositionLocalProvider(LocalRythmAppTheme provides resolved) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            shapes = Shapes,
+            content = content,
+        )
     }
+}
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        shapes = Shapes,
-        content = content,
+/** Animated-call helper: one place defines the shared color transition spec. */
+@Composable
+private fun animatedColor(target: Color, spec: AnimationSpec<Color>): Color =
+    animateColorAsState(targetValue = target, animationSpec = spec, label = "appColor").value
+
+/** Cross-fades every token of [target] so color changes blend smoothly app-wide. */
+@Composable
+fun animateAppColorTokens(target: AppColorTokens): AppColorTokens {
+    val spec: AnimationSpec<Color> = tween(durationMillis = APP_COLOR_TRANSITION_MS, easing = FastOutSlowInEasing)
+    return AppColorTokens(
+        primary = animatedColor(target.primary, spec),
+        onPrimary = animatedColor(target.onPrimary, spec),
+        primaryContainer = animatedColor(target.primaryContainer, spec),
+        onPrimaryContainer = animatedColor(target.onPrimaryContainer, spec),
+        secondary = animatedColor(target.secondary, spec),
+        onSecondary = animatedColor(target.onSecondary, spec),
+        secondaryContainer = animatedColor(target.secondaryContainer, spec),
+        onSecondaryContainer = animatedColor(target.onSecondaryContainer, spec),
+        tertiary = animatedColor(target.tertiary, spec),
+        onTertiary = animatedColor(target.onTertiary, spec),
+        tertiaryContainer = animatedColor(target.tertiaryContainer, spec),
+        onTertiaryContainer = animatedColor(target.onTertiaryContainer, spec),
+        error = animatedColor(target.error, spec),
+        onError = animatedColor(target.onError, spec),
+        errorContainer = animatedColor(target.errorContainer, spec),
+        onErrorContainer = animatedColor(target.onErrorContainer, spec),
+        background = animatedColor(target.background, spec),
+        onBackground = animatedColor(target.onBackground, spec),
+        surface = animatedColor(target.surface, spec),
+        surfaceDim = animatedColor(target.surfaceDim, spec),
+        surfaceBright = animatedColor(target.surfaceBright, spec),
+        surfaceContainerLowest = animatedColor(target.surfaceContainerLowest, spec),
+        surfaceContainerLow = animatedColor(target.surfaceContainerLow, spec),
+        surfaceContainer = animatedColor(target.surfaceContainer, spec),
+        surfaceContainerHigh = animatedColor(target.surfaceContainerHigh, spec),
+        surfaceContainerHighest = animatedColor(target.surfaceContainerHighest, spec),
+        onSurface = animatedColor(target.onSurface, spec),
+        surfaceVariant = animatedColor(target.surfaceVariant, spec),
+        onSurfaceVariant = animatedColor(target.onSurfaceVariant, spec),
+        outline = animatedColor(target.outline, spec),
+        outlineVariant = animatedColor(target.outlineVariant, spec),
+        inverseSurface = animatedColor(target.inverseSurface, spec),
+        inverseOnSurface = animatedColor(target.inverseOnSurface, spec),
+        inversePrimary = animatedColor(target.inversePrimary, spec),
     )
 }

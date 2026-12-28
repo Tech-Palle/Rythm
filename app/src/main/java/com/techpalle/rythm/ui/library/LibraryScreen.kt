@@ -122,7 +122,6 @@ import com.techpalle.rythm.ui.components.StitchPill
 import com.techpalle.rythm.ui.components.StitchScreenHeader
 import com.techpalle.rythm.ui.components.StitchSectionHeader
 import com.techpalle.rythm.ui.components.StitchSongRow
-import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.OutfitFamily
 import com.techpalle.rythm.ui.theme.SpaceMonoFamily
@@ -1685,7 +1684,7 @@ private fun StitchAlbumCardsRow(
                 Text(
                     text = if (year > 0) "$year Â· $countText" else countText,
                     style = StitchType.meta,
-                    color = StitchPalette.accent,
+                    color = screenPalette().accent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

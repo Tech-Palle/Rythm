@@ -1,15 +1,14 @@
 package com.techpalle.rythm.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 /**
- * Theme-aware counterpart of [StitchPalette]. The Stitch-designed screens
- * (Playlists, Playlist Details, Favourites and the shared Stitch components)
- * used to be hard-coded dark. This palette keeps the exact saffron accent and
- * dark tokens for dark theme, and mirrors the Library light palette when the
- * system is in light theme, so those screens now follow the app theme.
+ * Theme-aware counterpart of [StitchPalette] for the Stitch-designed screens
+ * (Playlists, Playlist Details, Favourites, Settings, About and the shared
+ * Stitch components). Every token derives from the selected [AppColorPalette],
+ * so the app color setting reaches all of these screens.
  */
 data class ScreenPalette(
     val background: Color,
@@ -32,42 +31,27 @@ data class ScreenPalette(
 )
 
 @Composable
-fun screenPalette(): ScreenPalette = if (isSystemInDarkTheme()) DarkScreenPalette else LightScreenPalette
-
-private val DarkScreenPalette = ScreenPalette(
-    background = Color(0xFF141414),
-    surface = Color(0xFF222222),
-    surfaceHigh = Color(0xFF303030),
-    divider = Color(0xFF303030),
-    accent = Color(0xFFFF795B),
-    accentDim = Color(0xFF4A332D),
-    onAccent = Color.White,
-    primaryText = Color(0xFFF5F1EB),
-    secondaryText = Color(0xFFB5AFA8),
-    mutedText = Color(0xFF8C8781),
-    danger = Color(0xFFFF7A7A),
-    success = Color(0xFF68B984),
-    glassFill = Color(0xFF222222),
-    glassBorder = Color(0xFF303030),
-    highlightFill = Color(0xFF2A1F1C),
-    cardAccentFill = Color(0xFF222222),
-)
-
-private val LightScreenPalette = ScreenPalette(
-    background = Color(0xFFF5F1EB),
-    surface = Color(0xFFFFFFFF),
-    surfaceHigh = Color(0xFFF0E9E2),
-    divider = Color(0xFFE3D9D1),
-    accent = Color(0xFFFF795B),
-    accentDim = Color(0xFFFFE7DF),
-    onAccent = Color.White,
-    primaryText = Color(0xFF141414),
-    secondaryText = Color(0xFF5E5852),
-    mutedText = Color(0xFF8C8781),
-    danger = Color(0xFFC0392B),
-    success = Color(0xFF2E7D4F),
-    glassFill = Color(0xF2FFFFFF),
-    glassBorder = Color(0xFFE3D9D1),
-    highlightFill = Color(0xFFFFE7DF),
-    cardAccentFill = Color(0xFFEBE4DC),
-)
+fun screenPalette(): ScreenPalette {
+    val theme = LocalRythmAppTheme.current
+    val tokens = theme.tokens
+    val dark = theme.dark
+    val accentDim = tokens.accentDim(dark)
+    return ScreenPalette(
+        background = tokens.surface,
+        surface = tokens.elevatedFill(dark),
+        surfaceHigh = tokens.surfaceContainer,
+        divider = tokens.outlineVariant,
+        accent = tokens.primary,
+        accentDim = accentDim,
+        onAccent = tokens.onPrimary,
+        primaryText = tokens.onSurface,
+        secondaryText = tokens.onSurfaceVariant,
+        mutedText = lerp(tokens.onSurfaceVariant, tokens.surface, 0.30f),
+        danger = tokens.error,
+        success = if (dark) Color(0xFF68B984) else Color(0xFF2E7D4F),
+        glassFill = tokens.elevatedFill(dark).copy(alpha = if (dark) 1f else 0.95f),
+        glassBorder = tokens.outlineVariant,
+        highlightFill = accentDim,
+        cardAccentFill = tokens.surfaceContainer,
+    )
+}
