@@ -81,8 +81,9 @@ import com.techpalle.rythm.ui.theme.SpaceMonoFamily
 import com.techpalle.rythm.ui.theme.rememberAnimationsEnabled
 
 /**
- * Shared inputs and building blocks for the ten realistic hardware skins (Cassette, Walkman,
- * Boombox, Compact Disc, Reel to Reel, Tube Radio, Valve Amp, Jukebox, Click Wheel, Phosphor).
+ * Shared inputs and building blocks for the showcase skins (Cassette, Walkman, Boombox,
+ * Compact Disc, Reel to Reel, Tube Radio, Valve Amp, Click Wheel, Phosphor) and the modern
+ * screen skin Aura.
  * Both the full Now Playing pages and the Settings preview cards render through these pieces,
  * so previews and real screens stay identical.
  */

@@ -383,9 +383,11 @@
     <string name="skin_amplifier_title">Valve Amp</string>
     <string name="skin_amplifier_desc">Modern hybrid tube headphone amplifier with graphite chassis, copper trim and amber VU glass.</string>
     <string name="skin_format_amplifier">EL34 · CLASS A</string>
-    <string name="skin_jukebox_title">Jukebox</string>
-    <string name="skin_jukebox_desc">Fifties diner jukebox with neon arch, rising bubble tubes and a spinning 45 record window.</string>
-    <string name="skin_format_jukebox">45 RPM · SIDE A</string>
+    <string name="skin_aura_title">Aura</string>
+    <string name="skin_aura_desc">Modern glass player with a living aurora light field, luminous artwork frame, kinetic waveform seek bar and floating transport dock.</string>
+    <string name="skin_format_aura">HI-RES · 24-BIT</string>
+    <string name="skin_aura_live">NOW PLAYING</string>
+    <string name="skin_aura_paused">PAUSED</string>
     <string name="skin_click_wheel_title">Click Wheel</string>
     <string name="skin_click_wheel_desc">Classic pocket player with an LCD screen, straight progress line and a tactile click wheel.</string>
     <string name="skin_format_click_wheel">AAC · 44.1 kHz</string>

@@ -5,8 +5,8 @@ import com.techpalle.rythm.R
 
 /**
  * The Now Playing skins shown in Settings -> Player style. The first four are the shipped
- * skins (Vinyl, Classic, Full Bleed, Cinema); the ten after them are realistic hardware
- * skins rendered by `SkinPlayer.kt` and the `SkinHardwareA/B.kt` pages.
+ * skins (Vinyl, Classic, Full Bleed, Cinema); the ten after them are showcase skins rendered
+ * by `SkinPlayer.kt` via `SkinAura.kt` and the `SkinHardwareA/B.kt` pages.
  */
 enum class PlayerSkin(
     @StringRes val titleRes: Int,
@@ -29,7 +29,7 @@ enum class PlayerSkin(
     REEL(R.string.skin_reel_title, R.string.skin_reel_desc, R.string.skin_format_reel, isRealistic = true, showcaseLandscape = true),
     RADIO(R.string.skin_radio_title, R.string.skin_radio_desc, R.string.skin_format_radio, isRealistic = true),
     AMPLIFIER(R.string.skin_amplifier_title, R.string.skin_amplifier_desc, R.string.skin_format_amplifier, isRealistic = true, showcaseLandscape = true),
-    JUKEBOX(R.string.skin_jukebox_title, R.string.skin_jukebox_desc, R.string.skin_format_jukebox, isRealistic = true),
+    AURA(R.string.skin_aura_title, R.string.skin_aura_desc, R.string.skin_format_aura, isRealistic = true),
     CLICK_WHEEL(R.string.skin_click_wheel_title, R.string.skin_click_wheel_desc, R.string.skin_format_click_wheel, isRealistic = true),
     PHOSPHOR(R.string.skin_phosphor_title, R.string.skin_phosphor_desc, R.string.skin_format_phosphor, isRealistic = true, showcaseLandscape = true),
 }

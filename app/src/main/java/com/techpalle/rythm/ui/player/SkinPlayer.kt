@@ -50,7 +50,7 @@ internal fun RealisticSkinPlayer(
             PlayerSkin.REEL -> ReelSkin(env, compact, content)
             PlayerSkin.RADIO -> RadioSkin(env, compact, content)
             PlayerSkin.AMPLIFIER -> AmplifierSkin(env, compact, content)
-            PlayerSkin.JUKEBOX -> JukeboxSkin(env, compact, content)
+            PlayerSkin.AURA -> AuraSkin(env, compact, content)
             PlayerSkin.CLICK_WHEEL -> ClickWheelSkin(env, compact, content)
             PlayerSkin.PHOSPHOR -> PhosphorSkin(env, compact, content)
             else -> Unit
