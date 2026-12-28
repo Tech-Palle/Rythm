@@ -286,18 +286,58 @@
     <string name="settings_replaygain">ReplayGain</string>
     <string name="settings_replaygain_desc">Normalize loudness across tracks</string>
     <string name="settings_replaygain_value">Album</string>
-    <string name="settings_section_appearance">Appearance &amp; Player</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_app_color">App color</string>
+    <string name="settings_app_color_desc">Accent color across the app</string>
+    <string name="color_coral">Coral</string>
+    <string name="color_fjord">Fjord</string>
+    <string name="color_sage">Sage</string>
+    <string name="color_amber">Amber</string>
+    <string name="color_garnet">Garnet</string>
+    <string name="color_olive">Olive</string>
+    <string name="color_iris">Iris</string>
+    <string name="color_sapphire">Sapphire</string>
+    <string name="settings_section_player">Player</string>
     <string name="settings_player_style">Now Playing style</string>
-    <string name="settings_player_style_desc">Default player screen layout</string>
-    <string name="settings_player_style_value">Cinema</string>
-    <string name="settings_artwork_accent">Artwork accent colors</string>
-    <string name="settings_artwork_accent_desc">Match waveform to album cover</string>
+    <string name="settings_player_style_desc">Choose player layout</string>
+    <string name="settings_player_style_value">Full Bleed</string>
     <string name="settings_section_storage">Storage &amp; About</string>
     <string name="settings_clear_cache">Clear artwork cache</string>
     <string name="settings_cache_size">142 MB cached</string>
     <string name="settings_clear">Clear</string>
     <string name="settings_about">About Rythm</string>
     <string name="settings_about_desc">Offline Hi-Fi Audio Player</string>
+
+    <!-- About screen -->
+    <string name="about_title">About</string>
+    <string name="about_back">Back to settings</string>
+    <string name="about_tagline">Offline Hi-Fi audio player built for local libraries and album art.</string>
+    <string name="about_version">v1.0.0 · Build 1</string>
+    <string name="about_section_engine">Audio Engine</string>
+    <string name="about_dsp_title">32-bit Float DSP</string>
+    <string name="about_dsp_desc">Gapless playback &amp; ReplayGain</string>
+    <string name="about_sample_rate">96 kHz</string>
+    <string name="about_section_support">Updates &amp; Support</string>
+    <string name="about_whats_new">What\'s new</string>
+    <string name="about_whats_new_desc">Release notes for v1.0.0</string>
+    <string name="about_source_code">Source code</string>
+    <string name="about_source_code_desc">View project on GitHub</string>
+    <string name="about_rate">Rate &amp; feedback</string>
+    <string name="about_rate_desc">Share suggestions or report bugs</string>
+    <string name="about_section_legal">Privacy &amp; Licenses</string>
+    <string name="about_privacy">Privacy guarantee</string>
+    <string name="about_privacy_desc">100% offline · Zero analytics</string>
+    <string name="about_licenses">Open-source licenses</string>
+    <string name="about_licenses_desc">FFmpeg, TagLib &amp; Material Symbols</string>
+    <string name="about_footer">Crafted for distraction-free offline listening</string>
+    <string-array name="about_formats">
+        <item>FLAC</item>
+        <item>ALAC</item>
+        <item>WAV</item>
+        <item>MP3</item>
+        <item>AAC</item>
+        <item>OPUS</item>
+    </string-array>
 
     <!-- Now Playing skin preview -->
     <string name="skins_header_label">Player Skin</string>

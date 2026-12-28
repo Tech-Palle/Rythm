@@ -49,6 +49,7 @@ import com.techpalle.rythm.ui.search.SearchViewModel
 import com.techpalle.rythm.ui.player.PlayerEvent
 import com.techpalle.rythm.ui.player.PlayerViewModel
 import com.techpalle.rythm.ui.settings.SettingsViewModel
+import com.techpalle.rythm.ui.theme.AppColorPalettes
 import com.techpalle.rythm.ui.theme.RythmTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -128,7 +129,9 @@ class MainActivity : ComponentActivity() {
         this.container = container
 
         setContent {
-            RythmTheme {
+            val appColorId by container.sortPreferences.observeAppColor()
+                .collectAsStateWithLifecycle(initialValue = AppColorPalettes.default.id)
+            RythmTheme(appColorId = appColorId) {
                 val libraryVm: LibraryViewModel = viewModel(
                     factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
