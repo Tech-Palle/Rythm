@@ -776,7 +776,7 @@ private fun VinylSharedArtwork(
 }
 
 @Composable
-private fun VinylDiscFace(
+internal fun VinylDiscFace(
     artworkUri: String?,
     variant: Int = 0,
     rotation: () -> Float,
@@ -849,7 +849,7 @@ private fun VinylDiscFace(
 }
 
 /** Matte deck plinth, recessed platter, machined rim and fine strobe ticks. */
-private fun DrawScope.drawVinylDeck() {
+internal fun DrawScope.drawVinylDeck() {
     val radius = size.minDimension / 2f
     val center = Offset(size.width / 2f, size.height / 2f)
     val hairline = 1.dp.toPx()
@@ -929,7 +929,7 @@ private fun DrawScope.drawVinylDeck() {
 }
 
 /** Grooved lacquer surface with fine concentric grooves, track bands and a glossy rim. */
-private fun DrawScope.drawVinylRecord() {
+internal fun DrawScope.drawVinylRecord() {
     val radius = size.minDimension / 2f
     val center = Offset(size.width / 2f, size.height / 2f)
     val labelRadius = radius * (64f / 164f)
@@ -1014,7 +1014,7 @@ private fun DrawScope.drawVinylRecord() {
 }
 
 /** Fixed studio sheen on the grooved area: it stays still while the record spins beneath it. */
-private fun DrawScope.drawVinylSheen() {
+internal fun DrawScope.drawVinylSheen() {
     val radius = size.minDimension / 2f
     val center = Offset(size.width / 2f, size.height / 2f)
     val labelRadius = radius * (64f / 164f)
@@ -1093,7 +1093,7 @@ private fun DrawScope.drawVinylSheen() {
 }
 
 /** Metal spindle cap (reference: 10dp spindle on a 164dp disc). */
-private fun DrawScope.drawVinylSpindle() {
+internal fun DrawScope.drawVinylSpindle() {
     val spindleRadius = size.minDimension * (5f / 164f)
     val center = Offset(size.width / 2f, size.height / 2f)
     drawCircle(
@@ -1122,7 +1122,7 @@ private fun DrawScope.drawVinylSpindle() {
 
 /** Reference tonearm (64x128 viewBox) with metal shading, counterweight and lifted shadow. */
 @Composable
-private fun TonearmCanvas(lift: () -> Float) {
+internal fun TonearmCanvas(lift: () -> Float) {
     Canvas(Modifier.fillMaxSize()) {
         val u = size.width / 64f
         val liftAmount = lift().coerceIn(0f, 1f)

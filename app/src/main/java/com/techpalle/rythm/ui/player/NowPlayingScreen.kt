@@ -214,6 +214,7 @@ fun NowPlayingContent(
     Box(Modifier.fillMaxSize()) {
         if (geometry.isLandscape) {
             LandscapeNowPlaying(
+                skinName = skinName,
                 state = state,
                 artworkSwipe = artworkSwipe,
                 onMoreOptions = onMoreOptions,
@@ -468,6 +469,7 @@ private fun CinemaNowPlaying(
                 CinemaContent(
                     song = song,
                     squared = squared,
+                    straightSeek = squared,
                     state = state,
                     positionMs = positionMs,
                     onEvent = onEvent,
@@ -719,6 +721,8 @@ private fun CinemaContent(
     compact: Boolean,
     startPadding: Dp,
     endPadding: Dp,
+    straightSeek: Boolean = false,
+    landscape: Boolean = false,
 ) {
     Column(
         modifier = Modifier
@@ -773,6 +777,8 @@ private fun CinemaContent(
             positionMs = positionMs,
             isBuffering = state.isBuffering,
             onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
+            straightSeek = straightSeek,
+            landscape = landscape,
         )
         Spacer(Modifier.height(CinemaTokens.MinSectionGap))
         CinemaTransportRow(
@@ -893,6 +899,8 @@ private fun CinemaProgress(
     positionMs: State<Long>,
     isBuffering: Boolean,
     onSeek: (Long) -> Unit,
+    straightSeek: Boolean = false,
+    landscape: Boolean = false,
 ) {
     var draggingValue by remember(songId) { mutableStateOf<Float?>(null) }
     val duration = durationMs.coerceAtLeast(0L)
@@ -900,24 +908,43 @@ private fun CinemaProgress(
     val livePosition = positionMs.value.toFloat().coerceIn(0f, durationFloat)
     val shown = draggingValue ?: livePosition
     val heights = remember(songId) { WaveformShape.forSong(songId) }
+    val onValueChange: (Float) -> Unit = { fraction ->
+        draggingValue = (fraction * durationFloat).coerceIn(0f, durationFloat)
+    }
+    val onValueChangeFinished: () -> Unit = {
+        draggingValue?.let { value ->
+            onSeek(value.toLong())
+            draggingValue = null
+        }
+    }
+    val fraction = if (duration > 0) shown / durationFloat else 0f
 
-    WaveformSeekBar(
-        value = if (duration > 0) shown / durationFloat else 0f,
-        heights = heights,
-        durationMs = duration,
-        onValueChange = { fraction ->
-            draggingValue = (fraction * durationFloat).coerceIn(0f, durationFloat)
-        },
-        onValueChangeFinished = {
-            draggingValue?.let { value ->
-                onSeek(value.toLong())
-                draggingValue = null
-            }
-        },
-        enabled = duration > 0,
-        label = stringResource(R.string.seek_track_position),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    if (straightSeek) {
+        // Classic: the straight thin seek bar instead of the waveform.
+        CustomSeekBar(
+            value = fraction,
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            enabled = duration > 0,
+            isLandscape = landscape,
+            trackColor = CinemaTokens.SlateHigh,
+            fillColor = CinemaTokens.Coral,
+            thumbColor = CinemaTokens.Ivory,
+            label = stringResource(R.string.seek_track_position),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else {
+        WaveformSeekBar(
+            value = fraction,
+            heights = heights,
+            durationMs = duration,
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            enabled = duration > 0,
+            label = stringResource(R.string.seek_track_position),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     Spacer(Modifier.height(CinemaTokens.TimeGap))
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1260,6 +1287,7 @@ private fun formatClock(durationMs: Long): String {
 
 @Composable
 private fun LandscapeNowPlaying(
+    skinName: String = "FULL_BLEED",
     state: PlayerUiState,
     artworkSwipe: ArtworkSwipeState,
     onMoreOptions: (() -> Unit)? = null,
@@ -1394,6 +1422,8 @@ private fun LandscapeNowPlaying(
 
                         CinemaContent(
                             song = song,
+                            straightSeek = skinName == "CLASSIC",
+                            landscape = true,
                             state = state,
                             positionMs = positionMs,
                             onEvent = onEvent,
