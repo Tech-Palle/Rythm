@@ -107,6 +107,16 @@ session will continue from there.
 - `applicationId` is confirmed as `com.techpalle.rythm` and is permanent after
   Play upload.
 
+Settings About + App color (2026-12-28): `ui/settings/AboutScreen.kt` follows
+`rythm_about.html` and is opened from Settings > About Rythm. Settings has an
+App color swatch picker (horizontally scrollable) fed by
+`ui/theme/AppColorPalette.kt`: `AppColorPalettes.all` holds Coral (default),
+Fjord, Sage, Amber, Garnet, Olive, Iris and Sapphire. `RythmTheme` cross-fades
+the tokens once (`animateAppColorTokens`, 500 ms), so `libraryPalette()`,
+`screenPalette()` and `MaterialTheme.colorScheme` animate together. To add a
+color, add one `AppColorPalette` entry plus a `color_<id>` string; nothing else
+changes. Persisted as `app_color` in `SortPreferences`.
+
 Up Next drag reorder (2026-12-16): `ui/player/UpNextReorderLogic.kt` holds the
 pure target/step math; `UpNextSheet.kt` uses one `UpNextReorderController` plus
 `UpNextAutoScroll` (dominant-axis handle gesture, measured row+gap stride,
