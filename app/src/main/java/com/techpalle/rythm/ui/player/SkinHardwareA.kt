@@ -1124,14 +1124,14 @@ private fun BoomboxDeck(
         val w = minOf(maxWidth, maxHeight * 1.95f, 420.dp)
         val h = w / 1.95f
         Box(Modifier.size(w, h)) {
-            Canvas(Modifier.fillMaxSize()) { drawBoomboxBody(spin(), phase()) }
-            // Album art inside the cassette window label.
+            Canvas(Modifier.fillMaxSize()) { drawModernBoomboxBody(spin(), phase(), fraction) }
+            // Album art inside the centre glass display.
             Box(
                 Modifier
-                    .offset(x = w * 0.385f, y = h * 0.375f)
-                    .size(w * 0.23f, h * 0.19f)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color(0xFF101010)),
+                    .offset(x = w * 0.392f, y = h * 0.445f)
+                    .size(w * 0.216f, h * 0.155f)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color(0xFF0A0B0D)),
             ) {
                 SongArtwork(
                     artworkUri = env.track.artworkUri,
@@ -1139,13 +1139,6 @@ private fun BoomboxDeck(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            Canvas(Modifier.fillMaxSize()) { drawBoomboxWindowGlass(fraction, spin()) }
-            SkinKicker(
-                text = "RYTHM",
-                color = Color(0xFFE8EAEC),
-                letterSpacing = 2.4f,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = h * 0.235f),
-            )
         }
     }
 }
@@ -1582,7 +1575,7 @@ private fun DiscHero(env: SkinEnv, modifier: Modifier, spin: () -> Float) {
                     .graphicsLayer { rotationZ = spin() },
                 contentAlignment = Alignment.Center,
             ) {
-                Canvas(Modifier.fillMaxSize()) { drawCompactDisc() }
+                Canvas(Modifier.fillMaxSize()) { drawModernCD() }
                 Box(
                     Modifier
                         .size(d * 0.31f)

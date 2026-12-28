@@ -889,7 +889,7 @@ private fun AmpPanel(modifier: Modifier, phase: () -> Float) {
         Box(Modifier.size(w, h)) {
             Canvas(Modifier.fillMaxSize()) {
                 val p = phase()
-                drawAmpPanel(
+                drawModernAmpPanel(
                     levelLeft = vuLevel(p, 1f),
                     levelRight = vuLevel(p, 3.7f),
                 )
