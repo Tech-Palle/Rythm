@@ -22,20 +22,25 @@ internal fun RealisticSkinPlayer(
     swipe: SkinSwipe? = null,
     isLandscape: Boolean = false,
     insets: SkinInsets = SkinInsets(),
+    showcase: Boolean = false,
+    onHeroTap: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val animations = rememberAnimationsEnabled()
+    val effectiveLandscape = if (showcase) skin.showcaseLandscape else isLandscape
     val env = SkinEnv(
         track = track,
         positionMs = positionMs,
         actions = actions,
         swipe = swipe,
-        isLandscape = isLandscape,
-        insets = insets,
+        isLandscape = effectiveLandscape,
+        insets = if (showcase) SkinInsets() else insets,
         animations = animations,
+        showcase = showcase,
+        onHeroTap = onHeroTap,
     )
     BoxWithConstraints(modifier) {
-        val compact = !isLandscape && maxHeight < 600.dp
+        val compact = !effectiveLandscape && maxHeight < 600.dp
         val content = Modifier.fillMaxSize()
         when (skin) {
             PlayerSkin.CASSETTE -> CassetteSkin(env, compact, content)

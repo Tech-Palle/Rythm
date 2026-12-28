@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,6 +124,7 @@ fun PlayerSkinCard(
     upNextTitle: String?,
     animationsEnabled: Boolean,
     modifier: Modifier = Modifier,
+    onTap: (() -> Unit)? = null,
 ) {
     val artworkUri = song?.artworkUri
     val title = song?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.skin_no_track)
@@ -138,6 +140,16 @@ fun PlayerSkinCard(
 
     if (skin.isRealistic) {
         val previewPosition = remember(positionMs) { mutableStateOf(positionMs) }
+        val tapModifier = if (onTap != null) {
+            Modifier.clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = onTap,
+            )
+        } else {
+            Modifier
+        }
+        Box(modifier = modifier.clip(RoundedCornerShape(24.dp)).then(tapModifier)) {
         RealisticSkinPlayer(
             skin = skin,
             track = SkinTrackInfo(
@@ -160,8 +172,9 @@ fun PlayerSkinCard(
             swipe = null,
             isLandscape = false,
             insets = SkinInsets(),
-            modifier = modifier.clip(RoundedCornerShape(24.dp)),
+            modifier = Modifier.fillMaxSize(),
         )
+        }
         return
     }
 

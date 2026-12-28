@@ -43,12 +43,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -131,7 +133,7 @@ internal fun RadioSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
     val transport: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BrassRoundButton(
@@ -140,19 +142,16 @@ internal fun RadioSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
                 onClick = env.actions.toggleShuffle,
                 active = env.track.shuffle,
                 accent = coral,
-                modifier = Modifier.weight(1f),
             )
             BrassRoundButton(
                 icon = Icons.Filled.SkipPrevious,
                 contentDescription = stringResource(R.string.previous),
                 onClick = env.actions.previous,
                 accent = coral,
-                modifier = Modifier.weight(1f),
             )
             SkinPlayButton(
                 playing = env.track.playing,
                 onClick = env.actions.playPause,
-                modifier = Modifier.weight(1.3f),
                 size = if (compact) 46.dp else 54.dp,
                 background = androidx.compose.ui.graphics.SolidColor(Color(0xFFD8B06A)),
                 contentColor = Color(0xFF2A1808),
@@ -165,7 +164,6 @@ internal fun RadioSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
                 contentDescription = stringResource(R.string.next),
                 onClick = env.actions.next,
                 accent = coral,
-                modifier = Modifier.weight(1f),
             )
             BrassRoundButton(
                 icon = if (env.track.repeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
@@ -173,7 +171,6 @@ internal fun RadioSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
                 onClick = env.actions.cycleRepeat,
                 active = env.track.repeatOn,
                 accent = coral,
-                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -189,6 +186,7 @@ internal fun RadioSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
         )
     }
 
+    val radioTap = skinHeroTapModifier(env)
     Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF150E09), Color(0xFF070403))))) {
         if (env.isLandscape) {
             Row(
@@ -200,7 +198,7 @@ internal fun RadioSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
                 ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1.05f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1.05f).fillMaxHeight().then(radioTap), contentAlignment = Alignment.Center) {
                     RadioCabinet(env, Modifier.fillMaxSize(), seek, phase)
                 }
                 Spacer(Modifier.width(18.dp))
@@ -229,7 +227,7 @@ internal fun RadioSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
             ) {
                 header()
                 Spacer(Modifier.height(gap))
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxWidth().then(radioTap), contentAlignment = Alignment.Center) {
                     RadioCabinet(env, Modifier.fillMaxSize(), seek, phase)
                 }
                 Spacer(Modifier.height(gap))
@@ -254,7 +252,7 @@ private fun BrassRoundButton(
 ) {
     Box(
         modifier = modifier
-            .height(44.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .background(
                 brush = Brush.verticalGradient(
@@ -368,7 +366,7 @@ private fun RadioCabinet(
             }
             Column(
                 Modifier
-                    .offset(x = w * 0.66f, y = h * 0.70f)
+                    .offset(x = w * 0.66f, y = h * 0.665f)
                     .width(w * 0.26f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -424,6 +422,16 @@ private fun DrawScope.drawRadioCabinet(phase: Float) {
         }
         drawPath(path, color = Color.Black.copy(alpha = 0.16f), style = Stroke(width = 1.2.dp.toPx()))
     }
+    // Realism pass: figured mahogany grain, open-pore speckle, lacquer sheen clipped to the arch.
+    val cabCorner = CornerRadius(topRadius, topRadius)
+    val cabRect = Rect(bodyLeft, bodyTop, bodyLeft + bodyWidth, bodyTop + bodyHeight)
+    val cabPath = Path().apply { addRoundRect(RoundRect(cabRect, cabCorner)) }
+    clipPath(cabPath) {
+        drawWoodGrain(cabRect, seed = 31, dark = Color(0xFF190A04), light = Color(0xFFBB7D4B), horizontal = true, lines = 44, knots = 3)
+        drawSkinSpeckle(33, 300, 0.05f, cabRect)
+        drawSkinGloss(Offset(bodyLeft, bodyTop), Size(bodyWidth, bodyHeight), cabCorner, alpha = 0.17f)
+        drawSkinVignette(0.28f)
+    }
     drawRoundRect(
         color = Color(0xFFC79655).copy(alpha = 0.40f),
         topLeft = Offset(bodyLeft, bodyTop),
@@ -471,6 +479,10 @@ private fun DrawScope.drawRadioCabinet(phase: Float) {
         size = Size(dialWidth, dialHeight),
         cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
     )
+    drawGlassStreak(
+        Offset(dialLeft, dialTop), Size(dialWidth, dialHeight),
+        CornerRadius(6.dp.toPx(), 6.dp.toPx()), alpha = 0.22f,
+    )
 
     // Speaker grille cloth (arched panel).
     val grilleLeft = w * 0.09f
@@ -510,6 +522,11 @@ private fun DrawScope.drawRadioCabinet(phase: Float) {
         )
         y += 4.dp.toPx()
     }
+    // Realism pass: dense woven cloth with dome shading and thread speckle.
+    drawFabricWeave(
+        Rect(grilleLeft, grilleTop, grilleLeft + grilleWidth, grilleTop + grilleHeight),
+        cell = 4.dp.toPx(), alpha = 0.13f,
+    )
     // Grille medallion.
     val medallion = Offset(grilleLeft + grilleWidth * 0.5f, grilleTop + grilleHeight * 0.5f)
     drawCircle(Color(0xFF2E1C0D).copy(alpha = 0.55f), radius = grilleHeight * 0.22f, center = medallion)
@@ -539,6 +556,7 @@ private fun DrawScope.drawRadioCabinet(phase: Float) {
     drawCircle(Color(0xFF0B1710), radius = eyeR, center = eyeCenter)
     drawCircle(Color(0xFF8CFF9E).copy(alpha = 0.35f + 0.35f * glow), radius = eyeR * 0.72f, center = eyeCenter, style = Stroke(width = 2.dp.toPx()))
     drawCircle(Color(0xFFC8FFD0).copy(alpha = 0.6f * glow), radius = eyeR * 0.36f, center = eyeCenter)
+    drawDomeHighlight(Offset(eyeCenter.x - eyeR * 0.32f, eyeCenter.y - eyeR * 0.36f), eyeR * 0.55f, alpha = 0.38f)
     drawCircle(Color(0xFF2E1C0D), radius = eyeR, center = eyeCenter, style = Stroke(width = 1.4.dp.toPx()))
 
     // Two bakelite knobs.
@@ -556,6 +574,18 @@ private fun DrawScope.drawRadioCabinet(phase: Float) {
             center = center,
         )
         drawCircle(Color(0xFFC79655).copy(alpha = 0.55f), radius = r, center = center, style = Stroke(width = 1.1.dp.toPx()))
+        for (t in 0 until 28) {
+            val a = Math.toRadians(t * (360.0 / 28.0))
+            val dx = kotlin.math.cos(a).toFloat()
+            val dy = kotlin.math.sin(a).toFloat()
+            drawLine(
+                color = Color(0xFFD8B06A).copy(alpha = 0.14f),
+                start = Offset(center.x + dx * r * 0.86f, center.y + dy * r * 0.86f),
+                end = Offset(center.x + dx * r * 0.99f, center.y + dy * r * 0.99f),
+                strokeWidth = 1.dp.toPx(),
+            )
+        }
+        drawDomeHighlight(Offset(center.x - r * 0.34f, center.y - r * 0.38f), r * 0.55f, alpha = 0.34f)
         rotate(degrees = if (index == 0) 40f else -30f, pivot = center) {
             drawLine(
                 color = Color(0xFFD8B06A),
@@ -643,7 +673,7 @@ internal fun AmplifierSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
     val transport: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MetalRoundButton(
@@ -651,12 +681,11 @@ internal fun AmplifierSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
                 contentDescription = stringResource(R.string.previous),
                 onClick = env.actions.previous,
                 accent = coral,
-                modifier = Modifier.weight(1f),
+                size = if (compact) 46.dp else 52.dp,
             )
             SkinPlayButton(
                 playing = env.track.playing,
                 onClick = env.actions.playPause,
-                modifier = Modifier.weight(1.35f),
                 size = if (compact) 46.dp else 54.dp,
                 background = Brush.linearGradient(listOf(Color(0xFFE7E2DA), Color(0xFF9B9389))),
                 contentColor = Color(0xFF1A1510),
@@ -669,7 +698,7 @@ internal fun AmplifierSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
                 contentDescription = stringResource(R.string.next),
                 onClick = env.actions.next,
                 accent = coral,
-                modifier = Modifier.weight(1f),
+                size = if (compact) 46.dp else 52.dp,
             )
         }
     }
@@ -779,10 +808,11 @@ private fun MetalRoundButton(
     accent: Color,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    size: Dp = 44.dp,
 ) {
     Box(
         modifier = modifier
-            .height(44.dp)
+            .size(size)
             .clip(CircleShape)
             .background(
                 brush = Brush.verticalGradient(
@@ -1158,7 +1188,7 @@ internal fun JukeboxSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
     val transport: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             JukeboxButton(
@@ -1167,19 +1197,16 @@ internal fun JukeboxSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
                 onClick = env.actions.toggleShuffle,
                 active = env.track.shuffle,
                 accent = red,
-                modifier = Modifier.weight(1f),
             )
             JukeboxButton(
                 icon = Icons.Filled.SkipPrevious,
                 contentDescription = stringResource(R.string.previous),
                 onClick = env.actions.previous,
                 accent = red,
-                modifier = Modifier.weight(1f),
             )
             SkinPlayButton(
                 playing = env.track.playing,
                 onClick = env.actions.playPause,
-                modifier = Modifier.weight(1.3f),
                 size = if (compact) 46.dp else 54.dp,
                 background = Brush.verticalGradient(listOf(Color(0xFFFFE1A6), Color(0xFFD69A3C))),
                 contentColor = Color(0xFF3A1410),
@@ -1192,7 +1219,6 @@ internal fun JukeboxSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
                 contentDescription = stringResource(R.string.next),
                 onClick = env.actions.next,
                 accent = red,
-                modifier = Modifier.weight(1f),
             )
             JukeboxButton(
                 icon = if (env.track.repeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
@@ -1200,7 +1226,6 @@ internal fun JukeboxSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
                 onClick = env.actions.cycleRepeat,
                 active = env.track.repeatOn,
                 accent = red,
-                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -1289,7 +1314,7 @@ private fun JukeboxButton(
 ) {
     Box(
         modifier = modifier
-            .height(44.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .background(
                 brush = Brush.verticalGradient(
@@ -1576,7 +1601,7 @@ internal fun ClickWheelSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    ClickWheelDevice(env, Modifier.fillMaxSize(), seek)
+                    ClickWheelDevice(env, Modifier.fillMaxSize().then(skinHeroTapModifier(env)), seek)
                 }
                 Spacer(Modifier.width(18.dp))
                 Column(
@@ -1642,7 +1667,7 @@ internal fun ClickWheelSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) 
                 header()
                 Spacer(Modifier.height(gap))
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    ClickWheelDevice(env, Modifier.fillMaxSize(), seek)
+                    ClickWheelDevice(env, Modifier.fillMaxSize().then(skinHeroTapModifier(env)), seek)
                 }
             }
         }
@@ -1725,6 +1750,37 @@ private fun ClickWheelDevice(env: SkinEnv, modifier: Modifier, seek: SkinSeek) {
                     center = wheelCenter,
                 )
                 drawCircle(Color(0xFF9AA2AB).copy(alpha = 0.65f), radius = wheelRadius * 0.34f, center = wheelCenter, style = Stroke(width = 1.dp.toPx()))
+
+                // Realism pass: polycarbonate grain, chrome rim brushing, gloss, glass and wheel detail.
+                val cwTopLeft = Offset(w.toPx() * 0.02f, h.toPx() * 0.01f)
+                val cwSize = Size(w.toPx() * 0.96f, h.toPx() * 0.96f)
+                val cwCorner = CornerRadius(w.toPx() * 0.12f, w.toPx() * 0.12f)
+                val cwRect = Rect(cwTopLeft, cwSize)
+                drawSkinBrushed(cwRect, seed = 63, vertical = false, lines = 55, alpha = 0.05f)
+                drawSkinSpeckle(61, 230, 0.035f, cwRect)
+                drawSkinGloss(cwTopLeft, cwSize, cwCorner, alpha = 0.24f)
+                val cwScreenTL = Offset(w.toPx() * 0.09f, h.toPx() * 0.075f)
+                val cwScreenSize = Size(w.toPx() * 0.82f, h.toPx() * 0.38f)
+                val cwScreenCorner = CornerRadius(w.toPx() * 0.04f, w.toPx() * 0.04f)
+                drawGlassStreak(cwScreenTL, cwScreenSize, cwScreenCorner, alpha = 0.15f)
+                for (ring in 0 until 3) {
+                    drawCircle(
+                        color = Color(0xFFB4BBC2).copy(alpha = 0.28f),
+                        radius = wheelRadius * (0.74f + ring * 0.075f),
+                        center = wheelCenter,
+                        style = Stroke(width = 0.7.dp.toPx()),
+                    )
+                }
+                drawArc(
+                    color = Color.White.copy(alpha = 0.35f),
+                    startAngle = 195f, sweepAngle = 80f, useCenter = false,
+                    topLeft = Offset(wheelCenter.x - wheelRadius * 0.93f, wheelCenter.y - wheelRadius * 0.93f),
+                    size = Size(wheelRadius * 1.86f, wheelRadius * 1.86f),
+                    style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round),
+                )
+                drawDomeHighlight(Offset(wheelCenter.x - wheelRadius * 0.32f, wheelCenter.y - wheelRadius * 0.36f), wheelRadius * 0.55f, alpha = 0.26f)
+                drawDomeHighlight(Offset(wheelCenter.x - wheelRadius * 0.10f, wheelCenter.y - wheelRadius * 0.12f), wheelRadius * 0.30f, alpha = 0.36f)
+                drawSkinVignette(0.16f)
             }
 
             // Screen content (status icons, artwork, title, progress).
@@ -2254,10 +2310,11 @@ private fun DrawScope.drawScopeGlass(fraction: Float, phase: Float, playing: Boo
         val wave = kotlin.math.sin(Math.toRadians((t * 1800.0 + phase * 360.0))).toFloat() * 0.55f +
             kotlin.math.sin(Math.toRadians((t * 2600.0 - phase * 540.0))).toFloat() * 0.25f +
             kotlin.math.sin(Math.toRadians((t * 900.0 + phase * 180.0))).toFloat() * 0.20f
-        val y = midY - amplitude * envelope * wave * 2.2f
+        val y = midY - amplitude * envelope * wave * 1.55f
         if (i == 0) trace.moveTo(x, y) else trace.lineTo(x, y)
     }
-    // Phosphor glow: wide halo, medium bloom, crisp core.
+    // Phosphor glow: wide persistence halo, bloom, crisp core.
+    drawPath(trace, color = green.copy(alpha = 0.045f), style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round))
     drawPath(trace, color = green.copy(alpha = 0.10f), style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round))
     drawPath(trace, color = green.copy(alpha = 0.22f), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
     drawPath(trace, color = Color(0xFFB9FFD0), style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round))
@@ -2284,4 +2341,15 @@ private fun DrawScope.drawScopeGlass(fraction: Float, phase: Float, playing: Boo
         drawLine(Color.Black.copy(alpha = 0.22f), Offset(0f, scan), Offset(w, scan), 1.dp.toPx())
         scan += 4.dp.toPx()
     }
+    // Realism pass: curved CRT vignette, phosphor bloom, glass reflection and tube dust.
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFF9DFFC0).copy(alpha = 0.07f), Color.Transparent),
+            center = Offset(w * 0.5f, h * 0.5f),
+            radius = w * 0.55f,
+        ),
+    )
+    drawSkinVignette(0.55f, tint = Color(0xFF010302))
+    drawGlassStreak(Offset(0f, 0f), size, CornerRadius(10.dp.toPx(), 10.dp.toPx()), alpha = 0.10f)
+    drawSkinSpeckle(71, 170, 0.035f)
 }

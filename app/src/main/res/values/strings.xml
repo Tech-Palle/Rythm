@@ -376,7 +376,7 @@
     <string name="skin_format_disc">CD-DA · 44.1 kHz</string>
     <string name="skin_reel_title">Reel to Reel</string>
     <string name="skin_reel_desc">Studio tape machine with two turning aluminium reels, moving tape packs and a mechanical counter.</string>
-    <string name="skin_format_reel">¼ TAPE · 7½ IPS</string>
+    <string name="skin_format_reel">1/4 TAPE · 7.5 IPS</string>
     <string name="skin_radio_title">Tube Radio</string>
     <string name="skin_radio_desc">Mahogany valve radio with woven speaker cloth, glowing tuning dial and magic eye tube.</string>
     <string name="skin_format_radio">FM · 98.7 MHz</string>

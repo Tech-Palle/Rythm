@@ -138,6 +138,8 @@ internal data class SkinEnv(
     val isLandscape: Boolean,
     val insets: SkinInsets,
     val animations: Boolean,
+    val showcase: Boolean = false,
+    val onHeroTap: (() -> Unit)? = null,
 )
 
 internal class SkinSeek(
@@ -607,6 +609,18 @@ internal fun SkinUpNextBar(
     }
 }
 
+/** Tap target that opens the full-screen device showcase when available. */
+@Composable
+internal fun skinHeroTapModifier(env: SkinEnv): Modifier {
+    val onTap = env.onHeroTap
+    if (onTap == null || env.showcase) return Modifier
+    return Modifier.clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onTap,
+    )
+}
+
 /** Wraps a hero visual with the shared swipe-to-change-track gesture when available. */
 @Composable
 internal fun SkinHeroSwipe(
@@ -614,10 +628,10 @@ internal fun SkinHeroSwipe(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(modifier = modifier) {
+    Box(modifier = modifier.then(skinHeroTapModifier(env))) {
         content()
         val swipe = env.swipe
-        if (swipe != null) {
+        if (swipe != null && !env.showcase) {
             ArtworkSwipeArea(
                 modifier = Modifier.matchParentSize(),
                 window = swipe.window,

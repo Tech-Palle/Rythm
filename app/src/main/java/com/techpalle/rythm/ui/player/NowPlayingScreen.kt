@@ -212,6 +212,39 @@ fun NowPlayingContent(
     }
 
     val activeSkin = playerSkinFor(skinName)
+    var showcase by rememberSaveable { mutableStateOf(false) }
+    val showcaseActivity = LocalContext.current as? android.app.Activity
+    val showcaseView = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(activeSkin) { showcase = false }
+    LaunchedEffect(showcase, activeSkin) {
+        val window = showcaseActivity?.window ?: return@LaunchedEffect
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, showcaseView)
+        if (showcase) {
+            showcaseActivity?.requestedOrientation = if (activeSkin.showcaseLandscape) {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else if (activeSkin.isRealistic) {
+            showcaseActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = activeSkin.isRealistic && showcase) {
+        showcase = false
+    }
+    androidx.compose.runtime.DisposableEffect(activeSkin) {
+        onDispose {
+            if (activeSkin.isRealistic) {
+                showcaseActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                showcaseActivity?.window?.let { window ->
+                    androidx.core.view.WindowCompat.getInsetsController(window, showcaseView)
+                        .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         if (activeSkin.isRealistic) {
             RealisticSkinPlayer(
@@ -252,12 +285,14 @@ fun NowPlayingContent(
                     onSwipePrevious = { onEvent(PlayerEvent.Previous) },
                 ),
                 isLandscape = geometry.isLandscape,
-                insets = SkinInsets(
+                insets = if (showcase) SkinInsets() else SkinInsets(
                     top = with(density) { geometry.statusTop.toDp() },
                     bottom = with(density) { geometry.bottomInset.toDp() },
                     start = with(density) { geometry.leftInset.toDp() },
                     end = with(density) { geometry.rightInset.toDp() },
                 ),
+                showcase = showcase,
+                onHeroTap = { if (!showcase) showcase = true },
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (geometry.isLandscape) {

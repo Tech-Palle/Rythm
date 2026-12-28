@@ -406,7 +406,7 @@ private fun CassetteDeck(
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    text = "SIDE A   ⏵   STEREO",
+                    text = "SIDE A  ·  STEREO",
                     color = Color(0xFF8A5A2B),
                     fontFamily = SpaceMonoFamily,
                     fontSize = 7.sp,
@@ -562,21 +562,14 @@ private fun DrawScope.drawCassetteShell(fraction: Float, angle: Float) {
     }
 
     // Screws.
-    for (pos in listOf(
+    for ((i, pos) in listOf(
         Offset(w * 0.075f, h * 0.145f),
         Offset(w * 0.925f, h * 0.145f),
         Offset(w * 0.075f, h * 0.865f),
         Offset(w * 0.925f, h * 0.865f),
         Offset(w * 0.5f, h * 0.94f),
-    )) {
-        drawCircle(Color(0xFF8D8170), radius = 2.4.dp.toPx(), center = pos)
-        drawCircle(Color(0xFF3A3228), radius = 2.4.dp.toPx(), center = pos, style = Stroke(width = 0.7.dp.toPx()))
-        drawLine(
-            color = Color(0xFF3A3228),
-            start = pos + Offset(-1.4.dp.toPx(), -0.8.dp.toPx()),
-            end = pos + Offset(1.4.dp.toPx(), 0.8.dp.toPx()),
-            strokeWidth = 0.7.dp.toPx(),
-        )
+    ).withIndex()) {
+        drawScrewHead(pos, radius = 3.dp.toPx(), slotAngleRad = 0.5f + i * 0.7f, tint = Color(0xFFA79A85))
     }
 
     // Side "A" marker.
@@ -592,6 +585,18 @@ private fun DrawScope.drawCassetteShell(fraction: Float, angle: Float) {
         end = Offset(w * 0.0875f, h * 0.70f),
         strokeWidth = 1.2.dp.toPx(),
     )
+
+    // Realism pass: moulded plastic grain, label paper tooth, lacquer sheen and depth shading.
+    drawSkinSpeckle(11, 320, 0.06f, androidx.compose.ui.geometry.Rect(shellTopLeft, shellSize))
+    drawSkinSpeckle(23, 110, 0.045f, androidx.compose.ui.geometry.Rect(labelTopLeft, labelSize))
+    drawSkinGloss(shellTopLeft, shellSize, shellCorner, alpha = 0.16f)
+    drawRoundRect(
+        color = Color.Black.copy(alpha = 0.22f),
+        topLeft = Offset(shellTopLeft.x + 1.dp.toPx(), shellTopLeft.y + shellSize.height - 3.dp.toPx()),
+        size = Size(shellSize.width - 2.dp.toPx(), 2.dp.toPx()),
+        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx()),
+    )
+    drawSkinVignette(0.26f)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -960,6 +965,27 @@ private fun DrawScope.drawWalkmanBody(fraction: Float, angle: Float) {
             cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx()),
         )
     }
+
+    // Realism pass: anodised vertical brushing, powder grain, glass-hard clear coat and screws.
+    val walkTopLeft = Offset(w * 0.05f, h * 0.025f)
+    val walkSize = Size(w * 0.90f, h * 0.93f)
+    val walkCorner = CornerRadius(20.dp.toPx(), 20.dp.toPx())
+    drawSkinSoftShadow(walkTopLeft, walkSize, walkCorner, spread = 8.dp.toPx(), offsetY = 4.dp.toPx(), alpha = 0.5f)
+    drawSkinBrushed(
+        bounds = androidx.compose.ui.geometry.Rect(walkTopLeft, walkSize),
+        seed = 5, vertical = true, lines = 110, alpha = 0.085f,
+    )
+    drawSkinSpeckle(7, 260, 0.055f, androidx.compose.ui.geometry.Rect(walkTopLeft, walkSize))
+    drawSkinGloss(walkTopLeft, walkSize, walkCorner, alpha = 0.18f)
+    for ((i, pos) in listOf(
+        Offset(w * 0.09f, h * 0.06f),
+        Offset(w * 0.91f, h * 0.06f),
+        Offset(w * 0.09f, h * 0.925f),
+        Offset(w * 0.91f, h * 0.925f),
+    ).withIndex()) {
+        drawScrewHead(pos, radius = 2.6.dp.toPx(), slotAngleRad = 0.4f + i * 0.9f, tint = Color(0xFFC7D3DD))
+    }
+    drawSkinVignette(0.24f)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1388,9 +1414,9 @@ internal fun DiscSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
         }
     }
     val transport: @Composable () -> Unit = {
-        Row(
+                Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             DiscRoundButton(
@@ -1399,20 +1425,17 @@ internal fun DiscSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
                 onClick = env.actions.toggleShuffle,
                 active = env.track.shuffle,
                 accent = CinemaTokens.Coral,
-                modifier = Modifier.weight(1f),
             )
             DiscRoundButton(
                 icon = Icons.Filled.SkipPrevious,
                 contentDescription = stringResource(R.string.previous),
                 onClick = env.actions.previous,
                 accent = CinemaTokens.Coral,
-                modifier = Modifier.weight(1f),
             )
             SkinPlayButton(
                 playing = env.track.playing,
                 onClick = env.actions.playPause,
-                modifier = Modifier.weight(1.35f),
-                            	size = if (compact) 44.dp else 52.dp,
+                size = if (compact) 44.dp else 52.dp,
                 background = androidx.compose.ui.graphics.SolidColor(silver),
                 contentColor = Color(0xFF122028),
                 border = Color.White.copy(alpha = 0.6f),
@@ -1424,7 +1447,6 @@ internal fun DiscSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
                 contentDescription = stringResource(R.string.next),
                 onClick = env.actions.next,
                 accent = CinemaTokens.Coral,
-                modifier = Modifier.weight(1f),
             )
             DiscRoundButton(
                 icon = if (env.track.repeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
@@ -1432,7 +1454,6 @@ internal fun DiscSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
                 onClick = env.actions.cycleRepeat,
                 active = env.track.repeatOn,
                 accent = CinemaTokens.Coral,
-                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -1512,7 +1533,7 @@ private fun DiscRoundButton(
 ) {
     Box(
         modifier = modifier
-            .height(44.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .background(
                 brush = Brush.verticalGradient(
@@ -1684,8 +1705,8 @@ internal fun ReelSkin(env: SkinEnv, compact: Boolean, modifier: Modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SkinCollapseButton(env, background = Color(0xFF231E19), border = Color(0xFF3E352C))
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                SkinKicker("REEL TO REEL · ¼ TAPE", Color(0xFFA29688))
-                SkinKicker("7½ IPS · HALF TRACK", amber)
+                SkinKicker("REEL TO REEL · 1/4 TAPE", Color(0xFFA29688))
+                SkinKicker("7.5 IPS · HALF TRACK", amber)
             }
             SkinSleepButton(env, background = Color(0xFF231E19), border = Color(0xFF3E352C))
         }
@@ -1893,20 +1914,46 @@ private fun DrawScope.drawReelDeck(fraction: Float, angle: Float) {
     drawReel(rightCenter, reelRadius, angle * 0.82f, lerpF(0.36f, 0.92f, fraction))
 
     // Corner screws.
-    for (pos in listOf(
+    for ((i, pos) in listOf(
         Offset(w * 0.07f, h * 0.10f),
         Offset(w * 0.93f, h * 0.10f),
         Offset(w * 0.07f, h * 0.88f),
         Offset(w * 0.93f, h * 0.88f),
-    )) {
-        drawCircle(Color(0xFF83776A), radius = 2.2.dp.toPx(), center = pos)
-        drawCircle(Color(0xFF2A241E), radius = 2.2.dp.toPx(), center = pos, style = Stroke(width = 0.6.dp.toPx()))
+    ).withIndex()) {
+        drawScrewHead(pos, radius = 3.dp.toPx(), slotAngleRad = 0.9f + i * 0.8f, tint = Color(0xFFA99F92))
     }
+
+    // Realism pass: anodised deck brushing, powder grain, plate gloss and depth shading.
+    val reelTopLeft = Offset(w * 0.03f, h * 0.04f)
+    val reelSize = Size(w * 0.94f, h * 0.90f)
+    val reelCorner = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+    drawSkinBrushed(
+        bounds = androidx.compose.ui.geometry.Rect(reelTopLeft, reelSize),
+        seed = 13, vertical = false, lines = 90, alpha = 0.07f,
+    )
+    drawSkinSpeckle(17, 240, 0.05f, androidx.compose.ui.geometry.Rect(reelTopLeft, reelSize))
+    drawSkinGloss(reelTopLeft, reelSize, reelCorner, alpha = 0.11f)
+    drawSkinVignette(0.30f)
 }
 
 private fun DrawScope.drawReel(center: Offset, radius: Float, angle: Float, pack: Float) {
-    // Tape pack.
+    // Tape pack with wound-layer rings and a soft sheen.
     drawCircle(Color(0xFF2B1B11), radius = radius * pack, center = center)
+    for (ring in 1..6) {
+        drawCircle(
+            color = if (ring % 2 == 0) Color(0xFF4A2E1C).copy(alpha = 0.35f) else Color(0xFF160D08).copy(alpha = 0.35f),
+            radius = radius * pack * (ring / 6.4f),
+            center = center,
+            style = Stroke(width = 0.7.dp.toPx()),
+        )
+    }
+    drawArc(
+        color = Color.White.copy(alpha = 0.09f),
+        startAngle = 205f, sweepAngle = 75f, useCenter = false,
+        topLeft = Offset(center.x - radius * pack * 0.93f, center.y - radius * pack * 0.93f),
+        size = Size(radius * pack * 1.86f, radius * pack * 1.86f),
+        style = Stroke(width = radius * 0.07f),
+    )
     drawCircle(Color(0xFF3C2718), radius = radius * pack * 0.94f, center = center, style = Stroke(width = 0.8.dp.toPx()))
     drawCircle(Color(0xFF2B1B11), radius = radius * 0.32f, center = center)
     // Outer aluminium flange ring.
