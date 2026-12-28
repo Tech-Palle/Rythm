@@ -101,7 +101,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -213,7 +212,7 @@ fun NowPlayingContent(
 
     val activeSkin = playerSkinFor(skinName)
     var showcase by rememberSaveable { mutableStateOf(false) }
-    val showcaseActivity = LocalContext.current as? android.app.Activity
+    val showcaseActivity = androidx.activity.compose.LocalActivity.current
     val showcaseView = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(activeSkin) { showcase = false }
     LaunchedEffect(showcase, activeSkin) {

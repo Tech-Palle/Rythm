@@ -77,9 +77,8 @@ fun NowPlayingSkinScreen(
     var previewPlaying by remember { mutableStateOf(isPlaying) }
     LaunchedEffect(isPlaying) { previewPlaying = isPlaying }
     var fullScreenSkin by remember { mutableStateOf<PlayerSkin?>(null) }
-    val context = androidx.compose.ui.platform.LocalContext.current
     val localView = androidx.compose.ui.platform.LocalView.current
-    val hostActivity = context as? android.app.Activity
+    val hostActivity = androidx.activity.compose.LocalActivity.current
     LaunchedEffect(fullScreenSkin) {
         val window = hostActivity?.window ?: return@LaunchedEffect
         val controller = androidx.core.view.WindowCompat.getInsetsController(window, localView)
