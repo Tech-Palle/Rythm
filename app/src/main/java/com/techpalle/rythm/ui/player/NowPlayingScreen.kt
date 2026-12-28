@@ -211,8 +211,56 @@ fun NowPlayingContent(
         }
     }
 
+    val activeSkin = playerSkinFor(skinName)
     Box(Modifier.fillMaxSize()) {
-        if (geometry.isLandscape) {
+        if (activeSkin.isRealistic) {
+            RealisticSkinPlayer(
+                skin = activeSkin,
+                track = SkinTrackInfo(
+                    songId = song.id,
+                    title = song.title,
+                    artist = song.artist,
+                    album = song.album,
+                    artworkUri = song.artworkUri,
+                    playing = state.isPlaying,
+                    durationMs = state.durationMs,
+                    shuffle = state.shuffle,
+                    repeatOn = state.repeat != RepeatMode.OFF,
+                    repeatOne = state.repeat == RepeatMode.ONE,
+                    favourite = isFavourite,
+                    nextTitle = window.next?.title,
+                    sleepTimerActive = sleepTimerState != SleepTimerState.Off,
+                ),
+                positionMs = positionMs,
+                actions = SkinCallbacks(
+                    playPause = { onEvent(PlayerEvent.TogglePlayPause) },
+                    next = { onEvent(PlayerEvent.Next) },
+                    previous = { onEvent(PlayerEvent.Previous) },
+                    seek = { onEvent(PlayerEvent.SeekTo(it)) },
+                    toggleShuffle = { onEvent(PlayerEvent.ToggleShuffle) },
+                    cycleRepeat = { onEvent(PlayerEvent.CycleRepeat) },
+                    toggleFavourite = { toggleFavouriteWithUndo() },
+                    more = { onMoreOptions?.invoke() },
+                    upNext = { showUpNext = true },
+                    sleepTimer = { showSleepSheet = true },
+                    collapse = onCollapse,
+                ),
+                swipe = SkinSwipe(
+                    window = window,
+                    swipe = artworkSwipe,
+                    onSwipeNext = { onEvent(PlayerEvent.Next) },
+                    onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+                ),
+                isLandscape = geometry.isLandscape,
+                insets = SkinInsets(
+                    top = with(density) { geometry.statusTop.toDp() },
+                    bottom = with(density) { geometry.bottomInset.toDp() },
+                    start = with(density) { geometry.leftInset.toDp() },
+                    end = with(density) { geometry.rightInset.toDp() },
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (geometry.isLandscape) {
             LandscapeNowPlaying(
                 skinName = skinName,
                 state = state,
@@ -1799,7 +1847,7 @@ private fun CollapseKnob(
 }
 
 @Composable
-private fun ArtworkSwipeArea(
+internal fun ArtworkSwipeArea(
     modifier: Modifier,
     window: TrackWindow,
     swipe: ArtworkSwipeState,

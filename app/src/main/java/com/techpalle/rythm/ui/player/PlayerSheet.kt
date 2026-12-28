@@ -130,6 +130,7 @@ fun PlayerSheet(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val scope = rememberCoroutineScope()
+    val activeSkin = playerSkinFor(playerSkinName)
     var vinylSwapDirection by remember { mutableIntStateOf(-1) }
     val wrappedOnEvent: (PlayerEvent) -> Unit = { event ->
         when (event) {
@@ -313,9 +314,10 @@ fun PlayerSheet(
                 // Classic has no backdrop; Cinema uses the full-bleed artwork itself as backdrop.
                 if (!geometry.isLandscape && composeExpanded) {
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = frame().progress }) {
-                        when (playerSkinName) {
-                            "CLASSIC" -> Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian))
-                            "CINEMA" -> Unit
+                        when {
+                            playerSkinName == "CLASSIC" -> Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian))
+                            playerSkinName == "CINEMA" -> Unit
+                            activeSkin.isRealistic -> Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian))
                             else -> CinemaPageBackground(
                                 songId = song.id,
                                 artworkUri = song.artworkUri,
@@ -371,6 +373,15 @@ fun PlayerSheet(
                                 { CinemaTokens.RadiusSmall }
                             } else {
                                 null
+                            },
+                            // Realistic skins draw their own hero; the shared artwork only carries
+                            // the mini-card -> full-player morph and fades as the skin page arrives.
+                            alpha = {
+                                if (activeSkin.isRealistic) {
+                                    (1f - frame().progress).coerceIn(0f, 1f)
+                                } else {
+                                    1f
+                                }
                             },
                             fallbackColor = if (geometry.isLandscape) {
                                 MaterialTheme.colorScheme.surfaceVariant

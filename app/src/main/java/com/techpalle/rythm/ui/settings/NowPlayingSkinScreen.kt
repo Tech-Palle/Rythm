@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.ui.player.PlayerSkin
 import com.techpalle.rythm.ui.theme.CinemaTokens
 import com.techpalle.rythm.ui.theme.OutfitFamily
 import com.techpalle.rythm.ui.theme.PlayfairDisplayFamily
@@ -257,7 +258,7 @@ fun NowPlayingSkinScreen(
                 val isApplied = activeSkin.name == selectedSkinName
                 val badge = when {
                     isApplied -> stringResource(R.string.skin_badge_active)
-                    activeSkin == PlayerSkin.VINYL -> stringResource(R.string.skin_badge_new)
+                    activeSkin == PlayerSkin.VINYL || activeSkin.isRealistic -> stringResource(R.string.skin_badge_new)
                     else -> stringResource(R.string.skin_badge_preview)
                 }
                 Text(

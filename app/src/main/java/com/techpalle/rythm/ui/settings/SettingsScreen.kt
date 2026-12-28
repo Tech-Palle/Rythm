@@ -212,7 +212,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_player_style),
                         description = stringResource(R.string.settings_player_style_desc),
                         value = stringResource(
-                            com.techpalle.rythm.ui.settings.PlayerSkin.entries
+                            com.techpalle.rythm.ui.player.PlayerSkin.entries
                                 .firstOrNull { it.name == playerSkinName }?.titleRes
                                 ?: R.string.settings_player_style_value,
                         ),

@@ -76,6 +76,11 @@ import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.player.CinemaPageBackground
+import com.techpalle.rythm.ui.player.PlayerSkin
+import com.techpalle.rythm.ui.player.RealisticSkinPlayer
+import com.techpalle.rythm.ui.player.SkinCallbacks
+import com.techpalle.rythm.ui.player.SkinInsets
+import com.techpalle.rythm.ui.player.SkinTrackInfo
 import com.techpalle.rythm.ui.player.TonearmCanvas
 import com.techpalle.rythm.ui.player.VinylDiscFace
 import com.techpalle.rythm.ui.player.VinylDiscSwapLogic
@@ -90,20 +95,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** The four skins shown in the Settings -> Now Playing style preview deck, in HTML order. */
-enum class PlayerSkin(
-    @StringRes val titleRes: Int,
-    @StringRes val descRes: Int,
-    @StringRes val formatRes: Int,
-    val isDefault: Boolean = false,
-) {
-    VINYL(R.string.skin_vinyl_title, R.string.skin_vinyl_desc, R.string.skin_format_vinyl),
-    CLASSIC(R.string.skin_classic_title, R.string.skin_classic_desc, R.string.skin_format_lossless),
-    FULL_BLEED(R.string.skin_full_bleed_title, R.string.skin_full_bleed_desc, R.string.skin_format_lossless, isDefault = true),
-    CINEMA(R.string.skin_cinema_title, R.string.skin_cinema_desc, R.string.skin_format_cinema),
-}
-
-/** Default preview page is the currently shipped skin (Full Bleed, 03 / 04 in the reference). */
+/** Default preview page is the currently shipped skin (Full Bleed). */
 val DEFAULT_SKIN_INDEX = PlayerSkin.entries.indexOf(PlayerSkin.FULL_BLEED)
 
 private val MINI_WAVE_HEIGHTS = listOf(
@@ -144,6 +136,35 @@ fun PlayerSkinCard(
     val effectivePlaying = active && playing
     val accent = CinemaTokens.Coral
 
+    if (skin.isRealistic) {
+        val previewPosition = remember(positionMs) { mutableStateOf(positionMs) }
+        RealisticSkinPlayer(
+            skin = skin,
+            track = SkinTrackInfo(
+                songId = song?.id ?: -1L,
+                title = title,
+                artist = subtitle,
+                album = song?.album ?: "",
+                artworkUri = artworkUri,
+                playing = effectivePlaying,
+                durationMs = durationMs,
+                shuffle = false,
+                repeatOn = false,
+                repeatOne = false,
+                favourite = true,
+                nextTitle = upNextTitle,
+                sleepTimerActive = false,
+            ),
+            positionMs = previewPosition,
+            actions = SkinCallbacks(),
+            swipe = null,
+            isLandscape = false,
+            insets = SkinInsets(),
+            modifier = modifier.clip(RoundedCornerShape(24.dp)),
+        )
+        return
+    }
+
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(24.dp))
@@ -161,6 +182,7 @@ fun PlayerSkinCard(
             PlayerSkin.CINEMA -> CinemaCoveredBackdrop(artworkUri)
             PlayerSkin.CLASSIC,
             PlayerSkin.VINYL -> Unit
+            else -> Unit
         }
 
         Column(
@@ -192,6 +214,7 @@ fun PlayerSkinCard(
                     framed = false,
                 )
                 PlayerSkin.CINEMA -> Spacer(Modifier.height(172.dp))
+                else -> Spacer(Modifier.height(172.dp))
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
