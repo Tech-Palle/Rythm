@@ -111,7 +111,18 @@ Settings About + App color (2026-12-28): `ui/settings/AboutScreen.kt` follows
 `rythm_about.html` and is opened from Settings > About Rythm. Settings has an
 App color swatch picker (horizontally scrollable) fed by
 `ui/theme/AppColorPalette.kt`: `AppColorPalettes.all` holds Coral (default),
-Fjord, Sage, Amber, Garnet, Olive, Iris and Sapphire. `RythmTheme` cross-fades
+Ruby (Apple Music-inspired red), Emerald (Spotify-inspired green), then Fjord,
+Sage, Amber, Garnet, Olive, Iris and Sapphire. All palettes keep the same
+neutral background and text tokens (`NeutralDark`/`NeutralLight`), so the
+screen never turns into a single tint. Coral, Ruby and Emerald use those
+neutral cards too; the other seven set `distinctSurfaces = true`, which adds
+`withSurfaceTint`: cards, raised fills, sheets and borders carry a quiet wash of
+the palette hue while background and text stay neutral. App color changes use a
+circular bubble reveal (`ui/theme/ColorReveal.kt`; `RythmColorRevealHost`
+captures the old screen at half scale, switches the theme beneath and grows a
+clip circle centered on the bottom-left corner past the top-right corner
+(1.25x overshoot) with a new-accent glow and ring on the wavefront, 800 ms
+`COLOR_REVEAL_EASING`); `RythmTheme` cross-fades
 the tokens once (`animateAppColorTokens`, 500 ms), so `libraryPalette()`,
 `screenPalette()` and `MaterialTheme.colorScheme` animate together. Now
 Playing, its sheets and skin previews use `CinemaTokens`, whose color tokens are

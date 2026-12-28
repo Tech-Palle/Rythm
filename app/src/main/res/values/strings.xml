@@ -297,6 +297,8 @@
     <string name="color_olive">Olive</string>
     <string name="color_iris">Iris</string>
     <string name="color_sapphire">Sapphire</string>
+    <string name="color_ruby">Ruby</string>
+    <string name="color_emerald">Emerald</string>
     <string name="settings_section_player">Player</string>
     <string name="settings_player_style">Now Playing style</string>
     <string name="settings_player_style_desc">Choose player layout</string>

@@ -6,10 +6,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import com.techpalle.rythm.R
@@ -17,6 +13,12 @@ import com.techpalle.rythm.R
 /**
  * System-level app color palette. Every palette carries a full Material 3 token
  * set for light and dark themes plus the swatch shown on the Settings picker.
+ *
+ * All palettes share the same neutral surface and text tokens ([NeutralDark] /
+ * [NeutralLight]), so the app color stays an accent on controls, highlights and
+ * the player. It never washes the whole screen as a single-color tint. Only the
+ * accent roles (primary, secondary, tertiary and their containers) carry the
+ * palette hue.
  *
  * To add a new palette (or wire a user-picked seed color later), add one
  * [AppColorPalette] entry to [AppColorPalettes.all] and its label to strings.
@@ -71,13 +73,217 @@ data class AppColorPalette(
     val light: AppColorTokens,
 )
 
+/** Accent roles that differ per palette. Surface/text roles are shared. */
+@Immutable
+private data class AccentTokens(
+    val primary: Color,
+    val onPrimary: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
+    val secondary: Color,
+    val onSecondary: Color,
+    val secondaryContainer: Color,
+    val onSecondaryContainer: Color,
+    val tertiary: Color,
+    val onTertiary: Color,
+    val tertiaryContainer: Color,
+    val onTertiaryContainer: Color,
+)
+
+/** Neutral surface and text roles shared by every palette. */
+@Immutable
+private data class NeutralTokens(
+    val background: Color,
+    val onBackground: Color,
+    val surface: Color,
+    val surfaceDim: Color,
+    val surfaceBright: Color,
+    val surfaceContainerLowest: Color,
+    val surfaceContainerLow: Color,
+    val surfaceContainer: Color,
+    val surfaceContainerHigh: Color,
+    val surfaceContainerHighest: Color,
+    val onSurface: Color,
+    val surfaceVariant: Color,
+    val onSurfaceVariant: Color,
+    val outline: Color,
+    val outlineVariant: Color,
+    val inverseSurface: Color,
+    val inverseOnSurface: Color,
+)
+
+@Immutable
+private data class ErrorTokens(
+    val error: Color,
+    val onError: Color,
+    val errorContainer: Color,
+    val onErrorContainer: Color,
+)
+
+private val NeutralDark = NeutralTokens(
+    background = Color(0xFF141414),
+    onBackground = Color(0xFFF5F1EB),
+    surface = Color(0xFF141414),
+    surfaceDim = Color(0xFF141414),
+    surfaceBright = Color(0xFF383838),
+    surfaceContainerLowest = Color(0xFF141414),
+    surfaceContainerLow = Color(0xFF222222),
+    surfaceContainer = Color(0xFF303030),
+    surfaceContainerHigh = Color(0xFF383838),
+    surfaceContainerHighest = Color(0xFF424242),
+    onSurface = Color(0xFFF5F1EB),
+    surfaceVariant = Color(0xFF303030),
+    onSurfaceVariant = Color(0xFFB5AFA8),
+    outline = Color(0xFFB5AFA8),
+    outlineVariant = Color(0xFF3D3D3D),
+    inverseSurface = Color(0xFFF5F1EB),
+    inverseOnSurface = Color(0xFF141414),
+)
+
+private val NeutralLight = NeutralTokens(
+    background = Color(0xFFF5F1EB),
+    onBackground = Color(0xFF141414),
+    surface = Color(0xFFF5F1EB),
+    surfaceDim = Color(0xFFDDD4CA),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF5F1EB),
+    surfaceContainer = Color(0xFFEBE4DC),
+    surfaceContainerHigh = Color(0xFFEBE4DC),
+    surfaceContainerHighest = Color(0xFFDDD4CA),
+    onSurface = Color(0xFF141414),
+    surfaceVariant = Color(0xFFEBE4DC),
+    onSurfaceVariant = Color(0xFF5E5852),
+    outline = Color(0xFF5E5852),
+    outlineVariant = Color(0xFFDDD4CA),
+    inverseSurface = Color(0xFF141414),
+    inverseOnSurface = Color(0xFFF5F1EB),
+)
+
+/**
+ * Signature surface skin for the non-core palettes: the main background and text
+ * stay neutral, while cards, raised fills, sheets and borders carry a quiet wash
+ * of the palette hue. Each color reads as its own premium theme without turning
+ * the whole screen into one tint.
+ */
+private fun NeutralTokens.withSurfaceTint(tint: Color, dark: Boolean): NeutralTokens {
+    fun mix(base: Color, fraction: Float): Color = lerp(base, tint, fraction)
+    return if (dark) {
+        copy(
+            surfaceBright = mix(surfaceBright, 0.16f),
+            surfaceContainerLow = mix(surfaceContainerLow, 0.10f),
+            surfaceContainer = mix(surfaceContainer, 0.14f),
+            surfaceContainerHigh = mix(surfaceContainerHigh, 0.17f),
+            surfaceContainerHighest = mix(surfaceContainerHighest, 0.20f),
+            surfaceVariant = mix(surfaceVariant, 0.14f),
+            outlineVariant = mix(outlineVariant, 0.18f),
+        )
+    } else {
+        copy(
+            surfaceDim = mix(surfaceDim, 0.12f),
+            surfaceBright = mix(surfaceBright, 0.03f),
+            surfaceContainerLowest = mix(surfaceContainerLowest, 0.04f),
+            surfaceContainerLow = mix(surfaceContainerLow, 0.06f),
+            surfaceContainer = mix(surfaceContainer, 0.10f),
+            surfaceContainerHigh = mix(surfaceContainerHigh, 0.12f),
+            surfaceContainerHighest = mix(surfaceContainerHighest, 0.15f),
+            surfaceVariant = mix(surfaceVariant, 0.10f),
+            outlineVariant = mix(outlineVariant, 0.14f),
+        )
+    }
+}
+
+private val DarkError = ErrorTokens(
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6),
+)
+
+private val LightError = ErrorTokens(
+    error = Color(0xFFBA1A1A),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF93000A),
+)
+
+private fun buildTokens(
+    accent: AccentTokens,
+    neutral: NeutralTokens,
+    error: ErrorTokens,
+    inversePrimary: Color,
+): AppColorTokens = AppColorTokens(
+    primary = accent.primary,
+    onPrimary = accent.onPrimary,
+    primaryContainer = accent.primaryContainer,
+    onPrimaryContainer = accent.onPrimaryContainer,
+    secondary = accent.secondary,
+    onSecondary = accent.onSecondary,
+    secondaryContainer = accent.secondaryContainer,
+    onSecondaryContainer = accent.onSecondaryContainer,
+    tertiary = accent.tertiary,
+    onTertiary = accent.onTertiary,
+    tertiaryContainer = accent.tertiaryContainer,
+    onTertiaryContainer = accent.onTertiaryContainer,
+    error = error.error,
+    onError = error.onError,
+    errorContainer = error.errorContainer,
+    onErrorContainer = error.onErrorContainer,
+    background = neutral.background,
+    onBackground = neutral.onBackground,
+    surface = neutral.surface,
+    surfaceDim = neutral.surfaceDim,
+    surfaceBright = neutral.surfaceBright,
+    surfaceContainerLowest = neutral.surfaceContainerLowest,
+    surfaceContainerLow = neutral.surfaceContainerLow,
+    surfaceContainer = neutral.surfaceContainer,
+    surfaceContainerHigh = neutral.surfaceContainerHigh,
+    surfaceContainerHighest = neutral.surfaceContainerHighest,
+    onSurface = neutral.onSurface,
+    surfaceVariant = neutral.surfaceVariant,
+    onSurfaceVariant = neutral.onSurfaceVariant,
+    outline = neutral.outline,
+    outlineVariant = neutral.outlineVariant,
+    inverseSurface = neutral.inverseSurface,
+    inverseOnSurface = neutral.inverseOnSurface,
+    inversePrimary = inversePrimary,
+)
+
+private fun appColorPalette(
+    id: String,
+    @StringRes nameRes: Int,
+    swatch: Color,
+    dark: AccentTokens,
+    light: AccentTokens,
+    distinctSurfaces: Boolean = false,
+    darkError: ErrorTokens = DarkError,
+): AppColorPalette {
+    val darkNeutral = if (distinctSurfaces) {
+        NeutralDark.withSurfaceTint(dark.primary, dark = true)
+    } else {
+        NeutralDark
+    }
+    val lightNeutral = if (distinctSurfaces) {
+        NeutralLight.withSurfaceTint(light.primary, dark = false)
+    } else {
+        NeutralLight
+    }
+    return AppColorPalette(
+        id = id,
+        nameRes = nameRes,
+        swatch = swatch,
+        dark = buildTokens(dark, darkNeutral, darkError, inversePrimary = light.primary),
+        light = buildTokens(light, lightNeutral, LightError, inversePrimary = dark.primary),
+    )
+}
+
 /** Registry of every selectable app color. The first entry is the default. */
 object AppColorPalettes {
-    val Coral = AppColorPalette(
+    val Coral = appColorPalette(
         id = "coral",
         nameRes = R.string.color_coral,
         swatch = Color(0xFFFF795B),
-        dark = AppColorTokens(
+        dark = AccentTokens(
             primary = Color(0xFFFF795B),
             onPrimary = Color(0xFF141414),
             primaryContainer = Color(0xFFE86A4D),
@@ -90,30 +296,8 @@ object AppColorPalettes {
             onTertiary = Color(0xFF141414),
             tertiaryContainer = Color(0xFF3A3A3A),
             onTertiaryContainer = Color(0xFFF5F1EB),
-            error = Color(0xFFF08089),
-            onError = Color(0xFF141414),
-            errorContainer = Color(0xFF93000A),
-            onErrorContainer = Color(0xFFFFDAD6),
-            background = Color(0xFF141414),
-            onBackground = Color(0xFFF5F1EB),
-            surface = Color(0xFF141414),
-            surfaceDim = Color(0xFF141414),
-            surfaceBright = Color(0xFF383838),
-            surfaceContainerLowest = Color(0xFF141414),
-            surfaceContainerLow = Color(0xFF222222),
-            surfaceContainer = Color(0xFF303030),
-            surfaceContainerHigh = Color(0xFF383838),
-            surfaceContainerHighest = Color(0xFF424242),
-            onSurface = Color(0xFFF5F1EB),
-            surfaceVariant = Color(0xFF303030),
-            onSurfaceVariant = Color(0xFFB5AFA8),
-            outline = Color(0xFFB5AFA8),
-            outlineVariant = Color(0xFF3D3D3D),
-            inverseSurface = Color(0xFFF5F1EB),
-            inverseOnSurface = Color(0xFF141414),
-            inversePrimary = Color(0xFFC4482D),
         ),
-        light = AppColorTokens(
+        light = AccentTokens(
             primary = Color(0xFFC4482D),
             onPrimary = Color(0xFFFFFFFF),
             primaryContainer = Color(0xFFC4482D),
@@ -126,36 +310,21 @@ object AppColorPalettes {
             onTertiary = Color(0xFFFFFFFF),
             tertiaryContainer = Color(0xFFEBE4DC),
             onTertiaryContainer = Color(0xFF141414),
-            error = Color(0xFFBA1A1A),
-            onError = Color(0xFFFFFFFF),
-            errorContainer = Color(0xFFFFDAD6),
-            onErrorContainer = Color(0xFF93000A),
-            background = Color(0xFFF5F1EB),
-            onBackground = Color(0xFF141414),
-            surface = Color(0xFFF5F1EB),
-            surfaceDim = Color(0xFFDDD4CA),
-            surfaceBright = Color(0xFFFFFFFF),
-            surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFF5F1EB),
-            surfaceContainer = Color(0xFFEBE4DC),
-            surfaceContainerHigh = Color(0xFFEBE4DC),
-            surfaceContainerHighest = Color(0xFFDDD4CA),
-            onSurface = Color(0xFF141414),
-            surfaceVariant = Color(0xFFEBE4DC),
-            onSurfaceVariant = Color(0xFF5E5852),
-            outline = Color(0xFF5E5852),
-            outlineVariant = Color(0xFFDDD4CA),
-            inverseSurface = Color(0xFF141414),
-            inverseOnSurface = Color(0xFFF5F1EB),
-            inversePrimary = Color(0xFFFF795B),
+        ),
+        darkError = ErrorTokens(
+            error = Color(0xFFF08089),
+            onError = Color(0xFF141414),
+            errorContainer = Color(0xFF93000A),
+            onErrorContainer = Color(0xFFFFDAD6),
         ),
     )
 
-    val Fjord = AppColorPalette(
+    val Fjord = appColorPalette(
         id = "fjord",
         nameRes = R.string.color_fjord,
         swatch = Color(0xFF2A8C96),
-        dark = AppColorTokens(
+        distinctSurfaces = true,
+        dark = AccentTokens(
             primary = Color(0xFF7BD4DF),
             onPrimary = Color(0xFF00363B),
             primaryContainer = Color(0xFF409DA7),
@@ -168,30 +337,8 @@ object AppColorPalettes {
             onTertiary = Color(0xFF512300),
             tertiaryContainer = Color(0xFFC97F4F),
             onTertiaryContainer = Color(0xFF2B0F00),
-            error = Color(0xFFFFB4AB),
-            onError = Color(0xFF690005),
-            errorContainer = Color(0xFF93000A),
-            onErrorContainer = Color(0xFFFFDAD6),
-            background = Color(0xFF101415),
-            onBackground = Color(0xFFDFE3E3),
-            surface = Color(0xFF101415),
-            surfaceDim = Color(0xFF101415),
-            surfaceBright = Color(0xFF353A3A),
-            surfaceContainerLowest = Color(0xFF0B0F0F),
-            surfaceContainerLow = Color(0xFF181C1D),
-            surfaceContainer = Color(0xFF1C2021),
-            surfaceContainerHigh = Color(0xFF262B2B),
-            surfaceContainerHighest = Color(0xFF313636),
-            onSurface = Color(0xFFDFE3E3),
-            surfaceVariant = Color(0xFF3E494A),
-            onSurfaceVariant = Color(0xFFBDC9CA),
-            outline = Color(0xFF889394),
-            outlineVariant = Color(0xFF3E494A),
-            inverseSurface = Color(0xFFDFE3E3),
-            inverseOnSurface = Color(0xFF2D3132),
-            inversePrimary = Color(0xFF006971),
         ),
-        light = AppColorTokens(
+        light = AccentTokens(
             primary = Color(0xFF00666F),
             onPrimary = Color(0xFFFFFFFF),
             primaryContainer = Color(0xFF17818A),
@@ -204,36 +351,15 @@ object AppColorPalettes {
             onTertiary = Color(0xFFFFFFFF),
             tertiaryContainer = Color(0xFFA76436),
             onTertiaryContainer = Color(0xFFFFFBFF),
-            error = Color(0xFFBA1A1A),
-            onError = Color(0xFFFFFFFF),
-            errorContainer = Color(0xFFFFDAD6),
-            onErrorContainer = Color(0xFF93000A),
-            background = Color(0xFFF6FAFA),
-            onBackground = Color(0xFF181C1D),
-            surface = Color(0xFFF6FAFA),
-            surfaceDim = Color(0xFFD7DBDB),
-            surfaceBright = Color(0xFFF6FAFA),
-            surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFF1F4F4),
-            surfaceContainer = Color(0xFFEBEEEF),
-            surfaceContainerHigh = Color(0xFFE5E9E9),
-            surfaceContainerHighest = Color(0xFFDFE3E3),
-            onSurface = Color(0xFF181C1D),
-            surfaceVariant = Color(0xFFD9E5E6),
-            onSurfaceVariant = Color(0xFF3E494A),
-            outline = Color(0xFF6E797A),
-            outlineVariant = Color(0xFFBDC9CA),
-            inverseSurface = Color(0xFF2D3132),
-            inverseOnSurface = Color(0xFFEEF1F2),
-            inversePrimary = Color(0xFF7BD4DF),
         ),
     )
 
-    val Sage = AppColorPalette(
+    val Sage = appColorPalette(
         id = "sage",
         nameRes = R.string.color_sage,
         swatch = Color(0xFF529E6E),
-        dark = AppColorTokens(
+        distinctSurfaces = true,
+        dark = AccentTokens(
             primary = Color(0xFF89D7A2),
             onPrimary = Color(0xFF00391D),
             primaryContainer = Color(0xFF54A070),
@@ -246,30 +372,8 @@ object AppColorPalettes {
             onTertiary = Color(0xFF5B1827),
             tertiaryContainer = Color(0xFFD17684),
             onTertiaryContainer = Color(0xFF4F0F1F),
-            error = Color(0xFFFFB4AB),
-            onError = Color(0xFF690005),
-            errorContainer = Color(0xFF93000A),
-            onErrorContainer = Color(0xFFFFDAD6),
-            background = Color(0xFF101411),
-            onBackground = Color(0xFFE0E4DD),
-            surface = Color(0xFF101411),
-            surfaceDim = Color(0xFF101411),
-            surfaceBright = Color(0xFF363A36),
-            surfaceContainerLowest = Color(0xFF0B0F0C),
-            surfaceContainerLow = Color(0xFF181D19),
-            surfaceContainer = Color(0xFF1C211D),
-            surfaceContainerHigh = Color(0xFF272B27),
-            surfaceContainerHighest = Color(0xFF313632),
-            onSurface = Color(0xFFE0E4DD),
-            surfaceVariant = Color(0xFF3F4941),
-            onSurfaceVariant = Color(0xFFBFC9BF),
-            outline = Color(0xFF89938A),
-            outlineVariant = Color(0xFF3F4941),
-            inverseSurface = Color(0xFFE0E4DD),
-            inverseOnSurface = Color(0xFF2D312D),
-            inversePrimary = Color(0xFF1B6C41),
         ),
-        light = AppColorTokens(
+        light = AccentTokens(
             primary = Color(0xFF17693E),
             onPrimary = Color(0xFFFFFFFF),
             primaryContainer = Color(0xFF368355),
@@ -282,36 +386,15 @@ object AppColorPalettes {
             onTertiary = Color(0xFFFFFFFF),
             tertiaryContainer = Color(0xFFB05B68),
             onTertiaryContainer = Color(0xFFFFFBFF),
-            error = Color(0xFFBA1A1A),
-            onError = Color(0xFFFFFFFF),
-            errorContainer = Color(0xFFFFDAD6),
-            onErrorContainer = Color(0xFF93000A),
-            background = Color(0xFFF7FAF4),
-            onBackground = Color(0xFF181D19),
-            surface = Color(0xFFF7FAF4),
-            surfaceDim = Color(0xFFD7DBD5),
-            surfaceBright = Color(0xFFF7FAF4),
-            surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFF1F5EE),
-            surfaceContainer = Color(0xFFEBEFE9),
-            surfaceContainerHigh = Color(0xFFE6E9E3),
-            surfaceContainerHighest = Color(0xFFE0E4DD),
-            onSurface = Color(0xFF181D19),
-            surfaceVariant = Color(0xFFDBE5DA),
-            onSurfaceVariant = Color(0xFF3F4941),
-            outline = Color(0xFF707A70),
-            outlineVariant = Color(0xFFBFC9BF),
-            inverseSurface = Color(0xFF2D312D),
-            inverseOnSurface = Color(0xFFEEF2EB),
-            inversePrimary = Color(0xFF89D7A2),
         ),
     )
 
-    val Amber = AppColorPalette(
+    val Amber = appColorPalette(
         id = "amber",
         nameRes = R.string.color_amber,
         swatch = Color(0xFFD98A2B),
-        dark = AppColorTokens(
+        distinctSurfaces = true,
+        dark = AccentTokens(
             primary = Color(0xFFFFB86E),
             onPrimary = Color(0xFF492900),
             primaryContainer = Color(0xFFD98A2B),
@@ -324,30 +407,8 @@ object AppColorPalettes {
             onTertiary = Color(0xFF003546),
             tertiaryContainer = Color(0xFF1EA8D5),
             onTertiaryContainer = Color(0xFF00384A),
-            error = Color(0xFFFFB4AB),
-            onError = Color(0xFF690005),
-            errorContainer = Color(0xFF93000A),
-            onErrorContainer = Color(0xFFFFDAD6),
-            background = Color(0xFF19120C),
-            onBackground = Color(0xFFEFE0D5),
-            surface = Color(0xFF19120C),
-            surfaceDim = Color(0xFF19120C),
-            surfaceBright = Color(0xFF403830),
-            surfaceContainerLowest = Color(0xFF130D07),
-            surfaceContainerLow = Color(0xFF211A13),
-            surfaceContainer = Color(0xFF261E17),
-            surfaceContainerHigh = Color(0xFF302821),
-            surfaceContainerHighest = Color(0xFF3C332C),
-            onSurface = Color(0xFFEFE0D5),
-            surfaceVariant = Color(0xFF534436),
-            onSurfaceVariant = Color(0xFFD8C3B1),
-            outline = Color(0xFFA08D7D),
-            outlineVariant = Color(0xFF534436),
-            inverseSurface = Color(0xFFEFE0D5),
-            inverseOnSurface = Color(0xFF372F27),
-            inversePrimary = Color(0xFF8A5100),
         ),
-        light = AppColorTokens(
+        light = AccentTokens(
             primary = Color(0xFF8A5100),
             onPrimary = Color(0xFFFFFFFF),
             primaryContainer = Color(0xFFD98A2B),
@@ -360,36 +421,15 @@ object AppColorPalettes {
             onTertiary = Color(0xFFFFFFFF),
             tertiaryContainer = Color(0xFF1EA8D5),
             onTertiaryContainer = Color(0xFF00384A),
-            error = Color(0xFFBA1A1A),
-            onError = Color(0xFFFFFFFF),
-            errorContainer = Color(0xFFFFDAD6),
-            onErrorContainer = Color(0xFF93000A),
-            background = Color(0xFFFFF8F5),
-            onBackground = Color(0xFF211A13),
-            surface = Color(0xFFFFF8F5),
-            surfaceDim = Color(0xFFE6D7CC),
-            surfaceBright = Color(0xFFFFF8F5),
-            surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFFFF1E7),
-            surfaceContainer = Color(0xFFFAEBE0),
-            surfaceContainerHigh = Color(0xFFF5E5DA),
-            surfaceContainerHighest = Color(0xFFEFE0D5),
-            onSurface = Color(0xFF211A13),
-            surfaceVariant = Color(0xFFF5DFCC),
-            onSurfaceVariant = Color(0xFF534436),
-            outline = Color(0xFF857464),
-            outlineVariant = Color(0xFFD8C3B1),
-            inverseSurface = Color(0xFF372F27),
-            inverseOnSurface = Color(0xFFFDEEE3),
-            inversePrimary = Color(0xFFFFB86E),
         ),
     )
 
-    val Garnet = AppColorPalette(
+    val Garnet = appColorPalette(
         id = "garnet",
         nameRes = R.string.color_garnet,
         swatch = Color(0xFFD4475B),
-        dark = AppColorTokens(
+        distinctSurfaces = true,
+        dark = AccentTokens(
             primary = Color(0xFFFFB2B7),
             onPrimary = Color(0xFF67001B),
             primaryContainer = Color(0xFFF35E71),
@@ -402,30 +442,8 @@ object AppColorPalettes {
             onTertiary = Color(0xFF003822),
             tertiaryContainer = Color(0xFF30A370),
             onTertiaryContainer = Color(0xFF000E06),
-            error = Color(0xFFFFB4AB),
-            onError = Color(0xFF690005),
-            errorContainer = Color(0xFF93000A),
-            onErrorContainer = Color(0xFFFFDAD6),
-            background = Color(0xFF1C1011),
-            onBackground = Color(0xFFF5DDDD),
-            surface = Color(0xFF1C1011),
-            surfaceDim = Color(0xFF1C1011),
-            surfaceBright = Color(0xFF453536),
-            surfaceContainerLowest = Color(0xFF160B0C),
-            surfaceContainerLow = Color(0xFF251819),
-            surfaceContainer = Color(0xFF291C1D),
-            surfaceContainerHigh = Color(0xFF352627),
-            surfaceContainerHighest = Color(0xFF403132),
-            onSurface = Color(0xFFF5DDDD),
-            surfaceVariant = Color(0xFF584142),
-            onSurfaceVariant = Color(0xFFDFBFC0),
-            outline = Color(0xFFA78A8B),
-            outlineVariant = Color(0xFF584142),
-            inverseSurface = Color(0xFFF5DDDD),
-            inverseOnSurface = Color(0xFF3B2D2D),
-            inversePrimary = Color(0xFFAF2B42),
         ),
-        light = AppColorTokens(
+        light = AccentTokens(
             primary = Color(0xFFAC2940),
             onPrimary = Color(0xFFFFFFFF),
             primaryContainer = Color(0xFFCD4256),
@@ -438,36 +456,15 @@ object AppColorPalettes {
             onTertiary = Color(0xFFFFFFFF),
             tertiaryContainer = Color(0xFF008656),
             onTertiaryContainer = Color(0xFFF6FFF6),
-            error = Color(0xFFBA1A1A),
-            onError = Color(0xFFFFFFFF),
-            errorContainer = Color(0xFFFFDAD6),
-            onErrorContainer = Color(0xFF93000A),
-            background = Color(0xFFFFF8F7),
-            onBackground = Color(0xFF251819),
-            surface = Color(0xFFFFF8F7),
-            surfaceDim = Color(0xFFECD4D5),
-            surfaceBright = Color(0xFFFFF8F7),
-            surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFFFF0F0),
-            surfaceContainer = Color(0xFFFFE9E9),
-            surfaceContainerHigh = Color(0xFFFBE2E3),
-            surfaceContainerHighest = Color(0xFFF5DDDD),
-            onSurface = Color(0xFF251819),
-            surfaceVariant = Color(0xFFFDDADB),
-            onSurfaceVariant = Color(0xFF584142),
-            outline = Color(0xFF8C7071),
-            outlineVariant = Color(0xFFDFBFC0),
-            inverseSurface = Color(0xFF3B2D2D),
-            inverseOnSurface = Color(0xFFFFECEC),
-            inversePrimary = Color(0xFFFFB2B7),
         ),
     )
 
-    val Olive = AppColorPalette(
+    val Olive = appColorPalette(
         id = "olive",
         nameRes = R.string.color_olive,
         swatch = Color(0xFF859E3A),
-        dark = AppColorTokens(
+        distinctSurfaces = true,
+        dark = AccentTokens(
             primary = Color(0xFFB6D167),
             onPrimary = Color(0xFF283500),
             primaryContainer = Color(0xFF859E3A),
@@ -480,30 +477,8 @@ object AppColorPalettes {
             onTertiary = Color(0xFF50145C),
             tertiaryContainer = Color(0xFFC07CC8),
             onTertiaryContainer = Color(0xFF4C1058),
-            error = Color(0xFFFFB4AB),
-            onError = Color(0xFF690005),
-            errorContainer = Color(0xFF93000A),
-            onErrorContainer = Color(0xFFFFDAD6),
-            background = Color(0xFF13140D),
-            onBackground = Color(0xFFE3E3D7),
-            surface = Color(0xFF13140D),
-            surfaceDim = Color(0xFF13140D),
-            surfaceBright = Color(0xFF393A32),
-            surfaceContainerLowest = Color(0xFF0D0F08),
-            surfaceContainerLow = Color(0xFF1B1C15),
-            surfaceContainer = Color(0xFF1F2019),
-            surfaceContainerHigh = Color(0xFF292B23),
-            surfaceContainerHighest = Color(0xFF34362D),
-            onSurface = Color(0xFFE3E3D7),
-            surfaceVariant = Color(0xFF454839),
-            onSurfaceVariant = Color(0xFFC6C8B4),
-            outline = Color(0xFF8F9280),
-            outlineVariant = Color(0xFF454839),
-            inverseSurface = Color(0xFFE3E3D7),
-            inverseOnSurface = Color(0xFF303129),
-            inversePrimary = Color(0xFF506600),
         ),
-        light = AppColorTokens(
+        light = AccentTokens(
             primary = Color(0xFF506600),
             onPrimary = Color(0xFFFFFFFF),
             primaryContainer = Color(0xFF859E3A),
@@ -516,36 +491,15 @@ object AppColorPalettes {
             onTertiary = Color(0xFFFFFFFF),
             tertiaryContainer = Color(0xFFC07CC8),
             onTertiaryContainer = Color(0xFF4C1058),
-            error = Color(0xFFBA1A1A),
-            onError = Color(0xFFFFFFFF),
-            errorContainer = Color(0xFFFFDAD6),
-            onErrorContainer = Color(0xFF93000A),
-            background = Color(0xFFFBFAED),
-            onBackground = Color(0xFF1B1C15),
-            surface = Color(0xFFFBFAED),
-            surfaceDim = Color(0xFFDBDBCF),
-            surfaceBright = Color(0xFFFBFAED),
-            surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFF5F4E8),
-            surfaceContainer = Color(0xFFEFEEE2),
-            surfaceContainerHigh = Color(0xFFE9E9DD),
-            surfaceContainerHighest = Color(0xFFE3E3D7),
-            onSurface = Color(0xFF1B1C15),
-            surfaceVariant = Color(0xFFE2E4D0),
-            onSurfaceVariant = Color(0xFF454839),
-            outline = Color(0xFF767967),
-            outlineVariant = Color(0xFFC6C8B4),
-            inverseSurface = Color(0xFF303129),
-            inverseOnSurface = Color(0xFFF2F1E5),
-            inversePrimary = Color(0xFFB6D167),
         ),
     )
 
-    val Iris = AppColorPalette(
+    val Iris = appColorPalette(
         id = "iris",
         nameRes = R.string.color_iris,
         swatch = Color(0xFF7B6CF6),
-        dark = AppColorTokens(
+        distinctSurfaces = true,
+        dark = AccentTokens(
             primary = Color(0xFFC7BFFF),
             onPrimary = Color(0xFF32209E),
             primaryContainer = Color(0xFF4C3BC4),
@@ -558,30 +512,8 @@ object AppColorPalettes {
             onTertiary = Color(0xFF5A1137),
             tertiaryContainer = Color(0xFF8C3B68),
             onTertiaryContainer = Color(0xFFFFD9E8),
-            error = Color(0xFFFFB4AB),
-            onError = Color(0xFF690005),
-            errorContainer = Color(0xFF93000A),
-            onErrorContainer = Color(0xFFFFDAD6),
-            background = Color(0xFF131218),
-            onBackground = Color(0xFFE7E1EC),
-            surface = Color(0xFF131218),
-            surfaceDim = Color(0xFF131218),
-            surfaceBright = Color(0xFF39363F),
-            surfaceContainerLowest = Color(0xFF0E0D13),
-            surfaceContainerLow = Color(0xFF1B1A21),
-            surfaceContainer = Color(0xFF201E26),
-            surfaceContainerHigh = Color(0xFF2A2831),
-            surfaceContainerHighest = Color(0xFF35323C),
-            onSurface = Color(0xFFE7E1EC),
-            surfaceVariant = Color(0xFF47454F),
-            onSurfaceVariant = Color(0xFFC9C4D0),
-            outline = Color(0xFF938F99),
-            outlineVariant = Color(0xFF47454F),
-            inverseSurface = Color(0xFFE7E1EC),
-            inverseOnSurface = Color(0xFF312F36),
-            inversePrimary = Color(0xFF5B4BD6),
         ),
-        light = AppColorTokens(
+        light = AccentTokens(
             primary = Color(0xFF5B4BD6),
             onPrimary = Color(0xFFFFFFFF),
             primaryContainer = Color(0xFFE5DFFF),
@@ -594,36 +526,15 @@ object AppColorPalettes {
             onTertiary = Color(0xFFFFFFFF),
             tertiaryContainer = Color(0xFFFFD8E8),
             onTertiaryContainer = Color(0xFF3A071F),
-            error = Color(0xFFBA1A1A),
-            onError = Color(0xFFFFFFFF),
-            errorContainer = Color(0xFFFFDAD6),
-            onErrorContainer = Color(0xFF93000A),
-            background = Color(0xFFFBF8FF),
-            onBackground = Color(0xFF1B1A21),
-            surface = Color(0xFFFBF8FF),
-            surfaceDim = Color(0xFFDBD8E2),
-            surfaceBright = Color(0xFFFBF8FF),
-            surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFF5F2FA),
-            surfaceContainer = Color(0xFFEFECF4),
-            surfaceContainerHigh = Color(0xFFE9E6EF),
-            surfaceContainerHighest = Color(0xFFE4E0E9),
-            onSurface = Color(0xFF1B1A21),
-            surfaceVariant = Color(0xFFE3E0EB),
-            onSurfaceVariant = Color(0xFF47454F),
-            outline = Color(0xFF787680),
-            outlineVariant = Color(0xFFC9C5D0),
-            inverseSurface = Color(0xFF302F36),
-            inverseOnSurface = Color(0xFFF3EFF7),
-            inversePrimary = Color(0xFFC7BFFF),
         ),
     )
 
-    val Sapphire = AppColorPalette(
+    val Sapphire = appColorPalette(
         id = "sapphire",
         nameRes = R.string.color_sapphire,
         swatch = Color(0xFF2F6FED),
-        dark = AppColorTokens(
+        distinctSurfaces = true,
+        dark = AccentTokens(
             primary = Color(0xFFAEC6FF),
             onPrimary = Color(0xFF002F6B),
             primaryContainer = Color(0xFF2B5CC9),
@@ -636,30 +547,8 @@ object AppColorPalettes {
             onTertiary = Color(0xFF5A1137),
             tertiaryContainer = Color(0xFF8C3B68),
             onTertiaryContainer = Color(0xFFFFD9E8),
-            error = Color(0xFFFFB4AB),
-            onError = Color(0xFF690005),
-            errorContainer = Color(0xFF93000A),
-            onErrorContainer = Color(0xFFFFDAD6),
-            background = Color(0xFF101318),
-            onBackground = Color(0xFFE1E2E8),
-            surface = Color(0xFF101318),
-            surfaceDim = Color(0xFF101318),
-            surfaceBright = Color(0xFF363940),
-            surfaceContainerLowest = Color(0xFF0B0E13),
-            surfaceContainerLow = Color(0xFF181B21),
-            surfaceContainer = Color(0xFF1C1F26),
-            surfaceContainerHigh = Color(0xFF272A31),
-            surfaceContainerHighest = Color(0xFF32353C),
-            onSurface = Color(0xFFE1E2E8),
-            surfaceVariant = Color(0xFF43464F),
-            onSurfaceVariant = Color(0xFFC3C6D0),
-            outline = Color(0xFF8D919B),
-            outlineVariant = Color(0xFF43464F),
-            inverseSurface = Color(0xFFE1E2E8),
-            inverseOnSurface = Color(0xFF2D3037),
-            inversePrimary = Color(0xFF2455B8),
         ),
-        light = AppColorTokens(
+        light = AccentTokens(
             primary = Color(0xFF2455B8),
             onPrimary = Color(0xFFFFFFFF),
             primaryContainer = Color(0xFFDCE2FF),
@@ -672,33 +561,82 @@ object AppColorPalettes {
             onTertiary = Color(0xFFFFFFFF),
             tertiaryContainer = Color(0xFFFFD8E8),
             onTertiaryContainer = Color(0xFF3A071F),
-            error = Color(0xFFBA1A1A),
-            onError = Color(0xFFFFFFFF),
-            errorContainer = Color(0xFFFFDAD6),
-            onErrorContainer = Color(0xFF93000A),
-            background = Color(0xFFF9F9FF),
-            onBackground = Color(0xFF1A1B20),
-            surface = Color(0xFFF9F9FF),
-            surfaceDim = Color(0xFFD9DAE0),
-            surfaceBright = Color(0xFFF9F9FF),
-            surfaceContainerLowest = Color(0xFFFFFFFF),
-            surfaceContainerLow = Color(0xFFF3F3FA),
-            surfaceContainer = Color(0xFFEDEDF4),
-            surfaceContainerHigh = Color(0xFFE7E8EE),
-            surfaceContainerHighest = Color(0xFFE2E2E9),
-            onSurface = Color(0xFF1A1B20),
-            surfaceVariant = Color(0xFFE1E2E9),
-            onSurfaceVariant = Color(0xFF43464F),
-            outline = Color(0xFF74777F),
-            outlineVariant = Color(0xFFC3C6D0),
-            inverseSurface = Color(0xFF2F3036),
-            inverseOnSurface = Color(0xFFF0F0F7),
-            inversePrimary = Color(0xFFAEC6FF),
+        ),
+    )
+
+    /** Apple Music-inspired music red on neutral graphite. */
+    val Ruby = appColorPalette(
+        id = "ruby",
+        nameRes = R.string.color_ruby,
+        swatch = Color(0xFFFA243C),
+        dark = AccentTokens(
+            primary = Color(0xFFFF5C72),
+            onPrimary = Color(0xFF3B0009),
+            primaryContainer = Color(0xFFFA243C),
+            onPrimaryContainer = Color(0xFF2D0005),
+            secondary = Color(0xFFFFB3BE),
+            onSecondary = Color(0xFF5E1120),
+            secondaryContainer = Color(0xFF7E2534),
+            onSecondaryContainer = Color(0xFFFFD9DE),
+            tertiary = Color(0xFFFFB68A),
+            onTertiary = Color(0xFF512400),
+            tertiaryContainer = Color(0xFF8A4A1C),
+            onTertiaryContainer = Color(0xFFFFDCC6),
+        ),
+        light = AccentTokens(
+            primary = Color(0xFFC4172F),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFC4172F),
+            onPrimaryContainer = Color(0xFFFFFFFF),
+            secondary = Color(0xFF8E2F3E),
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = Color(0xFFFFD9DE),
+            onSecondaryContainer = Color(0xFF3E0713),
+            tertiary = Color(0xFF8A4B1F),
+            onTertiary = Color(0xFFFFFFFF),
+            tertiaryContainer = Color(0xFF8A4B1F),
+            onTertiaryContainer = Color(0xFFFFFFFF),
+        ),
+    )
+
+    /** Spotify-inspired emerald green on neutral graphite. */
+    val Emerald = appColorPalette(
+        id = "emerald",
+        nameRes = R.string.color_emerald,
+        swatch = Color(0xFF1ED760),
+        dark = AccentTokens(
+            primary = Color(0xFF1ED760),
+            onPrimary = Color(0xFF0B2B16),
+            primaryContainer = Color(0xFF1DB954),
+            onPrimaryContainer = Color(0xFF04200D),
+            secondary = Color(0xFFA8E6BC),
+            onSecondary = Color(0xFF0D3A1E),
+            secondaryContainer = Color(0xFF1E4D30),
+            onSecondaryContainer = Color(0xFFC2F5D1),
+            tertiary = Color(0xFF7FD7FF),
+            onTertiary = Color(0xFF003548),
+            tertiaryContainer = Color(0xFF0F6C8C),
+            onTertiaryContainer = Color(0xFFC9EEFF),
+        ),
+        light = AccentTokens(
+            primary = Color(0xFF0B7A3A),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFF0B7A3A),
+            onPrimaryContainer = Color(0xFFFFFFFF),
+            secondary = Color(0xFF2E6B45),
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = Color(0xFFC7F2D6),
+            onSecondaryContainer = Color(0xFF0B2E18),
+            tertiary = Color(0xFF006783),
+            onTertiary = Color(0xFFFFFFFF),
+            tertiaryContainer = Color(0xFF006783),
+            onTertiaryContainer = Color(0xFFFFFFFF),
         ),
     )
 
     /** Display order of the color picker on the Settings screen. */
-    val all: List<AppColorPalette> = listOf(Coral, Fjord, Sage, Amber, Garnet, Olive, Iris, Sapphire)
+    val all: List<AppColorPalette> =
+        listOf(Coral, Ruby, Emerald, Fjord, Sage, Amber, Garnet, Olive, Iris, Sapphire)
 
     val default: AppColorPalette = Coral
 
@@ -713,24 +651,8 @@ data class RythmAppTheme(
     val tokens: AppColorTokens,
 )
 
-val LocalRythmAppTheme = staticCompositionLocalOf {
-    RythmAppTheme(
-        palette = AppColorPalettes.default,
-        dark = true,
-        tokens = AppColorPalettes.default.dark,
-    )
-}
-
 @Composable
 fun rythmAppTheme(): RythmAppTheme = LocalRythmAppTheme.current
-
-/**
- * Latest resolved dark tokens (animated), for always-dark surfaces such as Now
- * Playing, its sheets and skin previews. Updated once by [RythmTheme] through a
- * SideEffect, so design-token getters (e.g. [CinemaTokens]) stay reactive
- * without every screen reading a CompositionLocal.
- */
-internal var activeRythmDarkTokens: AppColorTokens by mutableStateOf(AppColorPalettes.default.dark)
 
 /** Tinted accent container shared by the app palettes (nav pill, chips, row highlights). */
 fun AppColorTokens.accentDim(dark: Boolean): Color =

@@ -9,6 +9,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /** Duration of the graceful color cross-fade when the app color changes. */
@@ -30,13 +34,15 @@ fun RythmTheme(
     appColorId: String = AppColorPalettes.default.id,
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    /** When false, tokens snap to the new palette at once (used under the circular reveal). */
+    animateTokens: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val palette = AppColorPalettes.byId(appColorId)
     val target = if (darkTheme) palette.dark else palette.light
-    val tokens = animateAppColorTokens(target)
+    val tokens = if (animateTokens) animateAppColorTokens(target) else target
     // Always-dark players (Now Playing, sheets, skin previews) follow the palette's dark tokens.
-    val darkTokens = animateAppColorTokens(palette.dark)
+    val darkTokens = if (animateTokens) animateAppColorTokens(palette.dark) else palette.dark
     SideEffect { activeRythmDarkTokens = darkTokens }
     val resolved = RythmAppTheme(palette = palette, dark = darkTheme, tokens = tokens)
     val colorScheme = tokens.toColorScheme(darkTheme)
@@ -50,6 +56,23 @@ fun RythmTheme(
         )
     }
 }
+
+/** Resolved palette for the current composition: selected color + animated tokens. */
+val LocalRythmAppTheme = staticCompositionLocalOf {
+    RythmAppTheme(
+        palette = AppColorPalettes.default,
+        dark = true,
+        tokens = AppColorPalettes.default.dark,
+    )
+}
+
+/**
+ * Latest resolved dark tokens (animated), for always-dark surfaces such as Now
+ * Playing, its sheets and skin previews. Updated once by [RythmTheme] through a
+ * SideEffect, so design-token getters (e.g. [CinemaTokens]) stay reactive
+ * without every screen reading a CompositionLocal.
+ */
+internal var activeRythmDarkTokens: AppColorTokens by mutableStateOf(AppColorPalettes.default.dark)
 
 /** Animated-call helper: one place defines the shared color transition spec. */
 @Composable
