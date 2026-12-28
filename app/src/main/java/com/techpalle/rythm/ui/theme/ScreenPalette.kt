@@ -27,7 +27,7 @@ data class ScreenPalette(
     val glassFill: Color,
     val glassBorder: Color,
     val highlightFill: Color,
-    /** Saffron-tinted card/container fill (keeps dark theme card surfaces unchanged). */
+    /** Card/container fill: secondary container in light theme, dark card surface in dark theme. */
     val cardAccentFill: Color,
 )
 
@@ -69,5 +69,5 @@ private val LightScreenPalette = ScreenPalette(
     glassFill = Color(0xF2FFFFFF),
     glassBorder = Color(0xFFE3D9D1),
     highlightFill = Color(0xFFFFE7DF),
-    cardAccentFill = Color(0xFFFFE7DF),
+    cardAccentFill = Color(0xFFEBE4DC),
 )

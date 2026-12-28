@@ -2,6 +2,7 @@ package com.techpalle.rythm.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +73,7 @@ fun StagedSortSheet(
     var stagedAscending by rememberSaveable(applied.ascending) { mutableStateOf(applied.ascending) }
     val draft = SortDraft(applied, SortChoice(stagedKey, stagedAscending))
     val palette = screenPalette()
+    val noRippleInteraction = remember { MutableInteractionSource() }
 
     StitchBottomSheet(onDismiss = onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -120,14 +123,17 @@ fun StagedSortSheet(
             )
             // The row keeps its >= 48 dp touch height; only the visual overlay is inset and
             // clipped to a 40 dp slab, so neighbouring highlights can never intersect.
+            // No ripple: selection is indicated by the staged background/accent state.
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = MotionLogic.MIN_ROW_HEIGHT_DP.dp)
-                    // Ripple is clipped to the same rounded-rectangle slab as the option
-                    // surface, instead of a sharp full-width 48dp rectangle.
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { stagedKey = option.key }
+                    .clickable(
+                        interactionSource = noRippleInteraction,
+                        indication = null,
+                        onClick = { stagedKey = option.key },
+                    )
                     .padding(vertical = MotionLogic.OVERLAY_INSET_DP.dp)
                     .semantics { stateDescription = stateLabel },
                 verticalAlignment = Alignment.CenterVertically,
@@ -201,12 +207,17 @@ private fun SortActionPill(
     modifier: Modifier = Modifier,
 ) {
     val palette = screenPalette()
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(9999.dp))
             .background(if (filled) palette.accent else palette.surfaceHigh)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

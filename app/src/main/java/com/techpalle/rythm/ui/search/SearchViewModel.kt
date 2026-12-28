@@ -2,11 +2,11 @@ package com.techpalle.rythm.ui.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.techpalle.rythm.data.LibraryFilterRepository
 import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
-import com.techpalle.rythm.domain.repository.MusicRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,7 +32,7 @@ sealed interface SearchEvent {
  * title/artist, artists and genres by name. A blank query yields no results.
  */
 class SearchViewModel(
-    private val repository: MusicRepository,
+    private val libraryFilter: LibraryFilterRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -44,10 +44,15 @@ class SearchViewModel(
     private var allGenres: List<Genre> = emptyList()
 
     init {
-        viewModelScope.launch { repository.songs.collect { allSongs = it; applyQuery() } }
-        viewModelScope.launch { repository.albums.collect { allAlbums = it; applyQuery() } }
-        viewModelScope.launch { repository.artists.collect { allArtists = it; applyQuery() } }
-        viewModelScope.launch { repository.genres.collect { allGenres = it; applyQuery() } }
+        viewModelScope.launch {
+            libraryFilter.state.collect { filtered ->
+                allSongs = filtered.songs
+                allAlbums = filtered.albums
+                allArtists = filtered.artists
+                allGenres = filtered.genres
+                applyQuery()
+            }
+        }
     }
 
     fun onEvent(event: SearchEvent) {

@@ -265,13 +265,11 @@
     <string name="settings_rescan">Rescan</string>
     <string name="settings_section_library">Library &amp; Scanning</string>
     <string name="settings_ignore_short_clips">Ignore short clips</string>
-    <string name="settings_ignore_short_clips_desc">Hide audio under 30 seconds</string>
-    <string name="settings_short_clips_value">30s</string>
+    <string name="settings_ignore_short_clips_desc">Ignore clips shorter than %1$d sec</string>
+    <string name="settings_short_clips_seconds">%1$ds</string>
     <string name="settings_slider_off">Off</string>
     <string name="settings_slider_60s">60s</string>
     <string name="settings_slider_120s">120s</string>
-    <string name="settings_skip_call_recordings">Skip call recordings</string>
-    <string name="settings_skip_call_recordings_desc">Do not scan call recordings folders</string>
     <string name="settings_section_playback">Playback</string>
     <string name="settings_gapless">Gapless playback</string>
     <string name="settings_gapless_desc">Seamless live &amp; album transitions</string>

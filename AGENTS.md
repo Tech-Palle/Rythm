@@ -114,3 +114,45 @@ animated neighbour displacement, drop-settle). Rows are keyed by `QueueEntry.uid
 Reorder motion tokens live in `RythmMotion.kt`. Build environment on the macOS
 host used JBR 21 (`~/Library/Java/JavaVirtualMachines/jbr-21.0.11`) and
 `ANDROID_HOME=~/Library/Android/sdk`; no device testing was possible.
+
+## Settings > Library & Scanning short-clips filter (2026-12-28)
+
+- **Ignore short clips**: 0–120 s in 5 s steps (0 = Off, default 30 s), committed
+  on slider release and persisted in DataStore (`SortPreferences`,
+  `ignore_short_clips_seconds`). Audio strictly shorter than the threshold is
+  hidden; files exactly at the threshold stay. `SettingsScreen` renders the
+  Stitch-spec `ShortClipSlider` (thin outlined 6 dp track, 16 dp thumb,
+  Off/60 s/120 s labels, `LibraryPalette` tokens, slider semantics with
+  `setProgress`), not the default Material slider.
+- **One shared filtering layer**: `data/LibraryFilterRepository.kt` combines the
+  raw `MusicRepository.songs` with the persisted threshold and publishes
+  `FilteredLibrary` (songs + albums/artists/genres built by
+  `domain/LibraryGrouping.kt`) off the main thread. `MediaStoreMusicRepository`
+  keeps its raw query unfiltered by duration (ringtone/notification/alarm and
+  `IS_MUSIC` checks stay); screen-level filtering goes only through
+  `domain/LibraryFilter.kt`, never MediaStore or composables.
+- **Consumers**: `LibraryViewModel` (songs, albums, artists, genres, folders,
+  detail lists/albums), `SearchViewModel`, `FavouriteViewModel` (display filtered,
+  saved favourite ids untouched), `PlaylistViewModel` (`PlaylistFilterLogic`
+  derives visible songs, counts, durations, artwork; saved rows stay intact and
+  edit save keeps the full raw item list), `SettingsViewModel`/`SettingsScreen`,
+  and `PlaybackController` via `PlayerViewModel`. `QueueFilterLogic` removes
+  excluded upcoming queue entries, keeps an excluded currently playing track
+  until it finishes and removes it on the next transition; `playQueue`,
+  `shuffleAll`, `playNext` and `addToQueue` ignore excluded songs.
+- **Verification**: `assembleDebug`, `testDebugUnitTest` (202 tests, 0 failures)
+  and `lintDebug` (0 errors) pass on the macOS build host. No device was
+  connected: light/dark contrast, slider drag/release feel, process-restart
+  persistence, rescan and live queue transitions remain unverified at runtime.
+
+## UI patch pass (2026-12-28)
+
+- `StagedSortSheet` (all Library tabs incl. Songs/Albums/Artists/Genres/Files,
+  plus Playlists/Favourites/Search) uses `indication = null` on option rows and
+  action pills: no ripple, staged background/accent remains the selection cue.
+- `LightScreenPalette.cardAccentFill` is `#EBE4DC` (secondary container) for
+  album cards; dark theme card surfaces stay unchanged.
+- `SearchScreen` switched from hard-coded `StitchPalette` to `screenPalette()`,
+  so it follows both light and dark system themes.
+- Files (folder) detail header in `LibraryScreen` uses `screenPalette()` text
+  colors and leading-aligned title, count and path text.

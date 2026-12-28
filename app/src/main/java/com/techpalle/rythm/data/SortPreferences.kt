@@ -5,8 +5,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.techpalle.rythm.domain.LibraryFilterSettings
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.library.LibraryTab
@@ -118,6 +120,20 @@ class SortPreferences(context: Context) {
         dataStore.edit { prefs -> prefs[PLAYER_SKIN_KEY] = name }
     }
 
+    /** Settings > Library & Scanning short-clips threshold, shared by every screen. */
+    fun observeLibraryFilter(): Flow<LibraryFilterSettings> = dataStore.data.map { prefs ->
+        LibraryFilterSettings(
+            ignoreShortClipsSeconds = prefs[IGNORE_SHORT_CLIPS_SECONDS]
+                ?: LibraryFilterSettings.DEFAULT_IGNORE_SHORT_CLIPS_SECONDS,
+        ).normalized()
+    }
+
+    suspend fun saveIgnoreShortClipsSeconds(seconds: Int) {
+        dataStore.edit { prefs ->
+            prefs[IGNORE_SHORT_CLIPS_SECONDS] = LibraryFilterSettings.normalizeSeconds(seconds)
+        }
+    }
+
     private fun keyKey(tab: LibraryTab) = stringPreferencesKey("sort_${tab.name.lowercase()}_key")
 
     private fun ascendingKey(tab: LibraryTab) = booleanPreferencesKey("sort_${tab.name.lowercase()}_asc")
@@ -135,5 +151,6 @@ class SortPreferences(context: Context) {
         val ALBUM_VIEW_KEY = stringPreferencesKey("library_albums_view")
         val REPEAT_KEY = stringPreferencesKey("repeat_mode")
         val PLAYER_SKIN_KEY = stringPreferencesKey("player_skin")
+        val IGNORE_SHORT_CLIPS_SECONDS = intPreferencesKey("ignore_short_clips_seconds")
     }
 }

@@ -71,7 +71,11 @@ class PlaylistRepositoryImpl(
     override fun songs(playlistId: Long): StateFlow<List<PlaylistSong>> =
         _itemsByPlaylist
             .map { it[playlistId].orEmpty() }
-            .stateIn(scope, SharingStarted.Eagerly, emptyList())
+            .stateIn(
+                scope,
+                SharingStarted.Eagerly,
+                _itemsByPlaylist.value[playlistId].orEmpty(),
+            )
 
     override suspend fun playlistIdsContaining(songId: Long): Set<Long> =
         withContext(Dispatchers.IO) { dao.playlistIdsForSong(songId).toSet() }

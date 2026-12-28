@@ -85,7 +85,9 @@ import com.techpalle.rythm.ui.playlists.PlaylistUiState
 import com.techpalle.rythm.ui.search.SearchEvent
 import com.techpalle.rythm.ui.search.SearchScreen
 import com.techpalle.rythm.ui.settings.NowPlayingSkinScreen
+import com.techpalle.rythm.ui.settings.SettingsEvent
 import com.techpalle.rythm.ui.settings.SettingsScreen
+import com.techpalle.rythm.ui.settings.SettingsUiState
 import com.techpalle.rythm.ui.search.SearchUiState
 import com.techpalle.rythm.ui.components.HideOnScrollController
 import com.techpalle.rythm.ui.components.LocalAddToQueue
@@ -180,6 +182,8 @@ fun RythmNavHost(
     sleepTimerState: SleepTimerState,
     playerSkinName: String = "FULL_BLEED",
     onSetPlayerSkin: (String) -> Unit = {},
+    settingsState: SettingsUiState = SettingsUiState(),
+    onSettingsEvent: (SettingsEvent) -> Unit = {},
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -552,6 +556,8 @@ fun RythmNavHost(
                         }
                         composable<SettingsRoute> {
                             SettingsScreen(
+                                state = settingsState,
+                                onEvent = onSettingsEvent,
                                 playerSkinName = playerSkinName,
                                 onOpenNowPlayingStyle = { navController.navigateForward(NowPlayingStyleRoute) },
                             )

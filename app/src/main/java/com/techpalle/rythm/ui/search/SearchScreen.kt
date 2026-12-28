@@ -55,12 +55,12 @@ import com.techpalle.rythm.ui.components.StitchSongRow
 import com.techpalle.rythm.ui.player.LocalMiniPlayerInset
 import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
-import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
+import com.techpalle.rythm.ui.theme.screenPalette
 
 /**
- * Search screen in the dark Stitch style: an autofocused query pill in a
- * fixed dark header, results grouped by Songs / Albums / Artists / Genres.
+ * Search screen in the theme-aware Stitch style: an autofocused query pill in a
+ * themed header, results grouped by Songs / Albums / Artists / Genres.
  * All interactions (query events, grouping, navigation, song overflow and
  * the details/delete dialogs, mini-player inset) are preserved.
  */
@@ -86,10 +86,11 @@ fun SearchScreen(
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
     var optionsSong by remember { mutableStateOf<Song?>(null) }
     val focusRequester = remember { FocusRequester() }
+    val palette = screenPalette()
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     Scaffold(
-        containerColor = StitchPalette.background,
+        containerColor = palette.background,
         topBar = {
             Column {
                 Row(
@@ -97,7 +98,7 @@ fun SearchScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                         .clip(RoundedCornerShape(9999.dp))
-                        .background(StitchPalette.surface)
+                        .background(palette.surface)
                         .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -105,7 +106,7 @@ fun SearchScreen(
                         Icon(
                             imageVector = Icons.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
-                            tint = StitchPalette.primaryText,
+                            tint = palette.primaryText,
                         )
                     }
                     BasicTextField(
@@ -115,14 +116,14 @@ fun SearchScreen(
                             .weight(1f)
                             .focusRequester(focusRequester),
                         singleLine = true,
-                        textStyle = StitchType.body.copy(color = StitchPalette.primaryText),
-                        cursorBrush = SolidColor(StitchPalette.accent),
+                        textStyle = StitchType.body.copy(color = palette.primaryText),
+                        cursorBrush = SolidColor(palette.accent),
                         decorationBox = { innerTextField ->
                             if (state.query.isEmpty()) {
                                 Text(
                                     stringResource(R.string.search_library),
                                     style = StitchType.body,
-                                    color = StitchPalette.mutedText,
+                                    color = palette.mutedText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -135,12 +136,12 @@ fun SearchScreen(
                             Icon(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = stringResource(R.string.clear),
-                                tint = StitchPalette.secondaryText,
+                                tint = palette.secondaryText,
                             )
                         }
                     }
                 }
-                HorizontalDivider(color = StitchPalette.divider, thickness = 1.dp)
+                HorizontalDivider(color = palette.divider, thickness = 1.dp)
             }
         },
     ) { padding ->
@@ -155,7 +156,7 @@ fun SearchScreen(
                 Text(
                     stringResource(R.string.search_library),
                     style = StitchType.body,
-                    color = StitchPalette.secondaryText,
+                    color = palette.secondaryText,
                 )
             }
             !hasResults -> Box(
@@ -165,7 +166,7 @@ fun SearchScreen(
                 Text(
                     stringResource(R.string.no_results, state.query.trim()),
                     style = StitchType.body,
-                    color = StitchPalette.secondaryText,
+                    color = palette.secondaryText,
                 )
             }
             else -> LazyColumn(
@@ -263,30 +264,32 @@ fun SearchScreen(
 
 @Composable
 private fun SectionHeader(title: String, count: Int) {
+    val palette = screenPalette()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = title, style = StitchType.sectionTitle, color = StitchPalette.primaryText)
+        Text(text = title, style = StitchType.sectionTitle, color = palette.primaryText)
         Spacer(Modifier.weight(1f))
         Text(
             text = "$count results",
             style = StitchType.meta,
-            color = StitchPalette.secondaryText,
+            color = palette.secondaryText,
         )
     }
 }
 
 @Composable
 private fun AlbumSearchRow(album: Album, onClick: () -> Unit) {
+    val palette = screenPalette()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(StitchPalette.surface)
+            .background(palette.surface)
             .clickable(onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -303,7 +306,7 @@ private fun AlbumSearchRow(album: Album, onClick: () -> Unit) {
             Text(
                 text = album.title,
                 style = StitchType.rowTitle,
-                color = StitchPalette.primaryText,
+                color = palette.primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -311,7 +314,7 @@ private fun AlbumSearchRow(album: Album, onClick: () -> Unit) {
                 text = album.artist + " · " +
                     stringResource(R.string.songs_count, album.songCount),
                 style = StitchType.meta,
-                color = StitchPalette.secondaryText,
+                color = palette.secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -319,7 +322,7 @@ private fun AlbumSearchRow(album: Album, onClick: () -> Unit) {
         Icon(
             imageVector = Icons.Filled.ChevronRight,
             contentDescription = null,
-            tint = StitchPalette.secondaryText,
+            tint = palette.secondaryText,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -327,12 +330,13 @@ private fun AlbumSearchRow(album: Album, onClick: () -> Unit) {
 
 @Composable
 private fun ArtistSearchRow(artist: Artist, onClick: () -> Unit) {
+    val palette = screenPalette()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(StitchPalette.surface)
+            .background(palette.surface)
             .clickable(onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -341,13 +345,13 @@ private fun ArtistSearchRow(artist: Artist, onClick: () -> Unit) {
             modifier = Modifier
                 .size(48.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(StitchPalette.surfaceHigh),
+                .background(palette.surfaceHigh),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Filled.Person,
                 contentDescription = null,
-                tint = StitchPalette.secondaryText,
+                tint = palette.secondaryText,
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -356,14 +360,14 @@ private fun ArtistSearchRow(artist: Artist, onClick: () -> Unit) {
             Text(
                 text = artist.name,
                 style = StitchType.rowTitle,
-                color = StitchPalette.primaryText,
+                color = palette.primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = stringResource(R.string.songs_count, artist.songCount),
                 style = StitchType.meta,
-                color = StitchPalette.secondaryText,
+                color = palette.secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -371,7 +375,7 @@ private fun ArtistSearchRow(artist: Artist, onClick: () -> Unit) {
         Icon(
             imageVector = Icons.Filled.ChevronRight,
             contentDescription = null,
-            tint = StitchPalette.secondaryText,
+            tint = palette.secondaryText,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -379,12 +383,13 @@ private fun ArtistSearchRow(artist: Artist, onClick: () -> Unit) {
 
 @Composable
 private fun GenreSearchRow(genre: Genre, onClick: () -> Unit) {
+    val palette = screenPalette()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(StitchPalette.surface)
+            .background(palette.surface)
             .clickable(onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -393,13 +398,13 @@ private fun GenreSearchRow(genre: Genre, onClick: () -> Unit) {
             modifier = Modifier
                 .size(48.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(StitchPalette.surfaceHigh),
+                .background(palette.surfaceHigh),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Filled.PlayArrow,
                 contentDescription = null,
-                tint = StitchPalette.secondaryText,
+                tint = palette.secondaryText,
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -408,14 +413,14 @@ private fun GenreSearchRow(genre: Genre, onClick: () -> Unit) {
             Text(
                 text = genre.name,
                 style = StitchType.rowTitle,
-                color = StitchPalette.primaryText,
+                color = palette.primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = stringResource(R.string.songs_count, genre.songCount),
                 style = StitchType.meta,
-                color = StitchPalette.secondaryText,
+                color = palette.secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -423,7 +428,7 @@ private fun GenreSearchRow(genre: Genre, onClick: () -> Unit) {
         Icon(
             imageVector = Icons.Filled.ChevronRight,
             contentDescription = null,
-            tint = StitchPalette.secondaryText,
+            tint = palette.secondaryText,
             modifier = Modifier.size(20.dp),
         )
     }
