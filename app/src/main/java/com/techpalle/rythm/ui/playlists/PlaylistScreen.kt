@@ -242,7 +242,8 @@ fun PlaylistScreen(
             if (isEditingInList && editingId != null && editingPlaylist != null) {
                 EditPlaylistScreen(
                     playlist = editingPlaylist,
-                    songs = state.songs,
+                    songs = state.editSongs,
+                    loaded = state.editingReady,
                     songById = songById,
                     onSave = { newName, newDescription, newArtwork, items ->
                         onEvent(
@@ -1074,7 +1075,7 @@ private fun PlaylistDetail(
     }
 
     if (showAddSongsSheet) {
-        val existingIds = remember(songs) { songs.map { it.songId }.toSet() }
+        val existingIds = state.existingSongIds
         val availableSongs = remember(state.allSongs, existingIds) {
             PlaylistDetailLogic.songsNotInPlaylist(state.allSongs, existingIds)
         }

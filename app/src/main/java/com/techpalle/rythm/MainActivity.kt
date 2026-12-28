@@ -48,6 +48,7 @@ import com.techpalle.rythm.ui.search.SearchEvent
 import com.techpalle.rythm.ui.search.SearchViewModel
 import com.techpalle.rythm.ui.player.PlayerEvent
 import com.techpalle.rythm.ui.player.PlayerViewModel
+import com.techpalle.rythm.ui.settings.SettingsViewModel
 import com.techpalle.rythm.ui.theme.RythmTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
     private var favouriteViewModel: FavouriteViewModel? = null
     private var playlistViewModel: PlaylistViewModel? = null
     private var searchViewModel: SearchViewModel? = null
+    private var settingsViewModel: SettingsViewModel? = null
     private var pendingPlay: (() -> Unit)? = null
     private var container: AppContainer? = null
     private val deleteScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -133,6 +135,7 @@ class MainActivity : ComponentActivity() {
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
                             return LibraryViewModel(
                                 repository = container.musicRepository,
+                                libraryFilter = container.libraryFilterRepository,
                                 sortPreferences = container.sortPreferences,
                                 hasPermission = {
                                     ContextCompat.checkSelfPermission(
@@ -151,6 +154,7 @@ class MainActivity : ComponentActivity() {
                             return PlayerViewModel(
                                 container.playbackController,
                                 container.sortPreferences,
+                                container.libraryFilterRepository,
                             ) as T
                         }
                     },
@@ -161,6 +165,7 @@ class MainActivity : ComponentActivity() {
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
                             return FavouriteViewModel(
                                 repository = container.favouriteRepository,
+                                libraryFilter = container.libraryFilterRepository,
                                 sortPreferences = container.sortPreferences,
                             ) as T
                         }
@@ -173,6 +178,7 @@ class MainActivity : ComponentActivity() {
                             return PlaylistViewModel(
                                 repository = container.playlistRepository,
                                 musicRepository = container.musicRepository,
+                                libraryFilter = container.libraryFilterRepository,
                                 sortPreferences = container.sortPreferences,
                                 onPlay = { songs, index, shuffle, source ->
                                     playSongs(songs, index, shuffle, source)
@@ -186,7 +192,18 @@ class MainActivity : ComponentActivity() {
                     factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                            return SearchViewModel(container.musicRepository) as T
+                            return SearchViewModel(container.libraryFilterRepository) as T
+                        }
+                    },
+                )
+                val settingsVm: SettingsViewModel = viewModel(
+                    factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                            return SettingsViewModel(
+                                sortPreferences = container.sortPreferences,
+                                musicRepository = container.musicRepository,
+                            ) as T
                         }
                     },
                 )
@@ -195,6 +212,7 @@ class MainActivity : ComponentActivity() {
                 favouriteViewModel = favouriteVm
                 playlistViewModel = playlistVm
                 searchViewModel = searchVm
+                settingsViewModel = settingsVm
 
                 val libraryState by libraryVm.uiState.collectAsStateWithLifecycle()
                 val playerState by playerVm.uiState.collectAsStateWithLifecycle()
@@ -205,6 +223,7 @@ class MainActivity : ComponentActivity() {
                 val playlistState by playlistVm.uiState.collectAsStateWithLifecycle()
                 val searchState by searchVm.uiState.collectAsStateWithLifecycle()
                 val favouritesState by favouriteVm.uiState.collectAsStateWithLifecycle()
+                val settingsState by settingsVm.uiState.collectAsStateWithLifecycle()
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
                 var songPlaylistIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
                 val addToPlaylistScope = rememberCoroutineScope()
@@ -284,6 +303,8 @@ class MainActivity : ComponentActivity() {
                     sleepTimerState = sleepTimerState,
                     playerSkinName = playerSkinName,
                     onSetPlayerSkin = { playerVm.onEvent(com.techpalle.rythm.ui.player.PlayerEvent.SetPlayerSkin(it)) },
+                    settingsState = settingsState,
+                    onSettingsEvent = settingsVm::onEvent,
                 )
 
                 songToAdd?.let { song ->

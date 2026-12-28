@@ -689,6 +689,7 @@ private fun DetailScreen(
     currentSongId: Long?,
     isPlaying: Boolean,
 ) {
+    val palette = screenPalette()
     val source = when (state.detail) {
         is LibraryDetail.AlbumDetail -> QueueSource.ALBUM
         is LibraryDetail.ArtistDetail -> QueueSource.ARTIST
@@ -881,20 +882,18 @@ private fun DetailScreen(
                 }
 
                 is LibraryDetail.FolderDetail -> {
-                    // E1: same rule as Album/Artist/Genre - name and count under the header,
-                    // centred, count only once.
+                    // Name, count and path under the header, leading-aligned,
+                    // count only once.
                     item {
                         Column(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp, vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
                                 text = detail.path.trimEnd('/').substringAfterLast('/'),
                                 style = StitchType.detailTitle,
-                                color = StitchPalette.primaryText,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                color = palette.primaryText,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -902,8 +901,7 @@ private fun DetailScreen(
                             Text(
                                 text = "$songCountText Â· ${formatDuration(totalDuration)}",
                                 style = StitchType.body,
-                                color = StitchPalette.secondaryText,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                color = palette.secondaryText,
                             )
                         }
                     }
@@ -917,7 +915,7 @@ private fun DetailScreen(
                                 lineHeight = 14.sp,
                                 letterSpacing = 0.25.sp,
                             ),
-                            color = StitchPalette.secondaryText,
+                            color = palette.secondaryText,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),

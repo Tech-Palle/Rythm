@@ -2,10 +2,12 @@ package com.techpalle.rythm.ui.playlists
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.techpalle.rythm.data.LibraryFilterRepository
+import com.techpalle.rythm.data.SortPreferences
+import com.techpalle.rythm.domain.FilteredLibrary
 import com.techpalle.rythm.domain.model.Playlist
 import com.techpalle.rythm.domain.model.PlaylistSong
 import com.techpalle.rythm.domain.model.Song
-import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.repository.MusicRepository
 import com.techpalle.rythm.domain.repository.PlaylistRepository
 import com.techpalle.rythm.playback.QueueSource
@@ -21,11 +23,19 @@ import kotlinx.coroutines.launch
 data class PlaylistUiState(
     val playlists: List<Playlist> = emptyList(),
     val selectedId: Long? = null,
+    /** Visible songs of the selected playlist in the active song sort order. */
     val songs: List<PlaylistSong> = emptyList(),
+    /** Full stored item list (including filter-hidden entries) while editing. */
+    val editSongs: List<PlaylistSong> = emptyList(),
+    /** True once the stored items for the editing playlist have arrived. */
+    val editingReady: Boolean = false,
+    /** Every stored song id of the selected playlist (blocks Add Songs duplicates). */
+    val existingSongIds: Set<Long> = emptySet(),
     val showUndo: Boolean = false,
     val snackbar: String? = null,
+    /** Library songs surviving the shared Settings filters (for Add Songs). */
     val allSongs: List<Song> = emptyList(),
-    /** Artwork URLs for each playlist's own first four available songs. */
+    /** Artwork URLs for each playlist's own first four visible available songs. */
     val playlistArtworkUris: Map<Long, List<String?>> = emptyMap(),
     val gridView: Boolean = false,
     val playlistSort: SortChoice = SortChoice(LibrarySort.KEY_NAME, ascending = true),
@@ -70,6 +80,7 @@ sealed interface PlaylistEvent {
 class PlaylistViewModel(
     private val repository: PlaylistRepository,
     private val musicRepository: MusicRepository,
+    private val libraryFilter: LibraryFilterRepository,
     private val sortPreferences: SortPreferences,
     /** [shuffle] is forwarded to the player so its shuffle state matches the queue. */
     private val onPlay: (List<Song>, Int, Boolean, QueueSource) -> Unit,
@@ -79,9 +90,12 @@ class PlaylistViewModel(
     private val _uiState = MutableStateFlow(PlaylistUiState())
     val uiState: StateFlow<PlaylistUiState> = _uiState.asStateFlow()
 
-    private var currentSongs: StateFlow<List<PlaylistSong>>? = null
-    private var songsJob: Job? = null
     private var songSortJob: Job? = null
+
+    /** Raw repository playlists; displayed counts/durations are derived from the filter. */
+    private var rawPlaylists: List<Playlist> = emptyList()
+    private var filteredLibrary: FilteredLibrary = libraryFilter.state.value
+    private var selectedRawSongs: List<PlaylistSong> = emptyList()
 
     /** One collector per playlist keeps list/grid artwork live without using global songs. */
     private val playlistArtworkJobs = mutableMapOf<Long, Job>()
@@ -90,6 +104,7 @@ class PlaylistViewModel(
     init {
         viewModelScope.launch {
             repository.playlists.collect { list ->
+                rawPlaylists = list
                 val ids = list.map { it.id }.toSet()
                 (playlistArtworkJobs.keys - ids).forEach { id ->
                     playlistArtworkJobs.remove(id)?.cancel()
@@ -100,28 +115,26 @@ class PlaylistViewModel(
                         playlistArtworkJobs[id] = viewModelScope.launch {
                             repository.songs(id).collect { items ->
                                 playlistItems[id] = items
-                                updatePlaylistArtwork(id, items)
+                                if (_uiState.value.selectedId == id) {
+                                    selectedRawSongs = items
+                                }
+                                refreshDerived()
                             }
                         }
                     }
                 }
-                _uiState.update { state ->
-                    applyPlaylistSort(
-                        state.copy(
-                            playlists = list,
-                            playlistArtworkUris = state.playlistArtworkUris.filterKeys(ids::contains),
-                        ),
-                    )
-                }
+                refreshDerived()
             }
         }
-        viewModelScope.launch { musicRepository.songs.collect { list ->
-            playlistItems.forEach { (id, items) -> updatePlaylistArtwork(id, items) }
-            _uiState.update { it.copy(allSongs = list) }
-        } }
+        viewModelScope.launch {
+            libraryFilter.state.collect { filtered ->
+                filteredLibrary = filtered
+                refreshDerived()
+            }
+        }
         viewModelScope.launch {
             sortPreferences.observePlaylists().collect { choice ->
-                _uiState.update { applyPlaylistSort(it.copy(playlistSort = choice)) }
+                _uiState.update { state -> derive(state.copy(playlistSort = choice)) }
             }
         }
         viewModelScope.launch {
@@ -131,32 +144,66 @@ class PlaylistViewModel(
         }
     }
 
-    private fun updatePlaylistArtwork(playlistId: Long, items: List<PlaylistSong>) {
-        val uris = playlistCollageUris(items, musicRepository::findSong)
-        _uiState.update { state ->
-            if (state.playlistArtworkUris[playlistId] == uris) state
-            else state.copy(playlistArtworkUris = state.playlistArtworkUris + (playlistId to uris))
+    /**
+     * Single derivation for every filter-dependent playlist field: saved rows
+     * stay stored, while visible songs, artwork, counts and durations all follow
+     * the shared [libraryFilter] snapshot.
+     */
+    private fun derive(state: PlaylistUiState): PlaylistUiState {
+        val visibleIds = filteredLibrary.visibleIds
+        val visiblePlaylists = rawPlaylists.map { raw ->
+            PlaylistFilterLogic.withSummary(raw, playlistItems[raw.id].orEmpty(), visibleIds)
         }
+        val targetId = state.selectedId
+        val shownSelected = if (targetId != null) {
+            PlaylistFilterLogic.visibleSongs(selectedRawSongs, visibleIds)
+        } else {
+            emptyList()
+        }
+        val rawTarget = targetId?.let { id -> rawPlaylists.firstOrNull { it.id == id } }
+        val ready = rawTarget != null && (rawTarget.songCount == 0 || selectedRawSongs.isNotEmpty())
+        val editSongs = if (state.editingId != null && targetId == state.editingId) {
+            selectedRawSongs
+        } else {
+            emptyList()
+        }
+        val artwork = visiblePlaylists.associate { playlist ->
+            val shown = PlaylistFilterLogic
+                .visibleSongs(playlistItems[playlist.id].orEmpty(), visibleIds)
+                .filter { it.available }
+            playlist.id to playlistCollageUris(shown, musicRepository::findSong)
+        }
+        return state.copy(
+            playlists = PlaylistSort.sort(visiblePlaylists, state.playlistSort),
+            allSongs = filteredLibrary.songs,
+            songs = PlaylistSort.sortSongs(shownSelected, state.songSort, musicRepository::findSong),
+            editSongs = editSongs,
+            editingReady = ready,
+            existingSongIds = if (targetId != null) {
+                selectedRawSongs.mapTo(HashSet()) { it.songId }
+            } else {
+                emptySet()
+            },
+            playlistArtworkUris = artwork,
+        )
     }
 
-    private fun applyPlaylistSort(state: PlaylistUiState): PlaylistUiState =
-        state.copy(playlists = PlaylistSort.sort(state.playlists, state.playlistSort))
-
-    /** Re-derives the displayed song order from stored items plus the active song sort. */
-    private fun applySongSort(state: PlaylistUiState): PlaylistUiState = state.copy(
-        songs = PlaylistSort.sortSongs(state.songs, state.songSort, musicRepository::findSong),
-    )
+    private fun refreshDerived() {
+        _uiState.update { state -> derive(state) }
+    }
 
     private fun updatePlaylistSort(transform: (SortChoice) -> SortChoice) {
         val choice = transform(_uiState.value.playlistSort)
-        _uiState.update { applyPlaylistSort(it.copy(playlistSort = choice)) }
+        _uiState.update { state -> derive(state.copy(playlistSort = choice)) }
         viewModelScope.launch { sortPreferences.savePlaylist(choice) }
     }
 
     private fun updateSongSort(transform: (SortChoice) -> SortChoice) {
         val playlistId = _uiState.value.selectedId ?: return
         val choice = transform(_uiState.value.songSort)
-        _uiState.update { applySongSort(it.copy(songSort = choice)) }
+        _uiState.update { state ->
+            if (state.selectedId == playlistId) derive(state.copy(songSort = choice)) else state
+        }
         viewModelScope.launch { sortPreferences.savePlaylistSongs(playlistId, choice) }
     }
 
@@ -170,23 +217,34 @@ class PlaylistViewModel(
                 if (event.name.isNotBlank()) repository.rename(event.id, event.name)
             }
 
-            is PlaylistEvent.EnterEdit -> _uiState.update {
-                it.copy(editingId = event.id, selectedId = event.id)
+            is PlaylistEvent.EnterEdit -> {
+                open(event.id)
+                _uiState.update { state -> derive(state.copy(editingId = event.id)) }
             }
 
-            PlaylistEvent.ExitEdit -> _uiState.update { it.copy(editingId = null) }
+            PlaylistEvent.ExitEdit -> _uiState.update { state ->
+                derive(state.copy(editingId = null))
+            }
 
             is PlaylistEvent.SavePlaylist -> viewModelScope.launch {
                 repository.updateDetails(event.id, event.name, event.description)
                 event.artworkUri?.let { repository.setArtwork(event.id, it) }
+                // editSongs contains every stored row (including filter-hidden
+                // ones), so saving an unrelated edit never strips hidden entries.
                 repository.replaceItems(event.id, event.items)
-                _uiState.update { it.copy(editingId = null) }
+                _uiState.update { state -> derive(state.copy(editingId = null)) }
             }
 
             is PlaylistEvent.Delete -> viewModelScope.launch {
                 repository.delete(event.id)
-                _uiState.update {
-                    it.copy(showUndo = true, selectedId = null, editingId = null)
+                _uiState.update { state ->
+                    derive(
+                        state.copy(
+                            showUndo = true,
+                            selectedId = null,
+                            editingId = null,
+                        ),
+                    )
                 }
             }
 
@@ -199,17 +257,20 @@ class PlaylistViewModel(
 
             is PlaylistEvent.Open -> {
                 open(event.id)
-                _uiState.update { it.copy(editingId = null) }
+                _uiState.update { state -> derive(state.copy(editingId = null)) }
             }
 
             PlaylistEvent.Back -> {
-                songsJob?.cancel()
-                songsJob = null
                 songSortJob?.cancel()
                 songSortJob = null
-                currentSongs = null
-                _uiState.update {
-                    it.copy(selectedId = null, songs = emptyList(), editingId = null)
+                selectedRawSongs = emptyList()
+                _uiState.update { state ->
+                    derive(
+                        state.copy(
+                            selectedId = null,
+                            editingId = null,
+                        ),
+                    )
                 }
             }
 
@@ -221,13 +282,18 @@ class PlaylistViewModel(
             }
 
             is PlaylistEvent.MoveItem -> viewModelScope.launch {
-                // Indices arrive from the displayed list; drag/move are only
-                // enabled in custom order, where display order == stored order.
-                val ids = repository.songs(event.playlistId).value.map { it.itemId }.toMutableList()
-                if (event.from in ids.indices && event.to in ids.indices) {
-                    val moved = ids.removeAt(event.from)
-                    ids.add(event.to, moved)
-                    repository.reorder(event.playlistId, ids)
+                // Indices arrive from the displayed (filtered) list; drag/move
+                // are only enabled in custom order. Rebuild the raw order so
+                // filter-hidden rows keep their place and are never dropped.
+                val raw = rawItemsFor(event.playlistId)
+                val moved = PlaylistFilterLogic.moveDisplayed(
+                    rawItems = raw,
+                    visibleSongIds = filteredLibrary.visibleIds,
+                    from = event.from,
+                    to = event.to,
+                )
+                if (moved !== raw) {
+                    repository.reorder(event.playlistId, moved.map { it.itemId })
                 }
             }
 
@@ -235,7 +301,10 @@ class PlaylistViewModel(
                 val stored = if (_uiState.value.selectedId == event.playlistId) {
                     _uiState.value.songs
                 } else {
-                    repository.songs(event.playlistId).value
+                    PlaylistFilterLogic.visibleSongs(
+                        rawItemsFor(event.playlistId),
+                        filteredLibrary.visibleIds,
+                    )
                 }
                 val queue = stored.filter { it.available }
                     .mapNotNull { musicRepository.findSong(it.songId) }
@@ -264,22 +333,25 @@ class PlaylistViewModel(
         }
     }
 
+    private fun rawItemsFor(playlistId: Long): List<PlaylistSong> =
+        if (_uiState.value.selectedId == playlistId) {
+            selectedRawSongs
+        } else {
+            playlistItems[playlistId].orEmpty()
+        }
+
     private fun open(id: Long) {
-        songsJob?.cancel()
         songSortJob?.cancel()
-        currentSongs = repository.songs(id)
-        _uiState.update { it.copy(selectedId = id) }
+        // Playlist artwork collectors already mirror every playlist's raw rows
+        // into [playlistItems], so opening a playlist needs no extra DB flow.
+        selectedRawSongs = playlistItems[id].orEmpty()
+        _uiState.update { state -> derive(state.copy(selectedId = id)) }
         songSortJob = viewModelScope.launch {
             sortPreferences.observePlaylistSongs(id).collect { choice ->
                 _uiState.update { state ->
-                    if (state.selectedId == id) applySongSort(state.copy(songSort = choice))
+                    if (state.selectedId == id) derive(state.copy(songSort = choice))
                     else state
                 }
-            }
-        }
-        songsJob = viewModelScope.launch {
-            currentSongs?.collect { songs ->
-                _uiState.update { applySongSort(it.copy(songs = songs)) }
             }
         }
     }
@@ -294,10 +366,8 @@ class PlaylistViewModel(
     }
 
     override fun onCleared() {
-        songsJob?.cancel()
         songSortJob?.cancel()
         playlistArtworkJobs.values.forEach { it.cancel() }
         playlistArtworkJobs.clear()
-        super.onCleared()
     }
 }

@@ -2,6 +2,7 @@ package com.techpalle.rythm.ui.favourites
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.techpalle.rythm.data.LibraryFilterRepository
 import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.domain.repository.FavouriteRepository
@@ -30,6 +31,7 @@ sealed interface FavouriteEvent {
  */
 class FavouriteViewModel(
     private val repository: FavouriteRepository,
+    private val libraryFilter: LibraryFilterRepository,
     private val sortPreferences: SortPreferences,
 ) : ViewModel() {
 
@@ -39,11 +41,15 @@ class FavouriteViewModel(
     val uiState: StateFlow<FavouritesUiState> = _uiState.asStateFlow()
 
     private var favouriteSongList: List<Song> = emptyList()
+    private var visibleSongIds: Set<Long> = emptySet()
     private var addedAtById: Map<Long, Long> = emptyMap()
     private var sortChoice: SortChoice = SortChoice(LibrarySort.KEY_DATE_ADDED, ascending = false)
 
     init {
         viewModelScope.launch { repository.favouriteSongs.collect { favouriteSongList = it; publish() } }
+        viewModelScope.launch {
+            libraryFilter.state.collect { visibleSongIds = it.visibleIds; publish() }
+        }
         viewModelScope.launch { repository.favourites.collect { addedAtById = it; publish() } }
         viewModelScope.launch {
             sortPreferences.observeFavourites().collect { sortChoice = it; publish() }
@@ -65,7 +71,9 @@ class FavouriteViewModel(
     }
 
     private fun publish() {
-        val favourites = favouriteSongList
+        // Saved favourite rows stay untouched; only songs surviving the shared
+        // library filter are shown, counted and played here.
+        val favourites = favouriteSongList.filter { it.id in visibleSongIds }
         val sorted = if (sortChoice.key == LibrarySort.KEY_DATE_ADDED) {
             val byAdded = compareBy<Song> { addedAtById[it.id] ?: 0L }
                 .thenBy { it.title.lowercase() }

@@ -2,6 +2,7 @@ package com.techpalle.rythm.ui.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.techpalle.rythm.data.LibraryFilterRepository
 import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.playback.PlaybackController
@@ -57,6 +58,7 @@ sealed interface PlayerEvent {
 class PlayerViewModel(
     private val controller: PlaybackController,
     private val sortPreferences: SortPreferences,
+    private val libraryFilter: LibraryFilterRepository,
 ) : ViewModel() {
 
     val uiState: kotlinx.coroutines.flow.StateFlow<PlayerUiState> = controller.uiState
@@ -79,6 +81,16 @@ class PlayerViewModel(
         // source of truth afterwards (DataStore only seeds the start value).
         viewModelScope.launch {
             controller.setRepeatMode(sortPreferences.observeRepeatMode().first())
+        }
+
+        // Keep the live queue aligned with the same shared filter as every
+        // library screen. The currently playing excluded track may finish.
+        // Collect persisted settings directly so the placeholder FilteredLibrary
+        // default is never applied to an existing queue.
+        viewModelScope.launch {
+            libraryFilter.settings
+                .distinctUntilChanged()
+                .collect { settings -> controller.applyLibraryFilter(settings) }
         }
 
         var tickerJob: Job? = null

@@ -3,6 +3,7 @@ package com.techpalle.rythm
 import android.content.Context
 import androidx.room.Room
 import com.techpalle.rythm.data.FavouriteRepositoryImpl
+import com.techpalle.rythm.data.LibraryFilterRepository
 import com.techpalle.rythm.data.MediaStoreMusicRepository
 import com.techpalle.rythm.data.PlaylistRepositoryImpl
 import com.techpalle.rythm.data.SortPreferences
@@ -21,6 +22,13 @@ class AppContainer(context: Context) {
 
     val musicRepository: MusicRepository = MediaStoreMusicRepository(appContext)
 
+    val sortPreferences: SortPreferences by lazy { SortPreferences(appContext) }
+
+    /** Single shared filter pipeline over the raw library and persisted settings. */
+    val libraryFilterRepository: LibraryFilterRepository by lazy {
+        LibraryFilterRepository(musicRepository, sortPreferences)
+    }
+
     private val database: RythmDatabase by lazy {
         Room.databaseBuilder(appContext, RythmDatabase::class.java, "rythm.db")
             .addMigrations(*RythmDatabase.ALL_MIGRATIONS)
@@ -36,6 +44,4 @@ class AppContainer(context: Context) {
     }
 
     val playbackController: PlaybackController by lazy { PlaybackController(appContext) }
-
-    val sortPreferences: SortPreferences by lazy { SortPreferences(appContext) }
 }

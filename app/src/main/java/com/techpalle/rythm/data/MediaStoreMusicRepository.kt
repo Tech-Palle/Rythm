@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
+import com.techpalle.rythm.domain.LibraryGrouping
 import com.techpalle.rythm.domain.model.Album
 import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Genre
@@ -30,7 +31,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val MIN_DURATION_MS = 30_000L
 private const val REFRESH_DEBOUNCE_MS = 400L
 
 /**
@@ -113,38 +113,11 @@ class MediaStoreMusicRepository(
         snapshot = loaded
         _songs.value = loaded
 
-        val byAlbum = LinkedHashMap<Long, MutableList<Song>>()
-        val byArtist = LinkedHashMap<Long, MutableList<Song>>()
-        val byGenre = LinkedHashMap<String, MutableList<Song>>()
-        loaded.forEach { song ->
-            byAlbum.getOrPut(song.albumId) { mutableListOf() }.add(song)
-            byArtist.getOrPut(song.artistId) { mutableListOf() }.add(song)
-            byGenre.getOrPut(song.genre) { mutableListOf() }.add(song)
-        }
-
-        _albums.value = byAlbum.map { (id, songs) ->
-            Album(
-                id = id,
-                title = songs.first().album,
-                artist = songs.first().artist,
-                songCount = songs.size,
-                artworkUri = songs.first().artworkUri,
-            )
-        }.sortedBy { it.title.lowercase() }
-
-        _artists.value = byArtist.map { (id, songs) ->
-                    Artist(
-                        id = id,
-                        name = songs.first().artist,
-                        albumCount = songs.map { it.albumId }.distinct().size,
-                        songCount = songs.size,
-                        artworkUri = songs.first().artworkUri,
-                    )
-                }.sortedBy { it.name.lowercase() }
-
-        _genres.value = byGenre.map { (name, songs) ->
-            Genre(id = name.hashCode().toLong(), name = name, songCount = songs.size)
-        }.sortedBy { it.name.lowercase() }
+        // Raw groupings stay available to the repository interface; visible
+        // screens consume the filtered snapshot built by LibraryFilterRepository.
+        _albums.value = LibraryGrouping.albums(loaded)
+        _artists.value = LibraryGrouping.artists(loaded)
+        _genres.value = LibraryGrouping.genres(loaded)
     }
 
     private fun querySongs(): List<Song> {
@@ -174,12 +147,14 @@ class MediaStoreMusicRepository(
             }
         }.toTypedArray()
 
+        // Duration filtering happens in the shared LibraryFilter layer so
+        // changing Settings restores/re-filters files immediately without
+        // rescanning MediaStore or touching the files.
         val selection = buildList {
             add("${MediaStore.Audio.Media.IS_MUSIC} != 0")
             add("${MediaStore.Audio.Media.IS_RINGTONE} = 0")
             add("${MediaStore.Audio.Media.IS_NOTIFICATION} = 0")
             add("${MediaStore.Audio.Media.IS_ALARM} = 0")
-            add("${MediaStore.Audio.Media.DURATION} >= $MIN_DURATION_MS")
         }.joinToString(" AND ")
 
         val legacyGenres = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {

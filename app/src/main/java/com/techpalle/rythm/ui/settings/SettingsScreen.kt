@@ -1,8 +1,12 @@
 package com.techpalle.rythm.ui.settings
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +14,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,13 +21,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AllInclusive
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FilterAlt
@@ -39,18 +42,35 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
+import com.techpalle.rythm.domain.LibraryFilterSettings
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.library.WaveformMark
@@ -61,13 +81,18 @@ import com.techpalle.rythm.ui.theme.SpaceMonoFamily
 import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.libraryPalette
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
- * Static Settings page following the Stitch settings design. No controls are wired yet:
- * toggles, pills, sliders and buttons are visual placeholders only.
+ * Settings page following the Stitch settings design. Library & Scanning
+ * controls (Rescan, Ignore short clips) are wired to [SettingsUiState]/
+ * [SettingsEvent]; the remaining rows are still visual placeholders.
  */
 @Composable
 fun SettingsScreen(
+    state: SettingsUiState = SettingsUiState(),
+    onEvent: (SettingsEvent) -> Unit = {},
     playerSkinName: String = "FULL_BLEED",
     onOpenNowPlayingStyle: () -> Unit = {},
 ) {
@@ -86,18 +111,20 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            item { LibraryStatusCard(palette) }
+            item {
+                LibraryStatusCard(
+                    palette = palette,
+                    rescanning = state.isRescanning,
+                    onRescan = { onEvent(SettingsEvent.Rescan) },
+                )
+            }
 
             item {
                 SettingsSection(palette, stringResource(R.string.settings_section_library)) {
-                    ShortClipsRow(palette)
-                    SettingsDivider(palette)
-                    SettingsToggleRow(
+                    ShortClipsRow(
                         palette = palette,
-                        icon = Icons.Filled.Call,
-                        title = stringResource(R.string.settings_skip_call_recordings),
-                        description = stringResource(R.string.settings_skip_call_recordings_desc),
-                        checked = true,
+                        seconds = state.ignoreShortClipsSeconds,
+                        onCommit = { onEvent(SettingsEvent.IgnoreShortClipsChanged(it)) },
                     )
                 }
             }
@@ -247,7 +274,11 @@ private fun SettingsHeader(palette: LibraryPalette) {
 }
 
 @Composable
-private fun LibraryStatusCard(palette: LibraryPalette) {
+private fun LibraryStatusCard(
+    palette: LibraryPalette,
+    rescanning: Boolean,
+    onRescan: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -286,6 +317,7 @@ private fun LibraryStatusCard(palette: LibraryPalette) {
         Spacer(Modifier.width(8.dp))
         Row(
             modifier = Modifier
+                .clickable(enabled = !rescanning, role = Role.Button, onClick = onRescan)
                 .background(palette.rowHighlightFill, CircleShape)
                 .border(1.dp, palette.glassBorder, CircleShape)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -388,7 +420,7 @@ private fun SettingsRow(
 
 @Composable
 private fun SettingsToggle(checked: Boolean, palette: LibraryPalette) {
-    val track = if (checked) palette.accent else palette.rowHighlightFill
+    val track = if (checked) palette.accent else palette.progressTrack
     val knob = if (checked) palette.onAccent else palette.secondaryText
     Box(
         modifier = Modifier
@@ -412,8 +444,18 @@ private fun SettingsToggleRow(
     title: String,
     description: String,
     checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)? = null,
 ) {
-    SettingsRow(palette, icon, palette.secondaryText, title, description) {
+    val modifier = if (onCheckedChange != null) {
+        Modifier.toggleable(
+            value = checked,
+            role = Role.Switch,
+            onValueChange = onCheckedChange,
+        )
+    } else {
+        Modifier
+    }
+    SettingsRow(palette, icon, palette.secondaryText, title, description, modifier = modifier) {
         SettingsToggle(checked, palette)
     }
 }
@@ -473,7 +515,24 @@ private fun SettingsChevronRow(
 }
 
 @Composable
-private fun ShortClipsRow(palette: LibraryPalette) {
+private fun ShortClipsRow(
+    palette: LibraryPalette,
+    seconds: Int,
+    onCommit: (Int) -> Unit,
+) {
+    // While dragging, show the snapped value live; only the release commits it.
+    var draggingSeconds by remember { mutableStateOf<Int?>(null) }
+    val displayedSeconds = draggingSeconds ?: seconds
+    val summary = if (displayedSeconds <= 0) {
+        stringResource(R.string.settings_slider_off)
+    } else {
+        stringResource(R.string.settings_ignore_short_clips_desc, displayedSeconds)
+    }
+    val valueLabel = if (displayedSeconds <= 0) {
+        stringResource(R.string.settings_slider_off)
+    } else {
+        stringResource(R.string.settings_short_clips_seconds, displayedSeconds)
+    }
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -490,58 +549,184 @@ private fun ShortClipsRow(palette: LibraryPalette) {
                     color = palette.primaryText,
                 )
                 Text(
-                    text = stringResource(R.string.settings_ignore_short_clips_desc),
+                    text = summary,
                     style = StitchType.body,
                     color = palette.secondaryText,
                 )
             }
-            SettingsPill(palette, stringResource(R.string.settings_short_clips_value))
+            SettingsPill(palette, valueLabel)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         Column(Modifier.padding(start = 36.dp)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .background(palette.rowHighlightFill, CircleShape),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.25f)
-                        .fillMaxHeight()
-                        .background(palette.accent, CircleShape),
-                )
-                Box(Modifier.fillMaxWidth(0.25f).fillMaxHeight()) {
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .align(Alignment.CenterEnd)
-                            .background(palette.accent, CircleShape)
-                            .border(2.dp, palette.glassFill, CircleShape),
+            ShortClipSlider(
+                value = displayedSeconds,
+                label = stringResource(R.string.settings_ignore_short_clips),
+                valueDescription = valueLabel,
+                palette = palette,
+                onValueChange = { draggingSeconds = it },
+                onValueChangeFinished = {
+                    val committed = LibraryFilterSettings.normalizeSeconds(
+                        draggingSeconds ?: seconds,
                     )
+                    draggingSeconds = null
+                    onCommit(committed)
+                },
+            )
+        }
+    }
+}
+
+/**
+ * Settings design slider: a thin outlined track with a small circular thumb and
+ * Off / 60s / 120s labels. Values snap to 5-second steps; dragging previews the
+ * value live and releasing commits once.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ShortClipSlider(
+    value: Int,
+    label: String,
+    valueDescription: String,
+    palette: LibraryPalette,
+    onValueChange: (Int) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
+    val minSeconds = LibraryFilterSettings.MIN_IGNORE_SHORT_CLIPS_SECONDS
+    val maxSeconds = LibraryFilterSettings.MAX_IGNORE_SHORT_CLIPS_SECONDS
+    val sliderSteps = (maxSeconds - minSeconds) / LibraryFilterSettings.STEP_SECONDS - 1
+    val clampedValue = value.coerceIn(minSeconds, maxSeconds)
+    val fraction = (clampedValue - minSeconds).toFloat() / (maxSeconds - minSeconds)
+    val thumbRadiusDp = 8.dp
+    val trackHeightDp = 6.dp
+    val trackCenterYDp = 12.dp
+    val borderWidthDp = 0.7.dp
+    val inactiveTrackColor = palette.progressTrack
+    val trackBorderColor = palette.secondaryText.copy(alpha = 0.65f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription = label
+                stateDescription = valueDescription
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = clampedValue.toFloat(),
+                    range = minSeconds.toFloat()..maxSeconds.toFloat(),
+                    steps = sliderSteps,
+                )
+                setProgress { target ->
+                    val snapped = LibraryFilterSettings.normalizeSeconds(target.roundToInt())
+                    latestOnValueChange(snapped)
+                    latestOnValueChangeFinished()
+                    true
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    text = stringResource(R.string.settings_slider_off),
-                    fontFamily = SpaceMonoFamily,
-                    fontSize = 11.sp,
-                    color = palette.secondaryText,
-                )
-                Text(
-                    text = stringResource(R.string.settings_slider_60s),
-                    fontFamily = SpaceMonoFamily,
-                    fontSize = 11.sp,
-                    color = palette.secondaryText,
-                )
-                Text(
-                    text = stringResource(R.string.settings_slider_120s),
-                    fontFamily = SpaceMonoFamily,
-                    fontSize = 11.sp,
-                    color = palette.secondaryText,
+            .pointerInput(Unit) {
+                val thumbRadiusPx = thumbRadiusDp.toPx()
+                fun secondsAt(x: Float, width: Float): Int {
+                    val travel = (width - 2f * thumbRadiusPx).coerceAtLeast(1f)
+                    val valueFraction = ((x - thumbRadiusPx) / travel).coerceIn(0f, 1f)
+                    val raw = minSeconds + valueFraction * (maxSeconds - minSeconds)
+                    return LibraryFilterSettings.normalizeSeconds(raw.roundToInt())
+                }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var dragging = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            if (dragging) {
+                                latestOnValueChangeFinished()
+                            } else if (!change.isConsumed) {
+                                latestOnValueChange(secondsAt(change.position.x, size.width.toFloat()))
+                                latestOnValueChangeFinished()
+                            }
+                            break
+                        }
+                        if (change.isConsumed && !dragging) break
+                        val dx = change.position.x - down.position.x
+                        val dy = change.position.y - down.position.y
+                        if (!dragging) {
+                            val touchSlop = viewConfiguration.touchSlop
+                            if (abs(dx) > touchSlop && abs(dx) >= abs(dy)) {
+                                dragging = true
+                            } else if (abs(dy) > touchSlop) {
+                                // Vertical scroll stays with the surrounding LazyColumn.
+                                break
+                            }
+                        }
+                        if (dragging) {
+                            latestOnValueChange(secondsAt(change.position.x, size.width.toFloat()))
+                            change.consume()
+                        }
+                    }
+                }
+            },
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            val trackHeight = trackHeightDp.toPx()
+            val thumbRadius = thumbRadiusDp.toPx()
+            val borderWidth = borderWidthDp.toPx()
+            val centerY = trackCenterYDp.toPx()
+            val trackTop = centerY - trackHeight / 2f
+            val width = size.width
+            val travel = (width - 2f * thumbRadius).coerceAtLeast(0f)
+            val thumbCenterX = thumbRadius + travel * fraction
+
+            drawRoundRect(
+                color = inactiveTrackColor,
+                topLeft = Offset(0f, trackTop),
+                size = Size(width, trackHeight),
+                cornerRadius = CornerRadius(trackHeight / 2f),
+            )
+            if (fraction > 0f) {
+                val activeWidth = thumbCenterX.coerceIn(0f, width)
+                drawRoundRect(
+                    color = palette.accent,
+                    topLeft = Offset(0f, trackTop),
+                    size = Size(activeWidth, trackHeight),
+                    cornerRadius = CornerRadius(minOf(activeWidth, trackHeight) / 2f),
                 )
             }
+            drawRoundRect(
+                color = trackBorderColor,
+                topLeft = Offset(borderWidth / 2f, trackTop + borderWidth / 2f),
+                size = Size(width - borderWidth, trackHeight - borderWidth),
+                cornerRadius = CornerRadius((trackHeight - borderWidth) / 2f),
+                style = Stroke(width = borderWidth),
+            )
+            drawCircle(
+                color = palette.accent,
+                radius = thumbRadius,
+                center = Offset(thumbCenterX, centerY),
+            )
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+            Text(
+                text = stringResource(R.string.settings_slider_off),
+                fontFamily = SpaceMonoFamily,
+                fontSize = 11.sp,
+                color = palette.secondaryText,
+                modifier = Modifier.align(Alignment.TopStart),
+            )
+            Text(
+                text = stringResource(R.string.settings_slider_60s),
+                fontFamily = SpaceMonoFamily,
+                fontSize = 11.sp,
+                color = palette.secondaryText,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+            Text(
+                text = stringResource(R.string.settings_slider_120s),
+                fontFamily = SpaceMonoFamily,
+                fontSize = 11.sp,
+                color = palette.secondaryText,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
         }
     }
 }

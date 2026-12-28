@@ -76,6 +76,7 @@ fun EditPlaylistScreen(
     onBack: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    loaded: Boolean = true,
 ) {
     var name by remember(playlist.id) { mutableStateOf(playlist.name) }
     var description by remember(playlist.id) { mutableStateOf(playlist.description) }
@@ -103,8 +104,8 @@ fun EditPlaylistScreen(
         maxSpeedPx = with(androidx.compose.ui.platform.LocalDensity.current) { 480.dp.toPx() },
     )
 
-    LaunchedEffect(playlist.id, songs) {
-        if (!initialized && (songs.isNotEmpty() || playlist.songCount == 0)) {
+    LaunchedEffect(playlist.id, songs, loaded) {
+        if (!initialized && loaded) {
             name = playlist.name
             description = playlist.description
             artworkUri = playlist.artworkUri
@@ -270,7 +271,7 @@ fun EditPlaylistScreen(
                 }
             }
 
-            if (!initialized && playlist.songCount > 0) {
+            if (!loaded) {
                 item {
                     Text(
                         text = stringResource(R.string.loading),

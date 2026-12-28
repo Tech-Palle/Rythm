@@ -9,6 +9,9 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.techpalle.rythm.domain.LibraryFilter
+import com.techpalle.rythm.domain.LibraryFilterSettings
+import com.techpalle.rythm.domain.QueueFilterLogic
 import com.techpalle.rythm.domain.QueueLogic
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.domain.model.Song
@@ -71,6 +74,10 @@ class PlaybackController(context: Context) {
     /** Queue as loaded, in original order; the timeline may hold a shuffled permutation of it. */
     private var queueSongs: List<Song> = emptyList()
     private var queueShuffled: Boolean = false
+    private var libraryFilterSettings = LibraryFilterSettings(
+        ignoreShortClipsSeconds = 0,
+    )
+    private var reconcilingQueue: Boolean = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val sleepTimerPlayer = object : SleepTimerPlayer {
@@ -111,6 +118,10 @@ class PlaybackController(context: Context) {
                 -> sleepTimer.onEndOfTrackFired()
                 Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> sleepTimer.onTrackSkipped()
             }
+            // Once an excluded track stops being current it is removed too, so
+            // skip-previous / repeat cannot bring it back. Deferred to avoid
+            // mutating the timeline inside the player callback.
+            if (!reconcilingQueue) scope.launch { reconcileQueueWithFilter() }
             publish()
         }
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = publish()
@@ -133,6 +144,7 @@ class PlaybackController(context: Context) {
                 }
                 pendingQueue?.invoke()
                 pendingQueue = null
+                reconcileQueueWithFilter()
                 publish()
             },
             ContextCompat.getMainExecutor(appContext),
@@ -152,10 +164,16 @@ class PlaybackController(context: Context) {
         source: QueueSource = QueueSource.LIBRARY,
     ) {
         if (songs.isEmpty()) return
-        val start = startIndex.coerceIn(songs.indices)
-        val ordered = if (shuffle) QueueLogic.buildQueue(songs, start, shuffle = true) else songs
+        // Enforce the shared filter here too, in case the caller held a list
+        // captured just before the filter changed. The selected song is kept
+        // when it survives; otherwise playback starts at the first allowed song.
+        val selectedId = songs[startIndex.coerceIn(songs.indices)].id
+        val allowed = LibraryFilter.filter(songs, libraryFilterSettings)
+        if (allowed.isEmpty()) return
+        val resolvedStart = allowed.indexOfFirst { it.id == selectedId }.let { if (it >= 0) it else 0 }
+        val ordered = if (shuffle) QueueLogic.buildQueue(allowed, resolvedStart, shuffle = true) else allowed
         val items = ordered.map { it.toMediaItem() }
-        playItems(items, songs, if (shuffle) 0 else start, shuffle, source)
+        playItems(items, allowed, if (shuffle) 0 else resolvedStart, shuffle, source)
     }
 
     /**
@@ -166,12 +184,13 @@ class PlaybackController(context: Context) {
      * the finished list once.
      */
     fun shuffleAll(songs: List<Song>) {
-        if (songs.isEmpty()) return
+        val allowed = LibraryFilter.filter(songs, libraryFilterSettings)
+        if (allowed.isEmpty()) return
         scope.launch {
             val items = withContext(Dispatchers.Default) {
-                QueueLogic.buildQueue(songs, 0, shuffle = true).map { it.toMediaItem() }
+                QueueLogic.buildQueue(allowed, 0, shuffle = true).map { it.toMediaItem() }
             }
-            playItems(items, songs, 0, shuffle = true, QueueSource.LIBRARY)
+            playItems(items, allowed, 0, shuffle = true, QueueSource.LIBRARY)
         }
     }
 
@@ -205,8 +224,49 @@ class PlaybackController(context: Context) {
         if (controller == null) pendingQueue = play else play()
     }
 
+    /**
+     * Applies the shared library filter to the live queue. Excluded upcoming
+     * entries are removed immediately; an excluded currently playing track is
+     * kept until it finishes, then removed on the next transition so playback
+     * continues with valid tracks.
+     */
+    fun applyLibraryFilter(settings: LibraryFilterSettings) {
+        val normalized = settings.normalized()
+        if (normalized == libraryFilterSettings) return
+        libraryFilterSettings = normalized
+        reconcileQueueWithFilter()
+    }
+
+    private fun reconcileQueueWithFilter() {
+        val c = controller ?: return
+        if (reconcilingQueue) return
+        val count = c.mediaItemCount
+        val currentIndex = c.currentMediaItemIndex
+        val currentId = c.currentMediaItem?.mediaId?.toLongOrNull()
+        val includedFlags = (0 until count).map { index ->
+            val id = c.getMediaItemAt(index).mediaId.toLongOrNull()
+            val song = id?.let(songsById::get)
+            song == null || LibraryFilter.isIncluded(song, libraryFilterSettings)
+        }
+        val indices = QueueFilterLogic.indicesToRemove(includedFlags, currentIndex)
+        val retainedQueueSongs = QueueFilterLogic.filterQueueSongs(
+            queueSongs = queueSongs,
+            settings = libraryFilterSettings,
+            currentSongId = currentId,
+        )
+        if (indices.isEmpty() && retainedQueueSongs == queueSongs) return
+        reconcilingQueue = true
+        try {
+            indices.sortedDescending().forEach { c.removeMediaItem(it) }
+            queueSongs = retainedQueueSongs
+        } finally {
+            reconcilingQueue = false
+        }
+    }
+
     /** Inserts [song] directly after the current item, leaving playback untouched. */
     fun playNext(song: Song) {
+        if (!LibraryFilter.isIncluded(song, libraryFilterSettings)) return
         val play = {
             controller?.let { c ->
                 songsById = songsById + (song.id to song)
@@ -233,6 +293,7 @@ class PlaybackController(context: Context) {
      * playback order. Duplicates are allowed; an empty queue starts playback like Play.
      */
     fun addToQueue(song: Song) {
+        if (!LibraryFilter.isIncluded(song, libraryFilterSettings)) return
         val play = {
             controller?.let { c ->
                 songsById = songsById + (song.id to song)

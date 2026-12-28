@@ -7,7 +7,9 @@ import com.techpalle.rythm.domain.model.Artist
 import com.techpalle.rythm.domain.model.Folder
 import com.techpalle.rythm.domain.model.Genre
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.data.LibraryFilterRepository
 import com.techpalle.rythm.data.SortPreferences
+import com.techpalle.rythm.domain.FilteredLibrary
 import com.techpalle.rythm.domain.repository.MusicRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +60,7 @@ sealed interface LibraryEvent {
 
 class LibraryViewModel(
     private val repository: MusicRepository,
+    private val libraryFilter: LibraryFilterRepository,
     private val sortPreferences: SortPreferences,
     private val hasPermission: () -> Boolean,
 ) : ViewModel() {
@@ -65,39 +68,30 @@ class LibraryViewModel(
     private val _uiState = MutableStateFlow(LibraryUiState(permissionGranted = hasPermission()))
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
+    private var snapshot: FilteredLibrary = libraryFilter.state.value
+
     init {
-            viewModelScope.launch { repository.isLoading.collect { loading -> _uiState.update { it.copy(isLoading = loading) } } }
-            viewModelScope.launch {
-                repository.songs.collect { songs ->
-                    _uiState.update { state ->
-                        applySorts(
-                            state.copy(
-                                songs = songs,
-                                folders = LibrarySort.FolderLogic.fromSongs(songs),
-                                detailSongs = songsForDetail(state.detail, songs),
-                            ),
-                        )
-                    }
-                }
-            }
-            viewModelScope.launch {
-                repository.albums.collect { albums ->
+        viewModelScope.launch { repository.isLoading.collect { loading -> _uiState.update { it.copy(isLoading = loading) } } }
+        viewModelScope.launch {
+            libraryFilter.state.collect { filtered ->
+                snapshot = filtered
                 _uiState.update { state ->
                     applySorts(
                         state.copy(
-                            albums = albums,
-                            detailAlbums = if (state.detail is LibraryDetail.ArtistDetail) {
-                                repository.albumsForArtist(state.detail.id)
-                            } else {
-                                state.detailAlbums
-                            },
+                            songs = filtered.songs,
+                            albums = filtered.albums,
+                            artists = filtered.artists,
+                            genres = filtered.genres,
+                            folders = LibrarySort.FolderLogic.fromSongs(filtered.songs),
+                            detailSongs = songsForDetail(state.detail, filtered.songs),
+                            detailAlbums = (state.detail as? LibraryDetail.ArtistDetail)
+                                ?.let { filtered.albumsForArtist(it.id) }
+                                .orEmpty(),
                         ),
                     )
                 }
             }
         }
-        viewModelScope.launch { repository.artists.collect { artists -> _uiState.update { applySorts(it.copy(artists = artists)) } } }
-        viewModelScope.launch { repository.genres.collect { genres -> _uiState.update { applySorts(it.copy(genres = genres)) } } }
         viewModelScope.launch {
             sortPreferences.observe().collect { choices ->
                 _uiState.update { applySorts(it.copy(sortChoices = choices)) }
@@ -188,7 +182,7 @@ class LibraryViewModel(
                 detailTitle = title,
                 detailSongs = songsForDetail(detail, it.songs),
                 detailAlbums = if (detail is LibraryDetail.ArtistDetail) {
-                    repository.albumsForArtist(detail.id)
+                    snapshot.albumsForArtist(detail.id)
                 } else {
                     emptyList()
                 },
