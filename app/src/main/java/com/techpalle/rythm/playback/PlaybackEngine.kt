@@ -89,6 +89,8 @@ class PlaybackEngine(
         standbyPlayer = standbyDeck.player,
         mainGain = activeDeck.gain,
         standbyGain = standbyDeck.gain,
+        mainEqualizer = activeDeck.equalizer,
+        standbyEqualizer = standbyDeck.equalizer,
         onSwapSessionPlayer = ::handleDeckSwap,
     )
     private val headsetResumeController = HeadsetResumeController(

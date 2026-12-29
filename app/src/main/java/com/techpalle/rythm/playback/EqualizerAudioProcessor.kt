@@ -30,10 +30,28 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
     private var configured = false
     private var lastSampleRate = 0
     private var lastChannels = 0
+    private var basePositionUs = 0L
+    private var framesRead = 0L
 
     /** Replaces the target settings; smooth on the audio thread. */
     fun updateSettings(settings: EqualizerSettings) {
         dsp.setTarget(settings)
+    }
+
+    /** Arms crossfade-aware limiter ceiling allocation for this deck. */
+    fun setCrossfadeFade(role: EqualizerDsp.FadeRole, startPositionUs: Long, durationUs: Long) {
+        dsp.setCrossfadeFade(
+            EqualizerDsp.CrossfadeFade(
+                role = role,
+                startPositionUs = startPositionUs.coerceAtLeast(0L),
+                durationUs = durationUs.coerceAtLeast(0L),
+            ),
+        )
+    }
+
+    /** Returns this deck to the full single-deck limiter ceiling. */
+    fun clearCrossfadeFade() {
+        dsp.clearCrossfadeFade()
     }
 
     override fun onConfigure(inputFormat: AudioFormat): AudioFormat {
@@ -44,7 +62,13 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
                 inputFormat,
             )
         }
-        val channels = inputFormat.channelCount.coerceIn(1, EqualizerDsp.MAX_CHANNELS)
+        if (inputFormat.channelCount !in 1..EqualizerDsp.MAX_CHANNELS) {
+            throw AudioProcessor.UnhandledAudioFormatException(
+                "EqualizerAudioProcessor supports 1..${EqualizerDsp.MAX_CHANNELS} channels",
+                inputFormat,
+            )
+        }
+        val channels = inputFormat.channelCount
         val needScratch = CHUNK_FRAMES * channels
         if (scratch.size < needScratch) scratch = FloatArray(needScratch)
         if (!configured || lastSampleRate != inputFormat.sampleRate || lastChannels != channels) {
@@ -62,12 +86,16 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
 
     override fun onFlush(streamMetadata: StreamMetadata) {
         dsp.resetStream()
+        basePositionUs = streamMetadata.positionOffsetUs.coerceAtLeast(0L)
+        framesRead = 0L
     }
 
     override fun onReset() {
         configured = false
         lastSampleRate = 0
         lastChannels = 0
+        basePositionUs = 0L
+        framesRead = 0L
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -80,13 +108,17 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
             output.flip()
             return
         }
-        val channels = format.channelCount.coerceIn(1, EqualizerDsp.MAX_CHANNELS)
+        val channels = format.channelCount
         val isFloat = format.encoding == C.ENCODING_PCM_FLOAT
         val bytesPerSample = if (isFloat) 4 else 2
         val bytesPerFrame = bytesPerSample * channels
         val startPosition = inputBuffer.position()
         val totalFrames = inputBuffer.remaining() / bytesPerFrame
-        if (totalFrames <= 0) return
+        if (totalFrames <= 0) {
+            // Drop an incomplete trailing frame so the pipeline cannot stall.
+            inputBuffer.position(inputBuffer.limit())
+            return
+        }
 
         val output = replaceOutputBuffer(totalFrames * bytesPerFrame)
         var framesLeft = totalFrames
@@ -104,7 +136,11 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
                     scratch[i] = inputBuffer.getShort(byteIn + i * 2) / 32768f
                 }
             }
+            dsp.setStreamPositionUs(
+                basePositionUs + (framesRead * 1_000_000.0 / format.sampleRate).toLong(),
+            )
             dsp.process(scratch, frames)
+            framesRead += frames
             if (isFloat) {
                 for (i in 0 until sampleCount) {
                     output.putFloat(byteOut + i * 4, scratch[i])
@@ -120,6 +156,10 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
             framesLeft -= frames
         }
         inputBuffer.position(startPosition + totalFrames * bytesPerFrame)
+        if (inputBuffer.hasRemaining()) {
+            // Drop leftover bytes of an incomplete trailing frame.
+            inputBuffer.position(inputBuffer.limit())
+        }
         output.position(byteOut)
         output.flip()
     }

@@ -34,11 +34,30 @@ import kotlin.math.sqrt
  *   look-ahead delay, ~0.5 ms attack smoothing and ~120 ms release. It is a
  *   true peak limiter (the output sample is clamped to the ceiling gain), not
  *   a compressor, and its enabled state is independent of the EQ master bypass.
+ * - Crossfade protection: the two playback decks are independent audio sinks
+ *   with no shared mixing point, so the limiter ceiling is split between them
+ *   while a crossfade is active. Each deck's ceiling is proportional to its
+ *   sample-clock fade gain, so the sum of both decks stays at or below the
+ *   -1 dBFS ceiling and the fade balance is preserved.
  * - Master bypass cross-fades to the untouched dry signal; the limiter still
  *   runs on the result when it is enabled. Re-enabling cross-fades back to the
  *   retained wet settings.
  */
 class EqualizerDsp {
+
+    /** Role of a deck in an active crossfade for limiter ceiling allocation. */
+    enum class FadeRole { NONE, OUTGOING, INCOMING }
+
+    /** Sample-clock description of the crossfade window for this deck. */
+    data class CrossfadeFade(
+        val role: FadeRole,
+        val startPositionUs: Long,
+        val durationUs: Long,
+    ) {
+        companion object {
+            val NONE = CrossfadeFade(FadeRole.NONE, 0L, 0L)
+        }
+    }
 
     private class TargetParams(
         val enabled: Boolean,
@@ -58,6 +77,11 @@ class EqualizerDsp {
         sideGain = 1f,
         limiterEnabled = true,
     )
+
+    @Volatile
+    private var crossfadeFade: CrossfadeFade = CrossfadeFade.NONE
+    private var streamPositionUs: Long = 0L
+    private var appliedCeiling = LIMITER_CEILING
 
     private var configured = false
     private var sampleRate = 0
@@ -119,6 +143,21 @@ class EqualizerDsp {
             sideGain = EqualizerSettings.sideGainFor(clean.soundstageWidth),
             limiterEnabled = clean.limiterEnabled,
         )
+    }
+
+    /** Arms crossfade-aware limiter ceiling allocation for this deck. */
+    fun setCrossfadeFade(fade: CrossfadeFade) {
+        crossfadeFade = fade
+    }
+
+    /** Returns this deck to the full single-deck limiter ceiling. */
+    fun clearCrossfadeFade() {
+        crossfadeFade = CrossfadeFade.NONE
+    }
+
+    /** Sets the media position (microseconds) of the next processed frame. */
+    fun setStreamPositionUs(positionUs: Long) {
+        streamPositionUs = positionUs.coerceAtLeast(0L)
     }
 
     /** Applies the current target immediately without smoothing (test/startup helper). */
@@ -211,12 +250,14 @@ class EqualizerDsp {
             val block = min(remaining, BLOCK_FRAMES)
             updateControlBlock()
             processBlock(samples, frameOffset, block)
+            streamPositionUs += (block * 1_000_000.0 / sampleRate).toLong()
             frameOffset += block * channels
             remaining -= block
         }
     }
 
     private fun updateControlBlock() {
+        updateLimiterCeiling()
         val snapshot = target
         for (i in 0 until BAND_COUNT) {
             smoothedBandDb[i] += (snapshot.bandDb[i] - smoothedBandDb[i]) * paramSmoothK
@@ -243,6 +284,39 @@ class EqualizerDsp {
             }
         }
         appliedSideGain = smoothedSideGain
+    }
+
+    /**
+     * Splits the limiter ceiling between the two crossfade decks. The two
+     * decks are independent audio sinks, so combined output protection is done
+     * by giving each deck a share of the ceiling that follows its own
+     * equal-power fade gain. The small margin on the other deck's gain keeps
+     * the sum guarantee when the two sample clocks are a few milliseconds
+     * apart. Outside a fade the full ceiling is used.
+     */
+    private fun updateLimiterCeiling() {
+        val fade = crossfadeFade
+        if (fade.role == FadeRole.NONE || fade.durationUs <= 0L) {
+            appliedCeiling = LIMITER_CEILING
+            return
+        }
+        val raw = (streamPositionUs - fade.startPositionUs).toDouble() /
+            fade.durationUs.toDouble()
+        val progress = raw.coerceIn(0.0, 1.0)
+        val eased = progress * progress * (3.0 - 2.0 * progress)
+        val theta = eased * PI / 2.0
+        val self: Double
+        val other: Double
+        if (fade.role == FadeRole.OUTGOING) {
+            self = cos(theta)
+            other = sin(theta)
+        } else {
+            self = sin(theta)
+            other = cos(theta)
+        }
+        val denom = self + CROSSFADE_OTHER_MARGIN * other
+        val share = if (denom > 1e-9) self / denom else 0.0
+        appliedCeiling = (LIMITER_CEILING * share).toFloat().coerceIn(0f, LIMITER_CEILING)
     }
 
     private fun recomputeCoefficients(force: Boolean) {
@@ -296,6 +370,7 @@ class EqualizerDsp {
 
     private fun processBlock(samples: FloatArray, frameOffset: Int, frames: Int) {
         val channelCount = channels
+        val ceiling = appliedCeiling
         val preamp = appliedPreamp
         val sideGain = appliedSideGain
         val wet = wetMix
@@ -342,11 +417,13 @@ class EqualizerDsp {
             }
 
             // Look-ahead peak limiter.
-            val requiredGain = if (limiterOn && peak > LIMITER_CEILING) LIMITER_CEILING / peak else 1f
+            val requiredGain = if (limiterOn && peak > ceiling) ceiling / peak else 1f
             var minGain = requiredGain
             // Fast path: when no frame in the look-ahead window needs reduction,
             // skip the window scan entirely (most playback frames).
-            if (ringReductionCount > 0 || requiredGain < 1f) {
+            // While the limiter is disabled the envelope only releases: stale
+            // window entries must not pull the gain down while bypassed.
+            if (limiterOn && (ringReductionCount > 0 || requiredGain < 1f)) {
                 for (i in 0 until ringSize) {
                     val g = ringGain[i]
                     if (g < minGain) minGain = g
@@ -396,6 +473,8 @@ class EqualizerDsp {
         const val LIMITER_RELEASE_SEC = 0.12f
         const val PARAM_SMOOTH_SEC = 0.025f
         const val BYPASS_SMOOTH_SEC = 0.02f
+        /** Safety margin on the other deck's fade gain for clock skew. */
+        const val CROSSFADE_OTHER_MARGIN = 1.05f
         const val NYQUIST_FRACTION = 0.45f
         const val BLOCK_FRAMES = 32
 

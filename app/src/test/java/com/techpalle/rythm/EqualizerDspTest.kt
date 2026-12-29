@@ -1,5 +1,6 @@
 package com.techpalle.rythm
 
+import com.techpalle.rythm.domain.CrossfadeLogic
 import com.techpalle.rythm.domain.EqualizerSettings
 import com.techpalle.rythm.domain.EqPreset
 import com.techpalle.rythm.playback.EqualizerDsp
@@ -578,5 +579,205 @@ class EqualizerDspTest {
         assertEquals(expected, gainA2, 0.6)
         assertEquals(expected, gainB, 0.6)
         assertEquals(gainA1, gainA2, 0.1)
+    }
+
+    @Test
+    fun `band response is accurate at 44_100 and 96_000 hz`() {
+        val boost = flat().withBand(5, 6f)
+        assertEquals(6.0, gainDb(boost, 1_000.0, sampleRate = 44_100, durationSec = 1.0), 0.7)
+        assertEquals(6.0, gainDb(boost, 1_000.0, sampleRate = 96_000, durationSec = 1.0), 0.7)
+        val high = flat().withBand(9, 6f)
+        assertEquals(6.0, gainDb(high, 16_000.0, sampleRate = 96_000, durationSec = 1.0), 0.9)
+        val low = flat().withBand(0, 6f)
+        assertEquals(6.0, gainDb(low, 31.0, sampleRate = 96_000, durationSec = 2.0), 0.8)
+    }
+
+    @Test
+    fun `phase opposed stereo stays balanced and mono consistent under extreme width`() {
+        val settings = flat().withSoundstageWidth(100f)
+        val out = render(settings, channels = 2, durationSec = 0.5) { _, t ->
+            val s = sine(1_000.0, 0.2, t)
+            floatArrayOf(s, -s)
+        }
+        val frames = 24_000
+        val expected = 0.2 / sqrt(2.0) * 1.8
+        val left = rms(out, 2, 0, 12_000, frames)
+        val right = rms(out, 2, 1, 12_000, frames)
+        assertEquals(expected, left, expected * 0.03)
+        assertEquals(left, right, 1e-4)
+        // The mid signal is unchanged, so L + R cancels exactly like the input.
+        var midPeak = 0.0
+        for (f in 12_000 until frames) {
+            midPeak = max(midPeak, abs(out[f * 2].toDouble() + out[f * 2 + 1].toDouble()))
+        }
+        assertTrue("mid was altered: $midPeak", midPeak < 1e-3)
+    }
+
+    @Test
+    fun `limiter disabled while limiting releases smoothly to unity`() {
+        val sampleRate = 48_000
+        val duration = 2.0
+        val frames = (sampleRate * duration).roundToInt()
+        val switchFrame = 24_000
+        val limited = flat(limiter = true).withPreampDb(6f)
+        val bypassed = limited.withLimiterEnabled(false)
+        val out = render(
+            limited,
+            sampleRate = sampleRate,
+            durationSec = duration,
+            changes = listOf(switchFrame to bypassed),
+        ) { _, t -> floatArrayOf(sine(1_000.0, 0.6, t)) }
+        assertTrue(out.all { it.isFinite() })
+        var limitedPeak = 0.0
+        for (i in 8_000 until switchFrame) limitedPeak = max(limitedPeak, abs(out[i].toDouble()))
+        assertTrue("limiter did not engage before toggle: $limitedPeak", limitedPeak > ceiling - 0.05)
+        assertTrue("peak above ceiling before toggle: $limitedPeak", limitedPeak <= ceiling + 0.003)
+        var releasedPeak = 0.0
+        for (i in switchFrame + 24_000 until frames) releasedPeak = max(releasedPeak, abs(out[i].toDouble()))
+        assertTrue("limiter stayed active after disable: $releasedPeak", releasedPeak > 1.1)
+        val transitionDelta = maxAdjacentDelta(out, 1, 0, switchFrame - 200, switchFrame + 8_000)
+        val settledDelta = maxAdjacentDelta(out, 1, 0, frames - 8_000, frames)
+        assertTrue(
+            "click when disabling limiter: $transitionDelta vs $settledDelta",
+            transitionDelta <= settledDelta * 1.6 + 0.005,
+        )
+        var lastPeak = 0.0
+        var f = switchFrame + 480
+        while (f + 480 <= switchFrame + 24_000) {
+            var windowPeak = 0.0
+            for (i in f until f + 480) windowPeak = max(windowPeak, abs(out[i].toDouble()))
+            assertTrue(
+                "gain dipped after disabling limiter at frame $f: $windowPeak < $lastPeak",
+                windowPeak >= lastPeak - 0.01,
+            )
+            lastPeak = windowPeak
+            f += 480
+        }
+    }
+
+    @Test
+    fun `crossfade ceiling split keeps combined two deck output within the limiter ceiling`() {
+        val sampleRate = 48_000
+        val fadeStartFrame = 24_000
+        val fadeFrames = 48_000
+        val totalFrames = 96_000
+        val incomingFrames = 72_000
+        val amplitude = 0.98
+        val settings = flat(limiter = true)
+        val fadeUs = fadeFrames * 1_000_000L / sampleRate
+
+        fun renderDeck(
+            role: EqualizerDsp.FadeRole,
+            startPositionUs: Long,
+            frames: Int,
+            gain: (Int) -> Float,
+            protect: Boolean,
+        ): FloatArray {
+            val dsp = EqualizerDsp()
+            dsp.setTarget(settings)
+            dsp.configure(sampleRate, 1)
+            if (protect && role != EqualizerDsp.FadeRole.NONE) {
+                dsp.setCrossfadeFade(EqualizerDsp.CrossfadeFade(role, startPositionUs, fadeUs))
+            }
+            val out = FloatArray(frames)
+            val chunk = 256
+            var frame = 0
+            while (frame < frames) {
+                val n = min(chunk, frames - frame)
+                val slice = FloatArray(n) { i ->
+                    val local = frame + i
+                    sine(1_000.0, amplitude, local.toDouble() / sampleRate) * gain(local)
+                }
+                dsp.setStreamPositionUs(frame * 1_000_000L / sampleRate)
+                dsp.process(slice, n)
+                System.arraycopy(slice, 0, out, frame, n)
+                frame += n
+            }
+            return out
+        }
+
+        fun combinedPeak(protect: Boolean): Double {
+            val outgoing = renderDeck(
+                EqualizerDsp.FadeRole.OUTGOING,
+                fadeStartFrame * 1_000_000L / sampleRate,
+                totalFrames,
+                gain = { local ->
+                    CrossfadeLogic.outgoingVolume((local - fadeStartFrame).toFloat() / fadeFrames)
+                },
+                protect = protect,
+            )
+            val incoming = renderDeck(
+                EqualizerDsp.FadeRole.INCOMING,
+                0L,
+                incomingFrames,
+                gain = { local -> CrossfadeLogic.incomingVolume(local.toFloat() / fadeFrames) },
+                protect = protect,
+            )
+            var peak = 0.0
+            for (k in fadeStartFrame until fadeStartFrame + fadeFrames) {
+                val sum = outgoing[k] + incoming[k - fadeStartFrame]
+                peak = max(peak, abs(sum.toDouble()))
+            }
+            return peak
+        }
+
+        val unprotectedPeak = combinedPeak(protect = false)
+        val protectedPeak = combinedPeak(protect = true)
+        assertTrue(
+            "unprotected combined peak $unprotectedPeak should exceed the ceiling",
+            unprotectedPeak > ceiling + 0.15,
+        )
+        assertTrue(
+            "protected combined peak $protectedPeak exceeded ceiling $ceiling",
+            protectedPeak <= ceiling + 0.004,
+        )
+        assertTrue("protected output went silent: $protectedPeak", protectedPeak > ceiling - 0.1)
+    }
+
+    @Test
+    fun `crossfade ceiling split leaves quiet material untouched and resets after the fade`() {
+        val sampleRate = 48_000
+        val fadeFrames = 48_000
+        val fadeUs = fadeFrames * 1_000_000L / sampleRate
+        val amplitude = 0.1
+        val settings = flat(limiter = true)
+        val incoming = EqualizerDsp()
+        incoming.setTarget(settings)
+        incoming.configure(sampleRate, 1)
+        incoming.setCrossfadeFade(
+            EqualizerDsp.CrossfadeFade(EqualizerDsp.FadeRole.INCOMING, 0L, fadeUs),
+        )
+        val out = FloatArray(fadeFrames)
+        val chunk = 256
+        var frame = 0
+        while (frame < fadeFrames) {
+            val n = min(chunk, fadeFrames - frame)
+            val slice = FloatArray(n) { i ->
+                val local = frame + i
+                sine(1_000.0, amplitude, local.toDouble() / sampleRate) *
+                    CrossfadeLogic.incomingVolume(local.toFloat() / fadeFrames)
+            }
+            incoming.setStreamPositionUs(frame * 1_000_000L / sampleRate)
+            incoming.process(slice, n)
+            System.arraycopy(slice, 0, out, frame, n)
+            frame += n
+        }
+        val midFrom = fadeFrames / 2 - 2_400
+        val midTo = fadeFrames / 2 + 2_400
+        val expected = amplitude / sqrt(2.0) * CrossfadeLogic.incomingVolume(0.5f)
+        assertEquals(expected, rms(out, 1, 0, midFrom, midTo), expected * 0.03)
+
+        val single = EqualizerDsp()
+        single.setTarget(settings)
+        single.configure(sampleRate, 1)
+        single.setCrossfadeFade(
+            EqualizerDsp.CrossfadeFade(EqualizerDsp.FadeRole.OUTGOING, 0L, fadeUs),
+        )
+        single.clearCrossfadeFade()
+        val hot = FloatArray(24_000) { i -> sine(1_000.0, 0.98, i.toDouble() / sampleRate) }
+        single.process(hot, hot.size)
+        val hotPeak = peak(hot, 4_000)
+        assertTrue("cleared fade ceiling $hotPeak", hotPeak <= ceiling + 0.003)
+        assertTrue("limiter did not engage: $hotPeak", hotPeak > ceiling - 0.05)
     }
 }
