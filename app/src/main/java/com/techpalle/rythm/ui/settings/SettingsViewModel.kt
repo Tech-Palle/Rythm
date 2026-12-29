@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.LibraryFilterSettings
 import com.techpalle.rythm.domain.repository.MusicRepository
+import com.techpalle.rythm.ui.theme.AppColorPalettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,12 +15,15 @@ import kotlinx.coroutines.launch
 data class SettingsUiState(
     val ignoreShortClipsSeconds: Int = LibraryFilterSettings.DEFAULT_IGNORE_SHORT_CLIPS_SECONDS,
     val isRescanning: Boolean = false,
+    val appColorId: String = AppColorPalettes.default.id,
 )
 
 sealed interface SettingsEvent {
     /** Committed on slider release; persisted and picked up live by every screen. */
     data class IgnoreShortClipsChanged(val seconds: Int) : SettingsEvent
     data object Rescan : SettingsEvent
+    /** App color picked from the swatches; persisted and applied app-wide. */
+    data class AppColorChanged(val id: String) : SettingsEvent
 }
 
 class SettingsViewModel(
@@ -43,6 +47,11 @@ class SettingsViewModel(
                 _uiState.update { it.copy(isRescanning = loading) }
             }
         }
+        viewModelScope.launch {
+            sortPreferences.observeAppColor().collect { id ->
+                _uiState.update { it.copy(appColorId = AppColorPalettes.byId(id).id) }
+            }
+        }
     }
 
     fun onEvent(event: SettingsEvent) {
@@ -54,6 +63,11 @@ class SettingsViewModel(
             }
             SettingsEvent.Rescan -> {
                 viewModelScope.launch { musicRepository.refresh() }
+            }
+            is SettingsEvent.AppColorChanged -> {
+                val id = AppColorPalettes.byId(event.id).id
+                _uiState.update { it.copy(appColorId = id) }
+                viewModelScope.launch { sortPreferences.saveAppColor(id) }
             }
         }
     }

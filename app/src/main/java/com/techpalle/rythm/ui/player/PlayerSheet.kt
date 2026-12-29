@@ -130,6 +130,7 @@ fun PlayerSheet(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val scope = rememberCoroutineScope()
+    val activeSkin = playerSkinFor(playerSkinName)
     var vinylSwapDirection by remember { mutableIntStateOf(-1) }
     val wrappedOnEvent: (PlayerEvent) -> Unit = { event ->
         when (event) {
@@ -313,9 +314,10 @@ fun PlayerSheet(
                 // Classic has no backdrop; Cinema uses the full-bleed artwork itself as backdrop.
                 if (!geometry.isLandscape && composeExpanded) {
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = frame().progress }) {
-                        when (playerSkinName) {
-                            "CLASSIC" -> Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian))
-                            "CINEMA" -> Unit
+                        when {
+                            playerSkinName == "CLASSIC" -> Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian))
+                            playerSkinName == "CINEMA" -> Unit
+                            activeSkin.isRealistic -> Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian))
                             else -> CinemaPageBackground(
                                 songId = song.id,
                                 artworkUri = song.artworkUri,
@@ -371,6 +373,15 @@ fun PlayerSheet(
                                 { CinemaTokens.RadiusSmall }
                             } else {
                                 null
+                            },
+                            // Realistic skins draw their own hero; the shared artwork only carries
+                            // the mini-card -> full-player morph and fades as the skin page arrives.
+                            alpha = {
+                                if (activeSkin.isRealistic) {
+                                    (1f - frame().progress).coerceIn(0f, 1f)
+                                } else {
+                                    1f
+                                }
                             },
                             fallbackColor = if (geometry.isLandscape) {
                                 MaterialTheme.colorScheme.surfaceVariant
@@ -776,7 +787,7 @@ private fun VinylSharedArtwork(
 }
 
 @Composable
-private fun VinylDiscFace(
+internal fun VinylDiscFace(
     artworkUri: String?,
     variant: Int = 0,
     rotation: () -> Float,
@@ -849,7 +860,7 @@ private fun VinylDiscFace(
 }
 
 /** Matte deck plinth, recessed platter, machined rim and fine strobe ticks. */
-private fun DrawScope.drawVinylDeck() {
+internal fun DrawScope.drawVinylDeck() {
     val radius = size.minDimension / 2f
     val center = Offset(size.width / 2f, size.height / 2f)
     val hairline = 1.dp.toPx()
@@ -929,7 +940,7 @@ private fun DrawScope.drawVinylDeck() {
 }
 
 /** Grooved lacquer surface with fine concentric grooves, track bands and a glossy rim. */
-private fun DrawScope.drawVinylRecord() {
+internal fun DrawScope.drawVinylRecord() {
     val radius = size.minDimension / 2f
     val center = Offset(size.width / 2f, size.height / 2f)
     val labelRadius = radius * (64f / 164f)
@@ -1014,7 +1025,7 @@ private fun DrawScope.drawVinylRecord() {
 }
 
 /** Fixed studio sheen on the grooved area: it stays still while the record spins beneath it. */
-private fun DrawScope.drawVinylSheen() {
+internal fun DrawScope.drawVinylSheen() {
     val radius = size.minDimension / 2f
     val center = Offset(size.width / 2f, size.height / 2f)
     val labelRadius = radius * (64f / 164f)
@@ -1093,7 +1104,7 @@ private fun DrawScope.drawVinylSheen() {
 }
 
 /** Metal spindle cap (reference: 10dp spindle on a 164dp disc). */
-private fun DrawScope.drawVinylSpindle() {
+internal fun DrawScope.drawVinylSpindle() {
     val spindleRadius = size.minDimension * (5f / 164f)
     val center = Offset(size.width / 2f, size.height / 2f)
     drawCircle(
@@ -1122,7 +1133,7 @@ private fun DrawScope.drawVinylSpindle() {
 
 /** Reference tonearm (64x128 viewBox) with metal shading, counterweight and lifted shadow. */
 @Composable
-private fun TonearmCanvas(lift: () -> Float) {
+internal fun TonearmCanvas(lift: () -> Float) {
     Canvas(Modifier.fillMaxSize()) {
         val u = size.width / 64f
         val liftAmount = lift().coerceIn(0f, 1f)

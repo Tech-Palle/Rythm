@@ -101,7 +101,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -211,9 +210,93 @@ fun NowPlayingContent(
         }
     }
 
+    val activeSkin = playerSkinFor(skinName)
+    var showcase by rememberSaveable { mutableStateOf(false) }
+    val showcaseActivity = androidx.activity.compose.LocalActivity.current
+    val showcaseView = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(activeSkin) { showcase = false }
+    LaunchedEffect(showcase, activeSkin) {
+        val window = showcaseActivity?.window ?: return@LaunchedEffect
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, showcaseView)
+        if (showcase) {
+            showcaseActivity?.requestedOrientation = if (activeSkin.showcaseLandscape) {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else if (activeSkin.isRealistic) {
+            showcaseActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = activeSkin.isRealistic && showcase) {
+        showcase = false
+    }
+    androidx.compose.runtime.DisposableEffect(activeSkin) {
+        onDispose {
+            if (activeSkin.isRealistic) {
+                showcaseActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                showcaseActivity?.window?.let { window ->
+                    androidx.core.view.WindowCompat.getInsetsController(window, showcaseView)
+                        .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
-        if (geometry.isLandscape) {
+        if (activeSkin.isRealistic) {
+            RealisticSkinPlayer(
+                skin = activeSkin,
+                track = SkinTrackInfo(
+                    songId = song.id,
+                    title = song.title,
+                    artist = song.artist,
+                    album = song.album,
+                    artworkUri = song.artworkUri,
+                    playing = state.isPlaying,
+                    durationMs = state.durationMs,
+                    shuffle = state.shuffle,
+                    repeatOn = state.repeat != RepeatMode.OFF,
+                    repeatOne = state.repeat == RepeatMode.ONE,
+                    favourite = isFavourite,
+                    nextTitle = window.next?.title,
+                    sleepTimerActive = sleepTimerState != SleepTimerState.Off,
+                ),
+                positionMs = positionMs,
+                actions = SkinCallbacks(
+                    playPause = { onEvent(PlayerEvent.TogglePlayPause) },
+                    next = { onEvent(PlayerEvent.Next) },
+                    previous = { onEvent(PlayerEvent.Previous) },
+                    seek = { onEvent(PlayerEvent.SeekTo(it)) },
+                    toggleShuffle = { onEvent(PlayerEvent.ToggleShuffle) },
+                    cycleRepeat = { onEvent(PlayerEvent.CycleRepeat) },
+                    toggleFavourite = { toggleFavouriteWithUndo() },
+                    more = { onMoreOptions?.invoke() },
+                    upNext = { showUpNext = true },
+                    sleepTimer = { showSleepSheet = true },
+                    collapse = onCollapse,
+                ),
+                swipe = SkinSwipe(
+                    window = window,
+                    swipe = artworkSwipe,
+                    onSwipeNext = { onEvent(PlayerEvent.Next) },
+                    onSwipePrevious = { onEvent(PlayerEvent.Previous) },
+                ),
+                isLandscape = geometry.isLandscape,
+                insets = if (showcase) SkinInsets() else SkinInsets(
+                    top = with(density) { geometry.statusTop.toDp() },
+                    bottom = with(density) { geometry.bottomInset.toDp() },
+                    start = with(density) { geometry.leftInset.toDp() },
+                    end = with(density) { geometry.rightInset.toDp() },
+                ),
+                showcase = showcase,
+                onHeroTap = { if (!showcase) showcase = true },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (geometry.isLandscape) {
             LandscapeNowPlaying(
+                skinName = skinName,
                 state = state,
                 artworkSwipe = artworkSwipe,
                 onMoreOptions = onMoreOptions,
@@ -468,6 +551,7 @@ private fun CinemaNowPlaying(
                 CinemaContent(
                     song = song,
                     squared = squared,
+                    straightSeek = squared,
                     state = state,
                     positionMs = positionMs,
                     onEvent = onEvent,
@@ -719,6 +803,8 @@ private fun CinemaContent(
     compact: Boolean,
     startPadding: Dp,
     endPadding: Dp,
+    straightSeek: Boolean = false,
+    landscape: Boolean = false,
 ) {
     Column(
         modifier = Modifier
@@ -773,6 +859,8 @@ private fun CinemaContent(
             positionMs = positionMs,
             isBuffering = state.isBuffering,
             onSeek = { onEvent(PlayerEvent.SeekTo(it)) },
+            straightSeek = straightSeek,
+            landscape = landscape,
         )
         Spacer(Modifier.height(CinemaTokens.MinSectionGap))
         CinemaTransportRow(
@@ -893,6 +981,8 @@ private fun CinemaProgress(
     positionMs: State<Long>,
     isBuffering: Boolean,
     onSeek: (Long) -> Unit,
+    straightSeek: Boolean = false,
+    landscape: Boolean = false,
 ) {
     var draggingValue by remember(songId) { mutableStateOf<Float?>(null) }
     val duration = durationMs.coerceAtLeast(0L)
@@ -900,24 +990,43 @@ private fun CinemaProgress(
     val livePosition = positionMs.value.toFloat().coerceIn(0f, durationFloat)
     val shown = draggingValue ?: livePosition
     val heights = remember(songId) { WaveformShape.forSong(songId) }
+    val onValueChange: (Float) -> Unit = { fraction ->
+        draggingValue = (fraction * durationFloat).coerceIn(0f, durationFloat)
+    }
+    val onValueChangeFinished: () -> Unit = {
+        draggingValue?.let { value ->
+            onSeek(value.toLong())
+            draggingValue = null
+        }
+    }
+    val fraction = if (duration > 0) shown / durationFloat else 0f
 
-    WaveformSeekBar(
-        value = if (duration > 0) shown / durationFloat else 0f,
-        heights = heights,
-        durationMs = duration,
-        onValueChange = { fraction ->
-            draggingValue = (fraction * durationFloat).coerceIn(0f, durationFloat)
-        },
-        onValueChangeFinished = {
-            draggingValue?.let { value ->
-                onSeek(value.toLong())
-                draggingValue = null
-            }
-        },
-        enabled = duration > 0,
-        label = stringResource(R.string.seek_track_position),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    if (straightSeek) {
+        // Classic: the straight thin seek bar instead of the waveform.
+        CustomSeekBar(
+            value = fraction,
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            enabled = duration > 0,
+            isLandscape = landscape,
+            trackColor = CinemaTokens.SlateHigh,
+            fillColor = CinemaTokens.Coral,
+            thumbColor = CinemaTokens.Ivory,
+            label = stringResource(R.string.seek_track_position),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else {
+        WaveformSeekBar(
+            value = fraction,
+            heights = heights,
+            durationMs = duration,
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            enabled = duration > 0,
+            label = stringResource(R.string.seek_track_position),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     Spacer(Modifier.height(CinemaTokens.TimeGap))
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1260,6 +1369,7 @@ private fun formatClock(durationMs: Long): String {
 
 @Composable
 private fun LandscapeNowPlaying(
+    skinName: String = "FULL_BLEED",
     state: PlayerUiState,
     artworkSwipe: ArtworkSwipeState,
     onMoreOptions: (() -> Unit)? = null,
@@ -1394,6 +1504,8 @@ private fun LandscapeNowPlaying(
 
                         CinemaContent(
                             song = song,
+                            straightSeek = skinName == "CLASSIC",
+                            landscape = true,
                             state = state,
                             positionMs = positionMs,
                             onEvent = onEvent,
@@ -1769,7 +1881,7 @@ private fun CollapseKnob(
 }
 
 @Composable
-private fun ArtworkSwipeArea(
+internal fun ArtworkSwipeArea(
     modifier: Modifier,
     window: TrackWindow,
     swipe: ArtworkSwipeState,

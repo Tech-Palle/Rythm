@@ -46,6 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.ui.player.PlayerSkin
+import com.techpalle.rythm.ui.player.RealisticSkinPlayer
+import com.techpalle.rythm.ui.player.SkinCallbacks
+import com.techpalle.rythm.ui.player.SkinTrackInfo
 import com.techpalle.rythm.ui.theme.CinemaTokens
 import com.techpalle.rythm.ui.theme.OutfitFamily
 import com.techpalle.rythm.ui.theme.PlayfairDisplayFamily
@@ -72,6 +76,39 @@ fun NowPlayingSkinScreen(
     val animationsEnabled = rememberAnimationsEnabled()
     var previewPlaying by remember { mutableStateOf(isPlaying) }
     LaunchedEffect(isPlaying) { previewPlaying = isPlaying }
+    var fullScreenSkin by remember { mutableStateOf<PlayerSkin?>(null) }
+    val localView = androidx.compose.ui.platform.LocalView.current
+    val hostActivity = androidx.activity.compose.LocalActivity.current
+    LaunchedEffect(fullScreenSkin) {
+        val window = hostActivity?.window ?: return@LaunchedEffect
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, localView)
+        val fs = fullScreenSkin
+        if (fs != null) {
+            hostActivity?.requestedOrientation = if (fs.showcaseLandscape) {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else {
+            hostActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            if (fullScreenSkin != null) {
+                hostActivity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                hostActivity?.window?.let { window ->
+                    androidx.core.view.WindowCompat.getInsetsController(window, localView)
+                        .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = fullScreenSkin != null) {
+        fullScreenSkin = null
+    }
 
     val skins = PlayerSkin.entries
     val selectedSkin = skins.firstOrNull { it.name == selectedSkinName } ?: PlayerSkin.FULL_BLEED
@@ -91,6 +128,7 @@ fun NowPlayingSkinScreen(
         0.46f
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -210,6 +248,11 @@ fun NowPlayingSkinScreen(
                                 upNextTitle = upNextTitle,
                                 animationsEnabled = animationsEnabled,
                                 modifier = Modifier.fillMaxSize(),
+                                onTap = if (skin.isRealistic) {
+                                    { fullScreenSkin = skin }
+                                } else {
+                                    null
+                                },
                             )
                         }
                     }
@@ -257,7 +300,7 @@ fun NowPlayingSkinScreen(
                 val isApplied = activeSkin.name == selectedSkinName
                 val badge = when {
                     isApplied -> stringResource(R.string.skin_badge_active)
-                    activeSkin == PlayerSkin.VINYL -> stringResource(R.string.skin_badge_new)
+                    activeSkin == PlayerSkin.VINYL || activeSkin.isRealistic -> stringResource(R.string.skin_badge_new)
                     else -> stringResource(R.string.skin_badge_preview)
                 }
                 Text(
@@ -313,5 +356,48 @@ fun NowPlayingSkinScreen(
                 )
             }
         }
+    }
+    val fs = fullScreenSkin
+    if (fs != null) {
+        val fsTitle = song?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.skin_no_track)
+        val fsSubtitle = when {
+            song == null -> stringResource(R.string.skin_offline_library)
+            song.artist.isNotBlank() && song.album.isNotBlank() -> "${song.artist} · ${song.album}"
+            song.artist.isNotBlank() -> song.artist
+            song.album.isNotBlank() -> song.album
+            else -> stringResource(R.string.skin_offline_library)
+        }
+        val fsPosition = androidx.compose.runtime.rememberUpdatedState(currentPosition)
+        Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian)) {
+            RealisticSkinPlayer(
+                skin = fs,
+                track = SkinTrackInfo(
+                    songId = song?.id ?: -1L,
+                    title = fsTitle,
+                    artist = fsSubtitle,
+                    album = song?.album ?: "",
+                    artworkUri = song?.artworkUri,
+                    playing = previewPlaying,
+                    durationMs = totalDuration,
+                    shuffle = false,
+                    repeatOn = false,
+                    repeatOne = false,
+                    favourite = true,
+                    nextTitle = upNextTitle,
+                    sleepTimerActive = false,
+                ),
+                positionMs = fsPosition,
+                actions = SkinCallbacks(
+                    playPause = { previewPlaying = !previewPlaying },
+                    collapse = { fullScreenSkin = null },
+                ),
+                swipe = null,
+                isLandscape = false,
+                showcase = true,
+                onHeroTap = { fullScreenSkin = null },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
     }
 }

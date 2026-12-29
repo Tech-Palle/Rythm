@@ -7,25 +7,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Fixed "Cinema" Now Playing palette and type scale, taken from
- * `docs/design/CINEMA_PLAYER.md` and the Stitch HTML. The page is always dark, in both system
- * themes, so these colours are intentionally independent of `MaterialTheme.colorScheme`.
+ * "Cinema" Now Playing palette and type scale, taken from
+ * `docs/design/CINEMA_PLAYER.md` and the Stitch HTML. The player is always dark
+ * in both system themes, so its colors read the selected [AppColorPalette]'s
+ * dark tokens (primary/secondary/surfaces/error). They are animated by
+ * [RythmTheme], so switching the app color cross-fades Now Playing too.
  */
 object CinemaTokens {
+    private val palette: AppColorTokens get() = activeRythmDarkTokens
+
     // Dark player surfaces.
-    val Obsidian = Color(0xFF141414)
-    val Graphite = Color(0xFF222222)
-    val Slate = Color(0xFF303030)
-    val SlateHigh = Color(0xFF383838)
-    val SlateHighest = Color(0xFF424242)
-    val DarkBorder = Color(0xFF3D3D3D)
-    val Muted = Color(0xFFB5AFA8)
-    val Ivory = Color(0xFFF5F1EB)
+    val Obsidian: Color get() = palette.surface
+    val Graphite: Color get() = palette.surfaceContainerLow
+    val Slate: Color get() = palette.surfaceContainer
+    val SlateHigh: Color get() = palette.surfaceContainerHigh
+    val SlateHighest: Color get() = palette.surfaceContainerHighest
+    val DarkBorder: Color get() = palette.outlineVariant
+    val Muted: Color get() = palette.onSurfaceVariant
+    val Ivory: Color get() = palette.onSurface
 
     // Brand and playback accents.
-    val Coral = Color(0xFFFF795B)
-    val Peach = Color(0xFFFFAE91)
-    val Terracotta = Color(0xFFC4482D)
+    val Coral: Color get() = palette.primary
+    val Peach: Color get() = palette.secondary
+    val Terracotta: Color get() = palette.primaryContainer
 
     // Light bottom-sheet surfaces.
     val SheetWhite = Color(0xFFFFFFFF)
@@ -36,20 +40,19 @@ object CinemaTokens {
     val SheetMuted = Color(0xFF5E5852)
 
     // Glass buttons (backdrop blur is not reproduced; translucent fill only).
-    val GlassFill = Graphite.copy(alpha = 0.25f)
-    val GlassBorder = Ivory.copy(alpha = 0.20f)
-    val GlassHighlight = Ivory.copy(alpha = 0.22f)
+    val GlassFill: Color get() = Graphite.copy(alpha = 0.25f)
+    val GlassBorder: Color get() = Ivory.copy(alpha = 0.20f)
+    val GlassHighlight: Color get() = Ivory.copy(alpha = 0.22f)
 
     // Buttons.
-    val FavouriteFill = SlateHigh.copy(alpha = 0.80f)
-    val SkipFill = SlateHighest.copy(alpha = 0.60f)
-    val SkipBorder = DarkBorder.copy(alpha = 0.60f)
-    val PlayBorder = Obsidian.copy(alpha = 0.20f)
-    val PlayHalo = Terracotta.copy(alpha = 0.25f)
-    val QueueFill = SlateHigh.copy(alpha = 0.80f)
-    val RemainingWave = Muted.copy(alpha = 0.50f)
-    /** Deviation from the HTML (terracotta): coral keeps 12sp time text above 4.5:1 on obsidian. */
-    val ElapsedTime = Coral
+    val FavouriteFill: Color get() = SlateHigh.copy(alpha = 0.80f)
+    val SkipFill: Color get() = SlateHighest.copy(alpha = 0.60f)
+    val SkipBorder: Color get() = DarkBorder.copy(alpha = 0.60f)
+    val PlayBorder: Color get() = Obsidian.copy(alpha = 0.20f)
+    val PlayHalo: Color get() = Terracotta.copy(alpha = 0.25f)
+    val QueueFill: Color get() = SlateHigh.copy(alpha = 0.80f)
+    val RemainingWave: Color get() = Muted.copy(alpha = 0.50f)
+    val ElapsedTime: Color get() = Coral
 
     // Radii.
     val RadiusSmall = 12.dp
@@ -207,31 +210,31 @@ object CinemaTokens {
         )
 
         // Up Next dark sheet.
-        val UpNextBackground = Obsidian
-        val UpNextSurface = Graphite
-        val UpNextSurfaceHigh = Slate
-        val UpNextSurfaceHighest = SlateHighest
-        val UpNextBorder = SheetBorder
-        val UpNextText = Ivory
-        val UpNextMuted = Muted.copy(alpha = 0.90f)
-        val UpNextCoral = Coral
-        val UpNextPlayFill = Terracotta
-        val UpNextPlayRing = Terracotta.copy(alpha = 0.30f)
-        val UpNextGrabber = Muted.copy(alpha = 0.60f)
+        val UpNextBackground: Color get() = Obsidian
+        val UpNextSurface: Color get() = Graphite
+        val UpNextSurfaceHigh: Color get() = Slate
+        val UpNextSurfaceHighest: Color get() = SlateHighest
+        val UpNextBorder: Color get() = SheetBorder
+        val UpNextText: Color get() = Ivory
+        val UpNextMuted: Color get() = Muted.copy(alpha = 0.90f)
+        val UpNextCoral: Color get() = Coral
+        val UpNextPlayFill: Color get() = Terracotta
+        val UpNextPlayRing: Color get() = Terracotta.copy(alpha = 0.30f)
+        val UpNextGrabber: Color get() = Muted.copy(alpha = 0.60f)
 
         // Landscape "Cinema" screen accents (from now-playing-landscape-dark.html).
-        val LandscapeAccent = Color(0xFF68D6E2)
-        val LandscapeAccentGlow = Color(0xFF37AEB9)
-        val LandscapeOnSurface = Color(0xFFE8E1DF)
-        val LandscapeOnSurfaceVariant = Color(0xFFD9C2B6)
-        val LandscapeSurfaceDim = Color(0xFF151312)
-        val LandscapeTrack = Color(0xFF373433)
-        val UpNextHeaderFill = Graphite.copy(alpha = 0.25f)
-        val UpNextHeaderBorder = Ivory.copy(alpha = 0.20f)
-        val UpNextHeaderHighlight = Ivory.copy(alpha = 0.22f)
-        val UpNextRowSurface = Graphite
-        val UpNextRowHover = SlateHigh
-        val UpNextDestructive = Coral.copy(alpha = 0.18f)
+        val LandscapeAccent: Color get() = palette.primary
+        val LandscapeAccentGlow: Color get() = palette.primaryContainer
+        val LandscapeOnSurface: Color get() = palette.onSurface
+        val LandscapeOnSurfaceVariant: Color get() = palette.onSurfaceVariant
+        val LandscapeSurfaceDim: Color get() = palette.surfaceDim
+        val LandscapeTrack: Color get() = palette.surfaceContainerHighest
+        val UpNextHeaderFill: Color get() = Graphite.copy(alpha = 0.25f)
+        val UpNextHeaderBorder: Color get() = Ivory.copy(alpha = 0.20f)
+        val UpNextHeaderHighlight: Color get() = Ivory.copy(alpha = 0.22f)
+        val UpNextRowSurface: Color get() = Graphite
+        val UpNextRowHover: Color get() = SlateHigh
+        val UpNextDestructive: Color get() = Coral.copy(alpha = 0.18f)
 
         val UpNextLabel = TextStyle(
             fontFamily = OutfitFamily,
