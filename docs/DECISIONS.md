@@ -588,8 +588,25 @@ see Q decision note.
   state stays independent.
 - **Limiter:** look-ahead peak limiter, ceiling −1 dBFS (0.891), 2 ms look-ahead,
   0.5 ms attack smoothing, 120 ms release. It is a true peak limiter (output gain
-  clamped to the per-frame required gain), not a compressor. It is per deck, so
-  during crossfade the summed output is not brick-wall guaranteed.
+  clamped to the per-frame required gain), not a compressor. While the limiter
+  is disabled the gain envelope only releases to unity; stale look-ahead entries
+  never pull it down.
+- **Crossfade output protection:** each ExoPlayer deck has its own
+  `DefaultAudioSink`/AudioTrack and Media3 1.12 has no multi-player mixer, so the
+  decks are summed by the platform mixer after the app pipeline. There is no
+  shared application mixing point. `CrossfadeController` therefore arms both
+  decks with the sample-clock fade window, and `EqualizerDsp` splits the limiter
+  ceiling between them in proportion to their equal-power fade gains (with a 5%
+  margin on the other deck's gain for clock skew). Each deck's output gain stays
+  clamped to its share, so the summed output cannot exceed -1 dBFS during the
+  overlap and the fade balance is kept; both decks return to the full ceiling
+  when the fade ends. Quiet material is not limited because the share stays
+  above its peak.
+- **Formats:** the processor handles PCM 16-bit and float, 1..8 channels (mono
+  and stereo tested; stereo width is applied to stereo only). Sample rates from
+  8 kHz up are accepted; band centres clamp to 0.45 × sample rate. Flush/seek
+  resets the filter state and the 2 ms limiter delay ring so each stream starts
+  clean.
 - **UI and persistence:** `ui/equalizer/EqualizerScreen.kt` follows
   `rythm_equalizer_pro.html` using `libraryPalette()` colors (app color and
   light/dark). `EqualizerViewModel` seeds once from DataStore and writes through
@@ -598,5 +615,7 @@ see Q decision note.
   back to defaults. The response preview uses `EqualizerDsp.magnitudeResponseDb`
   (graphic bands + bass shelf).
 - **Tests:** `EqualizerSettingsTest` (presets, normalization, mappings, JSON
-  fallback) and `EqualizerDspTest` (rendered sine gain, osculation, limiter,
-  width, bypass, smoothing and deck stability).
+  fallback), `EqualizerDspTest` (rendered sine gain, osculation, limiter,
+  width, bypass, smoothing, deck stability and the crossfade ceiling split) and
+  `EqualizerAudioProcessorTest` (real Media3 processor on PCM16/float, 44.1/48/
+  96 kHz, flush reset, unsupported formats, incomplete trailing frames).
