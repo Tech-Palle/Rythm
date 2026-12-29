@@ -1,5 +1,9 @@
+@file:SuppressLint("UnsafeOptInUsageError")
+@file:OptIn(UnstableApi::class)
+
 package com.techpalle.rythm.playback
 
+import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock

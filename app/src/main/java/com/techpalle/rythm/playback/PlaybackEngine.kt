@@ -1,5 +1,9 @@
+@file:SuppressLint("UnsafeOptInUsageError")
+@file:OptIn(UnstableApi::class)
+
 package com.techpalle.rythm.playback
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioManager
 import android.os.Handler
@@ -10,6 +14,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import com.techpalle.rythm.data.SortPreferences
