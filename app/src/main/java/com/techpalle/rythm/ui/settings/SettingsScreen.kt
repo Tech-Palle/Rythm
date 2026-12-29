@@ -44,10 +44,17 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +66,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,7 +85,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
+import com.techpalle.rythm.domain.CrossfadeLogic
 import com.techpalle.rythm.domain.LibraryFilterSettings
+import com.techpalle.rythm.domain.PlaybackSettings
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.library.WaveformMark
@@ -92,11 +102,12 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Settings page following the Stitch settings design. Library & Scanning
- * controls (Rescan, Ignore short clips) are wired to [SettingsUiState]/
- * [SettingsEvent]; the remaining rows are still visual placeholders.
+ * Settings page following the Stitch settings design. Library & Scanning and
+ * Playback controls are wired to [SettingsUiState]/[SettingsEvent]; the
+ * remaining rows are still visual placeholders.
  */
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun SettingsScreen(
     state: SettingsUiState = SettingsUiState(),
     onEvent: (SettingsEvent) -> Unit = {},
@@ -105,6 +116,20 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit = {},
 ) {
     val palette = libraryPalette()
+    var showCrossfadeSheet by remember { mutableStateOf(false) }
+    val crossfadeValue = if (state.crossfadeSeconds <= 0f) {
+        stringResource(R.string.settings_slider_off)
+    } else {
+        stringResource(R.string.settings_crossfade_duration, state.crossfadeSeconds)
+    }
+    if (showCrossfadeSheet) {
+        CrossfadeBottomSheet(
+            palette = palette,
+            seconds = state.crossfadeSeconds,
+            onSelect = { onEvent(SettingsEvent.CrossfadeChanged(it)) },
+            onDismiss = { showCrossfadeSheet = false },
+        )
+    }
     Column(Modifier.fillMaxSize().background(palette.background)) {
         SettingsHeader(palette)
         LazyColumn(
@@ -139,12 +164,22 @@ fun SettingsScreen(
 
             item {
                 SettingsSection(palette, stringResource(R.string.settings_section_playback)) {
+                    val crossfadeActive = state.crossfadeSeconds > 0f
                     SettingsToggleRow(
                         palette = palette,
                         icon = Icons.Filled.AllInclusive,
                         title = stringResource(R.string.settings_gapless),
-                        description = stringResource(R.string.settings_gapless_desc),
-                        checked = true,
+                        description = if (crossfadeActive) {
+                            stringResource(
+                                R.string.settings_gapless_overridden,
+                                state.crossfadeSeconds,
+                            )
+                        } else {
+                            stringResource(R.string.settings_gapless_desc)
+                        },
+                        checked = state.gapless,
+                        enabled = !crossfadeActive,
+                        onCheckedChange = { onEvent(SettingsEvent.GaplessChanged(it)) },
                     )
                     SettingsDivider(palette)
                     SettingsValueRow(
@@ -152,7 +187,9 @@ fun SettingsScreen(
                         icon = Icons.Filled.Tune,
                         title = stringResource(R.string.settings_crossfade),
                         description = stringResource(R.string.settings_crossfade_desc),
-                        value = stringResource(R.string.settings_crossfade_value),
+                        value = crossfadeValue,
+                        mono = true,
+                        onClick = { showCrossfadeSheet = true },
                     )
                     SettingsDivider(palette)
                     SettingsToggleRow(
@@ -160,7 +197,8 @@ fun SettingsScreen(
                         icon = Icons.Filled.Headphones,
                         title = stringResource(R.string.settings_headset_resume),
                         description = stringResource(R.string.settings_headset_resume_desc),
-                        checked = true,
+                        checked = state.resumeOnHeadsetConnect,
+                        onCheckedChange = { onEvent(SettingsEvent.ResumeOnHeadsetConnectChanged(it)) },
                     )
                     SettingsDivider(palette)
                     SettingsToggleRow(
@@ -168,7 +206,8 @@ fun SettingsScreen(
                         icon = Icons.Filled.PlayCircle,
                         title = stringResource(R.string.settings_app_resume),
                         description = stringResource(R.string.settings_app_resume_desc),
-                        checked = false,
+                        checked = state.resumeOnAppOpen,
+                        onCheckedChange = { onEvent(SettingsEvent.ResumeOnAppOpenChanged(it)) },
                     )
                 }
             }
@@ -457,18 +496,23 @@ private fun SettingsToggleRow(
     title: String,
     description: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: ((Boolean) -> Unit)? = null,
 ) {
     val modifier = if (onCheckedChange != null) {
         Modifier.toggleable(
             value = checked,
+            enabled = enabled,
             role = Role.Switch,
             onValueChange = onCheckedChange,
         )
     } else {
         Modifier
     }
-    SettingsRow(palette, icon, palette.secondaryText, title, description, modifier = modifier) {
+    SettingsRow(
+        palette, icon, if (enabled) palette.secondaryText else palette.secondaryText.copy(alpha = 0.45f),
+        title, description, modifier = modifier,
+    ) {
         SettingsToggle(checked, palette)
     }
 }
@@ -496,6 +540,7 @@ private fun SettingsValueRow(
     title: String,
     description: String,
     value: String,
+    mono: Boolean = false,
     showChevron: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
@@ -511,10 +556,9 @@ private fun SettingsValueRow(
             Modifier
         },
     ) {
-        val pillMono = value == stringResource(R.string.settings_crossfade_value)
         if (showChevron) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SettingsPill(palette, value, mono = pillMono)
+                SettingsPill(palette, value, mono = mono)
                 Spacer(Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -524,7 +568,7 @@ private fun SettingsValueRow(
                 )
             }
         } else {
-            SettingsPill(palette, value, mono = pillMono)
+            SettingsPill(palette, value, mono = mono)
         }
     }
 }
@@ -710,12 +754,7 @@ private fun ShortClipsRow(
     }
 }
 
-/**
- * Settings design slider: a thin outlined track with a small circular thumb and
- * Off / 60s / 120s labels. Values snap to 5-second steps; dragging previews the
- * value live and releasing commits once.
- */
-@OptIn(ExperimentalFoundationApi::class)
+/** Thin wrapper around [SettingsSlider] for the 0-120s short-clips threshold. */
 @Composable
 private fun ShortClipSlider(
     value: Int,
@@ -726,142 +765,223 @@ private fun ShortClipSlider(
     onValueChangeFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val latestOnValueChange by rememberUpdatedState(onValueChange)
-    val latestOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
-    val minSeconds = LibraryFilterSettings.MIN_IGNORE_SHORT_CLIPS_SECONDS
-    val maxSeconds = LibraryFilterSettings.MAX_IGNORE_SHORT_CLIPS_SECONDS
-    val sliderSteps = (maxSeconds - minSeconds) / LibraryFilterSettings.STEP_SECONDS - 1
-    val clampedValue = value.coerceIn(minSeconds, maxSeconds)
-    val fraction = (clampedValue - minSeconds).toFloat() / (maxSeconds - minSeconds)
-    val thumbRadiusDp = 8.dp
-    val trackHeightDp = 6.dp
-    val trackCenterYDp = 12.dp
-    val borderWidthDp = 0.7.dp
-    val inactiveTrackColor = palette.progressTrack
-    val trackBorderColor = palette.secondaryText.copy(alpha = 0.65f)
+    SettingsSlider(
+        value = value.toFloat(),
+        min = LibraryFilterSettings.MIN_IGNORE_SHORT_CLIPS_SECONDS.toFloat(),
+        max = LibraryFilterSettings.MAX_IGNORE_SHORT_CLIPS_SECONDS.toFloat(),
+        step = LibraryFilterSettings.STEP_SECONDS.toFloat(),
+        palette = palette,
+        label = label,
+        valueDescription = valueDescription,
+        onValueChange = { onValueChange(it.roundToInt()) },
+        onValueChangeFinished = onValueChangeFinished,
+        labels = {
+            SettingsSliderLabels(
+                start = stringResource(R.string.settings_slider_off),
+                middle = stringResource(R.string.settings_slider_60s),
+                end = stringResource(R.string.settings_slider_120s),
+                palette = palette,
+            )
+        },
+        modifier = modifier,
+    )
+}
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics {
-                contentDescription = label
-                stateDescription = valueDescription
-                progressBarRangeInfo = ProgressBarRangeInfo(
-                    current = clampedValue.toFloat(),
-                    range = minSeconds.toFloat()..maxSeconds.toFloat(),
-                    steps = sliderSteps,
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CrossfadeBottomSheet(
+    palette: LibraryPalette,
+    seconds: Float,
+    onSelect: (Float) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val selected = PlaybackSettings.normalizeCrossfadeSeconds(seconds)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = palette.background,
+        contentColor = palette.primaryText,
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 12.dp, bottom = 4.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .background(palette.glassBorder, CircleShape)
+            )
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.crossfade_sheet_title),
+                fontFamily = PlayfairDisplayFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 28.sp,
+                color = palette.primaryText,
+            )
+            Text(
+                text = stringResource(R.string.crossfade_sheet_subtitle),
+                style = StitchType.body,
+                color = palette.secondaryText,
+            )
+
+            CrossfadeCurveVisual(
+                palette = palette,
+                seconds = selected,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .background(palette.glassFill, RoundedCornerShape(20.dp))
+                    .border(0.7.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+                    .padding(16.dp),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.crossfade_overlap_duration),
+                    style = StitchType.rowTitle,
+                    color = palette.primaryText,
                 )
-                setProgress { target ->
-                    val snapped = LibraryFilterSettings.normalizeSeconds(target.roundToInt())
-                    latestOnValueChange(snapped)
-                    latestOnValueChangeFinished()
-                    true
-                }
+                Text(
+                    text = if (selected <= 0f) stringResource(R.string.settings_slider_off)
+                    else stringResource(R.string.settings_crossfade_duration, selected),
+                    fontFamily = SpaceMonoFamily,
+                    fontSize = 12.sp,
+                    color = palette.accent,
+                )
             }
-            .pointerInput(Unit) {
-                val thumbRadiusPx = thumbRadiusDp.toPx()
-                fun secondsAt(x: Float, width: Float): Int {
-                    val travel = (width - 2f * thumbRadiusPx).coerceAtLeast(1f)
-                    val valueFraction = ((x - thumbRadiusPx) / travel).coerceIn(0f, 1f)
-                    val raw = minSeconds + valueFraction * (maxSeconds - minSeconds)
-                    return LibraryFilterSettings.normalizeSeconds(raw.roundToInt())
-                }
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    var dragging = false
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
-                            if (dragging) {
-                                latestOnValueChangeFinished()
-                            } else if (!change.isConsumed) {
-                                latestOnValueChange(secondsAt(change.position.x, size.width.toFloat()))
-                                latestOnValueChangeFinished()
-                            }
-                            break
-                        }
-                        if (change.isConsumed && !dragging) break
-                        val dx = change.position.x - down.position.x
-                        val dy = change.position.y - down.position.y
-                        if (!dragging) {
-                            val touchSlop = viewConfiguration.touchSlop
-                            if (abs(dx) > touchSlop && abs(dx) >= abs(dy)) {
-                                dragging = true
-                            } else if (abs(dy) > touchSlop) {
-                                // Vertical scroll stays with the surrounding LazyColumn.
-                                break
-                            }
-                        }
-                        if (dragging) {
-                            latestOnValueChange(secondsAt(change.position.x, size.width.toFloat()))
-                            change.consume()
-                        }
+
+            // Presets come from PlaybackSettings so the UI and normalization stay in sync.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PlaybackSettings.CROSSFADE_PRESETS.forEach { preset ->
+                    val isSelected = kotlin.math.abs(selected - preset) < 0.01f
+                    val label = if (preset == 0f) stringResource(R.string.settings_slider_off)
+                    else "${preset.toInt()}s"
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(role = Role.Button) { onSelect(preset) }
+                            .background(
+                                if (isSelected) palette.accent else palette.rowHighlightFill,
+                                RoundedCornerShape(12.dp),
+                            )
+                            .border(
+                                1.dp,
+                                if (isSelected) palette.accent else palette.glassBorder,
+                                RoundedCornerShape(12.dp),
+                            )
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            fontFamily = SpaceMonoFamily,
+                            fontSize = 11.sp,
+                            color = if (isSelected) palette.onAccent else palette.primaryText,
+                        )
                     }
                 }
-            },
-    ) {
-        Canvas(Modifier.matchParentSize()) {
-            val trackHeight = trackHeightDp.toPx()
-            val thumbRadius = thumbRadiusDp.toPx()
-            val borderWidth = borderWidthDp.toPx()
-            val centerY = trackCenterYDp.toPx()
-            val trackTop = centerY - trackHeight / 2f
-            val width = size.width
-            val travel = (width - 2f * thumbRadius).coerceAtLeast(0f)
-            val thumbCenterX = thumbRadius + travel * fraction
+            }
 
-            drawRoundRect(
-                color = inactiveTrackColor,
-                topLeft = Offset(0f, trackTop),
-                size = Size(width, trackHeight),
-                cornerRadius = CornerRadius(trackHeight / 2f),
-            )
-            if (fraction > 0f) {
-                val activeWidth = thumbCenterX.coerceIn(0f, width)
-                drawRoundRect(
-                    color = palette.accent,
-                    topLeft = Offset(0f, trackTop),
-                    size = Size(activeWidth, trackHeight),
-                    cornerRadius = CornerRadius(minOf(activeWidth, trackHeight) / 2f),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onDismiss)
+                    .background(palette.rowHighlightFill, RoundedCornerShape(16.dp))
+                    .border(1.dp, palette.glassBorder, RoundedCornerShape(16.dp))
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.crossfade_done),
+                    fontFamily = OutfitFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    color = palette.primaryText,
                 )
             }
-            drawRoundRect(
-                color = trackBorderColor,
-                topLeft = Offset(borderWidth / 2f, trackTop + borderWidth / 2f),
-                size = Size(width - borderWidth, trackHeight - borderWidth),
-                cornerRadius = CornerRadius((trackHeight - borderWidth) / 2f),
-                style = Stroke(width = borderWidth),
-            )
-            drawCircle(
-                color = palette.accent,
-                radius = thumbRadius,
-                center = Offset(thumbCenterX, centerY),
-            )
         }
-        Box(Modifier.fillMaxWidth().padding(top = 20.dp)) {
-            Text(
-                text = stringResource(R.string.settings_slider_off),
-                fontFamily = SpaceMonoFamily,
-                fontSize = 11.sp,
-                color = palette.secondaryText,
-                modifier = Modifier.align(Alignment.TopStart),
-            )
-            Text(
-                text = stringResource(R.string.settings_slider_60s),
-                fontFamily = SpaceMonoFamily,
-                fontSize = 11.sp,
-                color = palette.secondaryText,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-            Text(
-                text = stringResource(R.string.settings_slider_120s),
-                fontFamily = SpaceMonoFamily,
-                fontSize = 11.sp,
-                color = palette.secondaryText,
-                modifier = Modifier.align(Alignment.TopEnd),
-            )
+    }
+}
+
+@Composable
+private fun CrossfadeCurveVisual(
+    palette: LibraryPalette,
+    seconds: Float,
+    modifier: Modifier = Modifier,
+) {
+    val labelColor = palette.secondaryText
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val midY = h * 0.5f
+        val overlapFraction = (seconds / 12f).coerceIn(0f, 1f)
+        // Overlap width is visual only; maps 0..12s to 0..55% of width.
+        val overlapW = w * 0.55f * overlapFraction
+        val centerX = w * 0.55f
+        val startX = (centerX - overlapW / 2f).coerceIn(0f, w)
+        val endX = (centerX + overlapW / 2f).coerceIn(0f, w)
+
+        // Baseline
+        drawLine(
+            color = palette.glassBorder,
+            start = Offset(0f, midY),
+            end = Offset(w, midY),
+            strokeWidth = 1.dp.toPx(),
+        )
+
+        if (seconds <= 0f) {
+            // Hard cut
+            drawLine(palette.accent, Offset(centerX, h * 0.15f), Offset(centerX, h * 0.85f), strokeWidth = 2.dp.toPx())
+            return@Canvas
         }
+
+        val steps = 48
+        val outPath = androidx.compose.ui.graphics.Path()
+        val inPath = androidx.compose.ui.graphics.Path()
+        for (i in 0..steps) {
+            val t = i / steps.toFloat()
+            val x = startX + (endX - startX) * t
+            val inY = h * 0.82f - (h * 0.64f) * CrossfadeLogic.incomingVolume(t)
+            val outY = h * 0.18f + (h * 0.64f) * (1f - CrossfadeLogic.outgoingVolume(t))
+            if (i == 0) {
+                outPath.moveTo(0f, h * 0.18f)
+                outPath.lineTo(startX, h * 0.18f)
+                outPath.lineTo(x, outY)
+                inPath.moveTo(startX, h * 0.82f)
+                inPath.lineTo(x, inY)
+            } else {
+                outPath.lineTo(x, outY)
+                inPath.lineTo(x, inY)
+            }
+        }
+        outPath.lineTo(endX, h * 0.82f)
+        outPath.lineTo(w, h * 0.82f)
+        inPath.lineTo(endX, h * 0.18f)
+        inPath.lineTo(w, h * 0.18f)
+
+        drawPath(outPath, color = palette.accent.copy(alpha = 0.85f), style = Stroke(width = 2.5.dp.toPx()))
+        drawPath(inPath, color = palette.primaryText.copy(alpha = 0.55f), style = Stroke(width = 2.5.dp.toPx()))
+
+        // Overlap region
+        drawRect(
+            color = palette.accent.copy(alpha = 0.08f),
+            topLeft = Offset(startX, 0f),
+            size = Size((endX - startX).coerceAtLeast(0f), h),
+        )
     }
 }
 

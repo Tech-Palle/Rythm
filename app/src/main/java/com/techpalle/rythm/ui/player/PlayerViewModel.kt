@@ -1,5 +1,6 @@
 package com.techpalle.rythm.ui.player
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.techpalle.rythm.data.LibraryFilterRepository
@@ -110,6 +111,60 @@ class PlayerViewModel(
                         }
                     }
                 }
+        }
+    }
+
+    private var appOpenRestoreHandled = false
+
+    /**
+     * Fresh-launch restore, called once the library is loaded and permission is
+     * granted (only for a fresh launch, not rotation/background return).
+     *
+     * The last song/position is always restored so nothing is lost whether the
+     * toggle is on or off; only [PlaybackSettings.resumeOnAppOpen] decides
+     * whether playback starts automatically. If the service still holds the
+     * queue from a swiped-away session, that session is kept: a playing queue
+     * continues untouched and a paused one is resumed only when the toggle is on.
+     */
+    fun maybeRestoreOnAppOpen(availableSongs: List<Song>) {
+        if (appOpenRestoreHandled) {
+            Log.d("RythmRestore", "maybeRestoreOnAppOpen skipped: already handled for this launch")
+            return
+        }
+        appOpenRestoreHandled = true
+        viewModelScope.launch {
+            val settings = sortPreferences.observePlaybackSettings().first()
+            val snapshot = sortPreferences.observePlaybackSnapshot().first()
+            Log.d(
+                "RythmRestore",
+                "maybeRestoreOnAppOpen resumeOnAppOpen=${settings.resumeOnAppOpen} " +
+                    "available=${availableSongs.size} snapshot=$snapshot resumable=${snapshot.isResumable()}",
+            )
+            val connected = controller.awaitConnected()
+            Log.d("RythmRestore", "controller connected=$connected")
+            if (!connected) return@launch
+            if (controller.hasActiveQueue()) {
+                val active = controller.isPlaybackActive()
+                Log.d(
+                    "RythmRestore",
+                    "existing queue in service active=$active resumeOnAppOpen=${settings.resumeOnAppOpen}",
+                )
+                if (settings.resumeOnAppOpen && !active) {
+                    Log.d("RythmRestore", "resuming existing paused queue on fresh launch")
+                    controller.play()
+                }
+                return@launch
+            }
+            if (!snapshot.isResumable()) {
+                Log.d("RythmRestore", "nothing to restore")
+                return@launch
+            }
+            val restored = controller.restoreSnapshot(
+                snapshot = snapshot,
+                availableSongs = availableSongs,
+                play = settings.resumeOnAppOpen,
+            )
+            Log.d("RythmRestore", "restoreSnapshot returned $restored play=${settings.resumeOnAppOpen}")
         }
     }
 

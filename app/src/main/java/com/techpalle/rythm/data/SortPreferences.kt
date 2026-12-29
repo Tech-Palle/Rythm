@@ -9,13 +9,21 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.techpalle.rythm.domain.LibraryFilterSettings
+import com.techpalle.rythm.domain.PlaybackSettings
+import com.techpalle.rythm.domain.PlaybackSnapshot
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.library.LibraryTab
 import com.techpalle.rythm.ui.library.LibraryViewMode
 import com.techpalle.rythm.ui.library.SortChoice
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 private val Context.sortDataStore: DataStore<Preferences> by preferencesDataStore(name = "sort_prefs")
 
@@ -25,6 +33,28 @@ private val Context.sortDataStore: DataStore<Preferences> by preferencesDataStor
  */
 class SortPreferences(context: Context) {
     private val dataStore = context.applicationContext.sortDataStore
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * Snapshot writes come from player callbacks on the main thread (including
+     * onTaskRemoved/release). DataStore edits run the transform on the caller's
+     * dispatcher, so a blocking wait on main would deadlock. A single IO worker
+     * serializes and coalesces writes instead, always keeping the newest state.
+     */
+    private val snapshotWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val snapshotWrites = Channel<PlaybackSnapshot>(Channel.UNLIMITED)
+
+    init {
+        snapshotWriteScope.launch {
+            for (snapshot in snapshotWrites) {
+                var latest = snapshot
+                while (true) {
+                    latest = snapshotWrites.tryReceive().getOrNull() ?: break
+                }
+                runCatching { savePlaybackSnapshot(latest) }
+            }
+        }
+    }
 
     fun observe(): Flow<Map<LibraryTab, SortChoice>> = dataStore.data.map { prefs ->
         LibraryTab.entries.associateWith { tab ->
@@ -143,6 +173,56 @@ class SortPreferences(context: Context) {
         }
     }
 
+    /** Settings > Playback, observed directly by PlaybackService. */
+    fun observePlaybackSettings(): Flow<PlaybackSettings> = dataStore.data.map { prefs ->
+        PlaybackSettings(
+            gapless = prefs[GAPLESS] ?: PlaybackSettings.DEFAULT_GAPLESS,
+            crossfadeSeconds = prefs[CROSSFADE_HALF_SECONDS]?.let { it / 2f }
+                ?: PlaybackSettings.DEFAULT_CROSSFADE_SECONDS,
+            resumeOnHeadsetConnect = prefs[RESUME_ON_HEADSET_CONNECT] ?: false,
+            resumeOnAppOpen = prefs[RESUME_ON_APP_OPEN] ?: false,
+        ).normalized()
+    }
+
+    suspend fun saveGapless(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[GAPLESS] = enabled }
+    }
+
+    suspend fun saveCrossfadeSeconds(seconds: Float) {
+        val normalized = PlaybackSettings.normalizeCrossfadeSeconds(seconds)
+        dataStore.edit { prefs ->
+            prefs[CROSSFADE_HALF_SECONDS] = (normalized * 2f).toInt()
+        }
+    }
+
+    suspend fun saveResumeOnHeadsetConnect(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[RESUME_ON_HEADSET_CONNECT] = enabled }
+    }
+
+    suspend fun saveResumeOnAppOpen(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[RESUME_ON_APP_OPEN] = enabled }
+    }
+
+    /** Last known queue/current track/position for Resume on app open. */
+    fun observePlaybackSnapshot(): Flow<PlaybackSnapshot> = dataStore.data.map { prefs ->
+        prefs[PLAYBACK_SNAPSHOT]?.let { raw ->
+            runCatching { json.decodeFromString<PlaybackSnapshot>(raw) }.getOrNull()
+        } ?: PlaybackSnapshot()
+    }
+
+    suspend fun savePlaybackSnapshot(snapshot: PlaybackSnapshot) {
+        val encoded = json.encodeToString(PlaybackSnapshot.serializer(), snapshot)
+        dataStore.edit { prefs -> prefs[PLAYBACK_SNAPSHOT] = encoded }
+    }
+
+    /**
+     * Fire-and-forget snapshot save. Ordering matches call order and rapid
+     * bursts are coalesced so the newest snapshot wins without blocking.
+     */
+    fun enqueuePlaybackSnapshot(snapshot: PlaybackSnapshot) {
+        snapshotWrites.trySend(snapshot)
+    }
+
     private fun keyKey(tab: LibraryTab) = stringPreferencesKey("sort_${tab.name.lowercase()}_key")
 
     private fun ascendingKey(tab: LibraryTab) = booleanPreferencesKey("sort_${tab.name.lowercase()}_asc")
@@ -161,6 +241,11 @@ class SortPreferences(context: Context) {
         val REPEAT_KEY = stringPreferencesKey("repeat_mode")
         val PLAYER_SKIN_KEY = stringPreferencesKey("player_skin")
         val IGNORE_SHORT_CLIPS_SECONDS = intPreferencesKey("ignore_short_clips_seconds")
+        val GAPLESS = booleanPreferencesKey("playback_gapless")
+        val CROSSFADE_HALF_SECONDS = intPreferencesKey("playback_crossfade_half_seconds")
+        val RESUME_ON_HEADSET_CONNECT = booleanPreferencesKey("playback_resume_headset_connect")
+        val RESUME_ON_APP_OPEN = booleanPreferencesKey("playback_resume_app_open")
+        val PLAYBACK_SNAPSHOT = stringPreferencesKey("playback_snapshot")
         val APP_COLOR_KEY = stringPreferencesKey("app_color")
     }
 }

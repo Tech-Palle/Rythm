@@ -2,6 +2,7 @@ package com.techpalle.rythm.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -15,6 +16,7 @@ import com.techpalle.rythm.domain.QueueFilterLogic
 import com.techpalle.rythm.domain.QueueLogic
 import com.techpalle.rythm.domain.RepeatMode
 import com.techpalle.rythm.domain.model.Song
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class PlayerUiState(
     val currentSong: Song? = null,
@@ -66,6 +69,7 @@ class PlaybackController(context: Context) {
     val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
 
     private var controller: MediaController? = null
+    private val connection = CompletableDeferred<Boolean>()
     private var songsById: Map<Long, Song> = emptyMap()
     private var pendingQueue: (() -> Unit)? = null
     private var queueSource: QueueSource = QueueSource.LIBRARY
@@ -137,6 +141,7 @@ class PlaybackController(context: Context) {
         future.addListener(
             {
                 controller = runCatching { future.get() }.getOrNull()
+                Log.d(TAG, "controller connected=${controller != null} pendingQueue=${pendingQueue != null} pendingRepeat=$pendingRepeat")
                 controller?.addListener(listener)
                 pendingRepeat?.let { mode ->
                     controller?.repeatMode = mode.toPlayerRepeatModeValue()
@@ -146,9 +151,28 @@ class PlaybackController(context: Context) {
                 pendingQueue = null
                 reconcileQueueWithFilter()
                 publish()
+                connection.complete(controller != null)
             },
             ContextCompat.getMainExecutor(appContext),
         )
+    }
+
+    /** Suspends until the MediaController is connected (or [timeoutMs] elapses). */
+    suspend fun awaitConnected(timeoutMs: Long = 5_000L): Boolean =
+        withTimeoutOrNull(timeoutMs) { connection.await() } ?: false
+
+    /** True when the service player already holds a queue (e.g. playback survived task swipe). */
+    fun hasActiveQueue(): Boolean = (controller?.mediaItemCount ?: 0) > 0
+
+    /** True when the existing queue is already playing or has play intent. */
+    fun isPlaybackActive(): Boolean {
+        val c = controller ?: return false
+        return c.isPlaying || c.playWhenReady
+    }
+
+    /** Starts/resumes the existing queue (used when reopening on a paused session). */
+    fun play() {
+        controller?.play()
     }
 
     fun release() {
@@ -255,6 +279,7 @@ class PlaybackController(context: Context) {
             currentSongId = currentId,
         )
         if (indices.isEmpty() && retainedQueueSongs == queueSongs) return
+        Log.d(TAG, "reconcileQueueWithFilter removing=$indices currentIndex=$currentIndex")
         reconcilingQueue = true
         try {
             indices.sortedDescending().forEach { c.removeMediaItem(it) }
@@ -353,6 +378,60 @@ class PlaybackController(context: Context) {
             }
         }
         publish()
+    }
+
+    /**
+     * Restores a previously saved queue/track/position. Missing/filtered songs
+     * are skipped. [play] = true starts playback; false restores the song paused
+     * at the saved position. Must be called after the controller is connected;
+     * returns false when nothing playable remains or the player already holds a
+     * queue (so an existing session is never overwritten).
+     */
+    fun restoreSnapshot(
+        snapshot: com.techpalle.rythm.domain.PlaybackSnapshot,
+        availableSongs: List<Song>,
+        play: Boolean,
+    ): Boolean {
+        if (!snapshot.isResumable()) return false
+        val c = controller
+        if (c == null) {
+            Log.d(TAG, "restoreSnapshot skipped: controller not connected")
+            return false
+        }
+        if (c.mediaItemCount > 0) {
+            Log.d(TAG, "restoreSnapshot skipped: player already has queue count=${c.mediaItemCount}")
+            return false
+        }
+        val byId = availableSongs.associateBy { it.id }
+        val currentId = snapshot.queueIds.getOrNull(snapshot.currentIndex.coerceIn(0, snapshot.queueIds.lastIndex))
+        val filtered = LibraryFilter.filter(
+            snapshot.queueIds.mapNotNull { byId[it] },
+            libraryFilterSettings,
+        )
+        if (filtered.isEmpty()) {
+            Log.d(TAG, "restoreSnapshot skipped: no available/filtered songs remain")
+            return false
+        }
+        val startIndex = when {
+            currentId != null -> filtered.indexOfFirst { it.id == currentId }.let { if (it >= 0) it else 0 }
+            else -> snapshot.currentIndex.coerceIn(0, filtered.lastIndex)
+        }
+        val position = if (filtered.getOrNull(startIndex)?.id == currentId) snapshot.positionMs.coerceAtLeast(0L) else C.TIME_UNSET
+        val items = filtered.map { it.toMediaItem() }
+        songsById = filtered.associateBy { it.id }
+        queueSource = QueueSource.LIBRARY
+        queueSongs = filtered
+        queueShuffled = false
+        val repeat = snapshot.repeatMode()
+        Log.d(TAG, "restoreSnapshot ids=${snapshot.queueIds} index=${snapshot.currentIndex} pos=${snapshot.positionMs} -> restored=${filtered.map { it.id }} start=$startIndex position=$position play=$play")
+        c.repeatMode = repeat.toPlayerRepeatModeValue()
+        c.setMediaItems(items, startIndex, position)
+        c.shuffleModeEnabled = false
+        c.prepare()
+        if (play) c.play() else c.pause()
+        Log.d(TAG, "restoreSnapshot commands sent count=${c.mediaItemCount} index=${c.currentMediaItemIndex} playWhenReady=${c.playWhenReady}")
+        publish()
+        return true
     }
 
     fun togglePlayPause() {
@@ -476,5 +555,9 @@ class PlaybackController(context: Context) {
         Player.REPEAT_MODE_ALL -> RepeatMode.ALL
         Player.REPEAT_MODE_ONE -> RepeatMode.ONE
         else -> RepeatMode.OFF
+    }
+
+    private companion object {
+        const val TAG = "RythmController"
     }
 }

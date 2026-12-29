@@ -169,6 +169,32 @@ host used JBR 21 (`~/Library/Java/JavaVirtualMachines/jbr-21.0.11`) and
   connected: light/dark contrast, slider drag/release feel, process-restart
   persistence, rescan and live queue transitions remain unverified at runtime.
 
+## Gapless, crossfade and gap rules (2026-12-29)
+
+- **Settings rules** (`domain/PlaybackSettings.kt`): crossfade above Off overrides
+  gapless (`crossfadeActive`, `gaplessEffective = gapless && !crossfadeActive`).
+  The user's gapless choice is kept and returns when crossfade is Off. Both Off
+  gives a short gap (`gapEffective`). `SettingsScreen` disables the gapless row
+  and shows `settings_gapless_overridden` while crossfade is on.
+- **Gapless** (crossfade Off, gapless On): native Media3 playlist gapless only.
+  `CrossfadeController` never touches volume, position or the timeline at the
+  boundary. Do not arm `pauseAtEndOfMediaItems` or gap logic in this mode.
+- **Gap** (crossfade Off, gapless Off): `CrossfadeController` arms
+  `pauseAtEndOfMediaItems` when a next transition exists (not repeat-one), then
+  resumes after `CrossfadeLogic.GAP_MS` (250 ms). Never mute the start of the
+  next song (the old behaviour cut the next track's intro).
+- **Crossfade** (`CrossfadeController` rewrite): incoming stays on the session
+  player; the outgoing tail is preloaded and aligned muted on `fadePlayer` by
+  nudging speed until positions match (15 ms tolerance), then takes over at
+  matched position while the session seeks to the incoming item. Both tracks
+  ramp on equal-power curves; incoming clock runs only while the session plays.
+  No aligned tail falls back to a session tail fade-out + 400 ms quick fade-in
+  at the natural boundary (no hard cut). Own handoff seek callbacks are
+  consumed; user skip/seek/pause/timeline edits still cancel cleanly.
+- **Verification**: `assembleDebug` and `testDebugUnitTest` (220 tests) pass on
+  macOS host (JBR 21, `~/Library/Android/sdk`). No device connected: audible
+  gapless/gap/crossfade smoothness is unverified at runtime.
+
 ## UI patch pass (2026-12-28)
 
 - `StagedSortSheet` (all Library tabs incl. Songs/Albums/Artists/Genres/Files,

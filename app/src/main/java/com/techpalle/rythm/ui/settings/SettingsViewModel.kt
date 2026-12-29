@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.LibraryFilterSettings
+import com.techpalle.rythm.domain.PlaybackSettings
 import com.techpalle.rythm.domain.repository.MusicRepository
 import com.techpalle.rythm.ui.theme.AppColorPalettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +16,10 @@ import kotlinx.coroutines.launch
 data class SettingsUiState(
     val ignoreShortClipsSeconds: Int = LibraryFilterSettings.DEFAULT_IGNORE_SHORT_CLIPS_SECONDS,
     val isRescanning: Boolean = false,
+    val gapless: Boolean = PlaybackSettings.DEFAULT_GAPLESS,
+    val crossfadeSeconds: Float = PlaybackSettings.DEFAULT_CROSSFADE_SECONDS,
+    val resumeOnHeadsetConnect: Boolean = false,
+    val resumeOnAppOpen: Boolean = false,
     val appColorId: String = AppColorPalettes.default.id,
 )
 
@@ -22,6 +27,10 @@ sealed interface SettingsEvent {
     /** Committed on slider release; persisted and picked up live by every screen. */
     data class IgnoreShortClipsChanged(val seconds: Int) : SettingsEvent
     data object Rescan : SettingsEvent
+    data class GaplessChanged(val enabled: Boolean) : SettingsEvent
+    data class CrossfadeChanged(val seconds: Float) : SettingsEvent
+    data class ResumeOnHeadsetConnectChanged(val enabled: Boolean) : SettingsEvent
+    data class ResumeOnAppOpenChanged(val enabled: Boolean) : SettingsEvent
     /** App color picked from the swatches; persisted and applied app-wide. */
     data class AppColorChanged(val id: String) : SettingsEvent
 }
@@ -48,6 +57,18 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
+            sortPreferences.observePlaybackSettings().collect { settings ->
+                _uiState.update {
+                    it.copy(
+                        gapless = settings.gapless,
+                        crossfadeSeconds = settings.effectiveCrossfadeSeconds,
+                        resumeOnHeadsetConnect = settings.resumeOnHeadsetConnect,
+                        resumeOnAppOpen = settings.resumeOnAppOpen,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
             sortPreferences.observeAppColor().collect { id ->
                 _uiState.update { it.copy(appColorId = AppColorPalettes.byId(id).id) }
             }
@@ -63,6 +84,23 @@ class SettingsViewModel(
             }
             SettingsEvent.Rescan -> {
                 viewModelScope.launch { musicRepository.refresh() }
+            }
+            is SettingsEvent.GaplessChanged -> {
+                _uiState.update { it.copy(gapless = event.enabled) }
+                viewModelScope.launch { sortPreferences.saveGapless(event.enabled) }
+            }
+            is SettingsEvent.CrossfadeChanged -> {
+                val seconds = PlaybackSettings.normalizeCrossfadeSeconds(event.seconds)
+                _uiState.update { it.copy(crossfadeSeconds = seconds) }
+                viewModelScope.launch { sortPreferences.saveCrossfadeSeconds(seconds) }
+            }
+            is SettingsEvent.ResumeOnHeadsetConnectChanged -> {
+                _uiState.update { it.copy(resumeOnHeadsetConnect = event.enabled) }
+                viewModelScope.launch { sortPreferences.saveResumeOnHeadsetConnect(event.enabled) }
+            }
+            is SettingsEvent.ResumeOnAppOpenChanged -> {
+                _uiState.update { it.copy(resumeOnAppOpen = event.enabled) }
+                viewModelScope.launch { sortPreferences.saveResumeOnAppOpen(event.enabled) }
             }
             is SettingsEvent.AppColorChanged -> {
                 val id = AppColorPalettes.byId(event.id).id
