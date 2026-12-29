@@ -1,47 +1,55 @@
 package com.techpalle.rythm.domain
 
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Pure transition math shared by the playback engine and the crossfade picker UI. */
+/**
+ * Pure transition math shared by the playback engine and the crossfade picker UI.
+ *
+ * The audio engine renders crossfades with two independent decks: the outgoing
+ * deck keeps playing to its natural end while the incoming deck starts at its
+ * beginning. Both envelopes are functions of the decoded sample position (the
+ * audio clock), scheduled ahead of time and applied by the audio pipeline. No
+ * wall-clock volume tweening is used.
+ */
 object CrossfadeLogic {
 
-    /** The muted outgoing tail starts lining up with the session player this long before the fade. */
-    const val ALIGN_LEAD_MS = 2_500L
+    /** How early the incoming deck starts preparing before the planned fade. */
+    const val PREPARE_LEAD_MS = 5_000L
 
-    /** The tail is prepared this long before the align window opens. */
-    const val PREPARE_LEAD_MS = 3_000L
+    /** How early the outgoing sample-clock fade schedule is armed. Must exceed
+     * the sink's processed-ahead buffer so no unity frames slip past the ramp. */
+    const val ARM_LEAD_MS = 1_500L
 
-    /** The tail starts this far ahead of the session so a small speed nudge can level it. */
-    const val HEAD_START_MS = 120L
+    /** If the plan is armed later than [ARM_LEAD_MS] before the fade, the fade
+     * start moves this far past the current position so it is still fully in
+     * the future when the audio pipeline reaches it. */
+    const val LATE_ARM_LEAD_MS = 1_000L
 
-    /** Positions this close are the same moment of the song; the handoff is inaudible. */
-    const val ALIGN_TOLERANCE_MS = 15L
+    /** Incoming playback starts a hair before the outgoing ramp so scheduling
+     * jitter cannot make the incoming deck arrive late. */
+    const val TRIGGER_LEAD_MS = 15L
 
-    /** At the last handoff point a slightly larger gap still takes over. */
-    const val LATE_ALIGN_TOLERANCE_MS = 30L
+    /** Shortest crossfade worth performing; shorter tails fall back to Media3's
+     * native gapless/gap handling with no dip. */
+    const val MIN_CROSSFADE_MS = 300L
 
-    /** The furthest the muted tail speed moves from normal while catching up. */
-    const val MAX_NUDGE = 0.15f
-
-    /** The nudge closes the gap over about this long. */
-    const val NUDGE_HORIZON_MS = 700f
-
-    /** A lined-up tail takes over no sooner than this before the fade starts. */
-    const val HANDOFF_EARLY_MS = 400L
-
-    /** The least fade the tail waits for after the usual handoff point. */
-    const val MIN_OUT_MS = 1_500L
-
-    /** With no outgoing tail, the next song still fades in over this long. */
-    const val QUICK_FADE_IN_MS = 400L
+    /** Keep the ramps clear of the exact end of either track. */
+    const val END_MARGIN_MS = 100L
 
     /** Pause between tracks when both crossfade and gapless are Off. */
     const val GAP_MS = 250L
 
-    /** Only fade when there is a next track and the current one is longer than the overlap. */
+    data class DualFadePlan(
+        val fadeStartPositionMs: Long,
+        val fadeDurationMs: Long,
+        val triggerPositionMs: Long,
+    ) {
+        val fadeEndPositionMs: Long get() = fadeStartPositionMs + fadeDurationMs
+    }
+
+    /** Only fade when there is a next track, a positive duration and overlap. */
     fun canStartFade(
         durationMs: Long,
         fadeMs: Long,
@@ -52,36 +60,85 @@ object CrossfadeLogic {
     fun fadeStartPositionMs(durationMs: Long, fadeMs: Long): Long =
         (durationMs - fadeMs).coerceAtLeast(0L)
 
+    /** Where the look-ahead scheduler starts preparing the incoming deck. */
+    fun prepareStartPositionMs(fadeStartMs: Long): Long =
+        (fadeStartMs - PREPARE_LEAD_MS).coerceAtLeast(0L)
+
+    /** Where the sample-clock fade schedules are armed. */
+    fun armStartPositionMs(fadeStartMs: Long): Long =
+        (fadeStartMs - ARM_LEAD_MS).coerceAtLeast(0L)
+
     /**
-     * Fade duration actually available once the overlap really begins.
-     * Normally equals [fadeMs]; it shrinks when the outgoing tail has less
-     * remaining audio or the incoming track ends earlier, so the ramp always
-     * completes with the audio instead of cutting off abruptly.
+     * Fade duration actually available once the overlap begins. Normally equals
+     * [fadeMs]; it shrinks when the outgoing tail or the incoming track is
+     * shorter, so both ramps finish inside the audio. A null [incomingDurationMs]
+     * means unknown duration and is not used as a cap.
      */
     fun effectiveFadeMs(
         fadeMs: Long,
         outgoingRemainingMs: Long,
-        incomingRemainingMs: Long,
+        incomingDurationMs: Long? = null,
+        endMarginMs: Long = END_MARGIN_MS,
     ): Long {
         if (fadeMs <= 0L) return 0L
-        val outgoing = outgoingRemainingMs.coerceAtLeast(0L)
-        val incoming = incomingRemainingMs.coerceAtLeast(0L)
-        return fadeMs.coerceAtMost(outgoing).coerceAtMost(incoming).coerceAtLeast(0L)
+        val outgoing = (outgoingRemainingMs - endMarginMs).coerceAtLeast(0L)
+        var result = fadeMs.coerceAtMost(outgoing)
+        if (incomingDurationMs != null) {
+            val incoming = (incomingDurationMs - endMarginMs).coerceAtLeast(0L)
+            result = result.coerceAtMost(incoming)
+        }
+        return result.coerceAtLeast(0L)
     }
 
     /**
-     * A preloaded outgoing tail is only reused when its start position is
-     * aligned tightly with where the main player was muted.
+     * Plans a dual-deck sample-clock fade at the moment the schedules are armed.
+     *
+     * - Normal case: fade starts at [fadeStartPositionMs] and lasts [requestedFadeMs].
+     * - Late case (position already inside the arm window): the fade is pushed
+     *   forward just enough to stay in the future and shrunk to fit, or skipped
+     *   entirely when less than [minFadeMs] remains.
+     * - Unknown/zero outgoing duration returns null; zero outgoing or incoming
+     *   duration produces no plan; a null [incomingDurationMs] is treated as
+     *   long enough (unknown duration).
      */
-    fun canReusePreload(positionMs: Long, preloadStartMs: Long, toleranceMs: Long): Boolean {
-        if (preloadStartMs < 0L || toleranceMs < 0L) return false
-        val delta = positionMs - preloadStartMs
-        return delta in 0L..toleranceMs
+    fun planDualFade(
+        positionMs: Long,
+        outgoingDurationMs: Long,
+        incomingDurationMs: Long?,
+        requestedFadeMs: Long,
+        lateArmLeadMs: Long = LATE_ARM_LEAD_MS,
+        minFadeMs: Long = MIN_CROSSFADE_MS,
+        endMarginMs: Long = END_MARGIN_MS,
+    ): DualFadePlan? {
+        if (requestedFadeMs <= 0L || outgoingDurationMs <= 0L || positionMs < 0L) return null
+        if (incomingDurationMs != null && incomingDurationMs <= 0L) return null
+        val desiredStart = fadeStartPositionMs(outgoingDurationMs, requestedFadeMs)
+        val normalArm = positionMs <= (desiredStart - ARM_LEAD_MS)
+        val start = if (normalArm) {
+            desiredStart
+        } else {
+            maxOf(desiredStart, positionMs + lateArmLeadMs.coerceAtLeast(0L))
+        }
+        if (start >= outgoingDurationMs) return null
+        val remaining = outgoingDurationMs - start
+        val duration = effectiveFadeMs(
+            fadeMs = requestedFadeMs,
+            outgoingRemainingMs = remaining,
+            incomingDurationMs = incomingDurationMs,
+            endMarginMs = endMarginMs,
+        )
+        if (duration < minFadeMs) return null
+        return DualFadePlan(
+            fadeStartPositionMs = start,
+            fadeDurationMs = duration,
+            triggerPositionMs = (start - TRIGGER_LEAD_MS).coerceAtLeast(0L),
+        )
     }
 
     /**
-     * Timeline index the incoming track should start at for the current
-     * repeat mode, or -1 when there is no next track.
+     * Timeline index the incoming track should start at for the current repeat
+     * mode, or -1 when there is no next track. Used by tests and as the
+     * deterministic fallback when shuffle is off.
      */
     fun nextTransitionIndex(
         currentIndex: Int,
@@ -100,7 +157,7 @@ object CrossfadeLogic {
     fun normalizedProgress(elapsedMs: Long, fadeMs: Long): Float =
         if (fadeMs <= 0L) 1f else (elapsedMs.toFloat() / fadeMs.toFloat()).coerceIn(0f, 1f)
 
-    /** Smooth S-curve used by both the player ramp and the picker visual. */
+    /** Smooth S-curve used by both ramps and the picker visual. */
     fun smoothstep(t: Float): Float {
         val x = t.coerceIn(0f, 1f)
         return x * x * (3f - 2f * x)
@@ -121,44 +178,6 @@ object CrossfadeLogic {
         return cos(eased * (PI / 2.0)).toFloat().coerceIn(0f, 1f)
     }
 
-    /** Position where the muted tail begins lining up with the session player. */
-    fun alignStartPositionMs(fadeStartMs: Long): Long =
-        (fadeStartMs - ALIGN_LEAD_MS).coerceAtLeast(0L)
-
-    /** Position before which the tail should be prepared and buffered. */
-    fun prepareStartPositionMs(alignStartMs: Long): Long =
-        (alignStartMs - PREPARE_LEAD_MS).coerceAtLeast(0L)
-
-    /** Where the muted tail starts so it can be nudged level with the session player. */
-    fun tailStartPositionMs(alignStartMs: Long, currentPositionMs: Long): Long =
-        maxOf(alignStartMs, currentPositionMs.coerceAtLeast(0L)) + HEAD_START_MS
-
-    /** First position the aligned tail may take over: just before the fade starts. */
-    fun earliestHandoffPositionMs(fadeStartMs: Long, fadeMs: Long): Long {
-        val early = minOf(HANDOFF_EARLY_MS, (fadeMs / 2).coerceAtLeast(0L))
-        return (fadeStartMs - early).coerceAtLeast(0L)
-    }
-
-    /** Last position the tail may take over and still leave a useful fade. */
-    fun latestHandoffPositionMs(durationMs: Long, fadeMs: Long): Long {
-        val minFade = minOf(fadeMs, MIN_OUT_MS)
-        return (durationMs - minFade).coerceAtLeast(0L)
-    }
-
-    /**
-     * Muted tail speed while it lines up: a tail [deltaMs] ahead of the
-     * session player slows down, one behind speeds up, by what closes the gap
-     * over [NUDGE_HORIZON_MS] (clamped to [MAX_NUDGE]).
-     */
-    fun nudgedSpeed(baseSpeed: Float, deltaMs: Long): Float {
-        if (abs(deltaMs) <= ALIGN_TOLERANCE_MS) return baseSpeed
-        val correction = (-deltaMs / NUDGE_HORIZON_MS).coerceIn(-MAX_NUDGE, MAX_NUDGE)
-        return baseSpeed * (1f + correction)
-    }
-
-    fun isAligned(deltaMs: Long, toleranceMs: Long = ALIGN_TOLERANCE_MS): Boolean =
-        abs(deltaMs) <= toleranceMs
-
     /**
      * Global transition rules: crossfade above Off replaces both gapless and
      * the short gap. When crossfade is Off and gapless is Off, Media3 pauses
@@ -172,7 +191,7 @@ object CrossfadeLogic {
         repeatOne: Boolean,
     ): Boolean = !gaplessActive && fadeMs <= 0L && hasNext && !repeatOne
 
-    /** Fade-out progress of the session player's own tail during a fallback fade. */
+    /** Fade-out progress of a deck tail when a manual fade is used. */
     fun positionProgress(positionMs: Long, startMs: Long, endMs: Long): Float {
         val span = endMs - startMs
         if (span <= 0L) return 1f
@@ -182,8 +201,7 @@ object CrossfadeLogic {
 
 /**
  * Extends a coarse player position reading between updates. ExoPlayer refreshes
- * the position it reports in steps of up to ~250 ms on some devices; comparing
- * two players without extending their readings would make alignment jumpy.
+ * the position it reports in steps of up to ~250 ms on some devices.
  */
 class PositionAnchor {
     private var lastPositionMs = Long.MIN_VALUE

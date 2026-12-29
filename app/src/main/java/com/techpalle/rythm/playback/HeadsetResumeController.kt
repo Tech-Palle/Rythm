@@ -20,10 +20,12 @@ import com.techpalle.rythm.domain.HeadsetResumeLogic
  */
 class HeadsetResumeController(
     private val context: Context,
-    private val player: Player,
+    private val playerProvider: () -> Player,
     private val audioManager: AudioManager,
     private val isEnabled: () -> Boolean,
 ) {
+    private val player: Player get() = playerProvider()
+    private var attachedPlayer: Player? = null
     private var registered = false
     private var pausedByOutputDisconnect = false
     private var userInitiatedPause = false
@@ -82,7 +84,19 @@ class HeadsetResumeController(
             context.registerReceiver(noisyReceiver, filter)
         }
         audioManager.registerAudioDeviceCallback(deviceCallback, null)
+        attachedPlayer = player
         player.addListener(listener)
+    }
+
+    /** Re-binds the play/pause listener after the MediaSession player swaps decks. */
+    fun onActivePlayerChanged() {
+        if (!registered) return
+        val previous = attachedPlayer
+        val current = player
+        if (previous === current) return
+        previous?.removeListener(listener)
+        current.addListener(listener)
+        attachedPlayer = current
     }
 
     fun release() {
@@ -90,7 +104,8 @@ class HeadsetResumeController(
         registered = false
         runCatching { context.unregisterReceiver(noisyReceiver) }
         runCatching { audioManager.unregisterAudioDeviceCallback(deviceCallback) }
-        player.removeListener(listener)
+        attachedPlayer?.removeListener(listener)
+        attachedPlayer = null
     }
 
     private fun maybeResume() {

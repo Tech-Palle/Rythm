@@ -6,7 +6,6 @@ package com.techpalle.rythm.playback
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -16,103 +15,69 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.techpalle.rythm.domain.CrossfadeLogic
-import com.techpalle.rythm.domain.PositionAnchor
+import com.techpalle.rythm.domain.CrossfadePhase
+import com.techpalle.rythm.domain.CrossfadeStateMachine
 import com.techpalle.rythm.domain.RepeatMode
-import kotlin.math.abs
 
 /**
- * Owns the transition audio effects layered on top of the main (MediaSession)
- * player:
+ * Dual-deck crossfade engine.
  *
- *  - **Gapless** (crossfade Off, gapless On): the main ExoPlayer playlist
- *    advances natively with encoder delay/padding trim. This controller never
- *    touches volume, position or the timeline at the boundary.
- *  - **Crossfade** (crossfade above Off, overrides gapless): shortly before
- *    the current track ends, the muted outgoing tail is preloaded and aligned
- *    with the main player by nudging its speed. The moment the two positions
- *    match, the tail takes over the outgoing audio at full volume and the main
- *    player moves on to the incoming track. Both tracks then use a single
- *    equal-power S-curve (outgoing to silence, incoming from silence). A
- *    short overlap handoff at matched position avoids the repeat/skip that
- *    caused the audible glitch at the boundary. When no aligned tail can take
- *    over, the main player fades its own tail out and the next track fades in
- *    quickly after the natural boundary: no hard cut.
- *  - **Gap** (crossfade Off, gapless Off): Media3 pauses at the end of each
- *    item and the next one starts after [CrossfadeLogic.GAP_MS], so the gap
- *    is silence between tracks and never cuts the start of the next song.
+ * The deck bound to the MediaSession ("main") always plays the outgoing track
+ * and keeps running untouched until the fade has completed. A second "standby"
+ * deck preloads the next queue item well before the boundary; when the fade
+ * window opens both decks play simultaneously. Gain envelopes are applied by
+ * each deck's [GainAutomationAudioProcessor] in the decoded sample clock, so
+ * there is no timer writing player volumes. When the outgoing ramp reaches
+ * silence the standby deck is promoted to the session player via
+ * [onSwapSessionPlayer] and the old main becomes the next standby.
  *
- * All state changes happen on the main thread. Base volume changes from the
- * sleep timer are tracked so envelopes never overwrite them.
+ * All state changes happen on the main thread. Pause/resume, seeks, skips,
+ * queue edits, volume/mute, incoming failures, buffering and audio-focus
+ * pauses are routed through the explicit [CrossfadeStateMachine]; stale
+ * callbacks are ignored by transition id and target validation.
  */
 @OptIn(UnstableApi::class)
 class CrossfadeController(
-    private val mainPlayer: ExoPlayer,
-    private val fadePlayer: ExoPlayer,
+    mainPlayer: ExoPlayer,
+    standbyPlayer: ExoPlayer,
+    mainGain: GainAutomationAudioProcessor,
+    standbyGain: GainAutomationAudioProcessor,
+    private val onSwapSessionPlayer: (old: ExoPlayer, new: ExoPlayer) -> Unit,
     private val handler: Handler = Handler(Looper.getMainLooper()),
-    private val tickMs: Long = 25L,
-    private val idlePollMs: Long = 250L,
-    private val ownAdvanceGraceMs: Long = 1_500L,
-    private val clock: () -> Long = { SystemClock.elapsedRealtime() },
+    private val idlePollMs: Long = 500L,
 ) {
-    private enum class Stage { IDLE, PREPARED, ALIGNING, FADING, THROUGH, THROUGH_IN }
+    private var mainPlayer: ExoPlayer = mainPlayer
+    private var standbyPlayer: ExoPlayer = standbyPlayer
+    private var mainGain: GainAutomationAudioProcessor = mainGain
+    private var standbyGain: GainAutomationAudioProcessor = standbyGain
+
+    private data class TargetKey(
+        val mainIndex: Int,
+        val mainItem: MediaItem,
+        val targetIndex: Int,
+        val targetItem: MediaItem,
+    )
+
+    val state = CrossfadeStateMachine()
 
     private var fadeMs = 0L
     private var gapless = true
+    private var released = false
+    private var standbyListenerSuppressed = false
 
-    private var stage = Stage.IDLE
+    private var preparedKey: TargetKey? = null
+    private var activeKey: TargetKey? = null
+    private var activePlan: CrossfadeLogic.DualFadePlan? = null
+    private var failedKey: TargetKey? = null
 
-    // Current song and planned transition
-    private var mediaId: String? = null
-    private var mediaIndex = -1
-    private var trackDurationMs = 0L
-    private var fadeStartMs = 0L
-    private var latestHandoffMs = 0L
-    private var targetIndex = -1
-    private var targetMediaId: String? = null
-    private var repeatOne = false
-    private var failedMediaId: String? = null
-
-    // Preloaded outgoing tail
-    private var tailPrepared = false
-    private var tailReady = false
-    private var tailPlayingForAlign = false
-    private var preparedMediaId: String? = null
-    private var preparedIndex = -1
-    private var preparedStartMs = -1L
-
-    // Own handoff seek tracking
-    private var ownAdvancePending = false
-    private var ownDiscontinuitySeen = false
-    private var ownTransitionSeen = false
-    private var ownAdvanceAtMs = 0L
-    private var ownTargetIndex = -1
-    private var ownTargetMediaId: String? = null
-    private var incomingMediaId: String? = null
-
-    // Fade clocks (wall clock; the incoming clock runs only while the session plays)
-    private var outClockMs = 1L
-    private var outBeganAtMs = 0L
-    private var inClockMs = 1L
-    private var inElapsedMs = 0L
-    private var inRunningSinceMs: Long? = null
-    private var fadeFrameCount = 0
-
-    private var throughStartPosMs = 0L
-    private var throughEndPosMs = 0L
-
-    // Gap between tracks (gapless off and crossfade off)
     private var gapArmed = false
     private var gapWaiting = false
+    private var checkScheduled = false
 
-    private var monitorScheduled = false
-    private var alignScheduled = false
-    private var fadeScheduled = false
-
-    private val mainAnchor = PositionAnchor()
-    private val tailAnchor = PositionAnchor()
-
-    private var baseVolume = 1f
-    private val selfAppliedVolumes = ArrayDeque<Float>()
+    private val checkRunnable = Runnable {
+        checkScheduled = false
+        checkNow()
+    }
 
     private val gapResume = Runnable {
         if (!gapWaiting) return@Runnable
@@ -122,53 +87,113 @@ class CrossfadeController(
             mainPlayer.playbackState != Player.STATE_IDLE &&
             mainPlayer.playbackState != Player.STATE_ENDED &&
             !mainPlayer.playWhenReady
-        Log.d(
-            TAG,
-            "gapEnd continue=$canContinue index=${mainPlayer.currentMediaItemIndex} " +
-                "state=${mainPlayer.playbackState}",
-        )
+        Log.d(TAG, "gapEnd continue=$canContinue index=${mainPlayer.currentMediaItemIndex}")
         if (canContinue) mainPlayer.play()
     }
 
-    private val monitorTick = Runnable { monitorScheduled = false; monitorStep() }
-    private val alignTick = Runnable { alignScheduled = false; alignStep() }
-    private val fadeTick = Runnable { fadeScheduled = false; fadeStep() }
+    // ---- Player.Listener for the active (MediaSession) deck ---------------
 
-    private val tailListener = object : Player.Listener {
+    private val mainListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            onPlaybackChanged(isPlaying)
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            onPlayWhenReadyChangedInternal(playWhenReady, reason)
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (tailPrepared && playbackState == Player.STATE_READY) {
-                tailReady = true
-                Log.d(TAG, "tailReady id=$preparedMediaId index=$preparedIndex start=$preparedStartMs")
+            onPlaybackStateChangedInternal(playbackState)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            onMediaItemTransitionInternal(reason)
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            onDiscontinuityInternal(reason, oldPosition.mediaItemIndex, newPosition.mediaItemIndex)
+        }
+
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            onTimelineChangedInternal(reason)
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            onRepeatModeChangedInternal()
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            onShuffleModeChangedInternal()
+        }
+
+        override fun onVolumeChanged(volume: Float) {
+            onVolumeChangedInternal(volume)
+        }
+
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            if (standbyPlayer.mediaItemCount > 0 &&
+                standbyPlayer.playbackParameters != playbackParameters
+            ) {
+                standbyPlayer.playbackParameters = playbackParameters
             }
-            if (playbackState == Player.STATE_ENDED) {
-                when (stage) {
-                    Stage.ALIGNING -> startThrough("tail ended while aligning")
-                    Stage.FADING -> {
-                        Log.d(TAG, "tail ended during fade")
-                        releaseTail()
-                    }
-                    else -> Unit
-                }
+        }
+    }
+
+    // ---- Player.Listener for the standby (incoming) deck ------------------
+
+    private val standbyListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            onStandbyPlaybackStateChanged(playbackState)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (standbyListenerSuppressed) return
+            val key = activeKey ?: return
+            if (state.phase != CrossfadePhase.FADING &&
+                state.phase != CrossfadePhase.TRANSITION_SCHEDULED
+            ) {
+                return
+            }
+            if (standbyPlayer.currentMediaItemIndex != key.targetIndex ||
+                standbyPlayer.currentMediaItem != key.targetItem
+            ) {
+                markFailed(key)
+                abortActive("incoming item changed during transition", scheduleNext = false)
             }
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val id = preparedMediaId ?: mediaId
-            Log.d(TAG, "tail error code=${error.errorCodeName} id=$id stage=$stage")
-            if (id != null) failedMediaId = id
-            when (stage) {
-                Stage.ALIGNING -> startThrough("tail error")
-                Stage.FADING -> releaseTail()
-                else -> {
-                    releaseTail()
-                    scheduleMonitor(tickMs)
-                }
+            if (standbyListenerSuppressed) return
+            Log.d(
+                TAG,
+                "standby error code=${error.errorCodeName} phase=${state.phase} " +
+                    "id=${state.transitionId}",
+            )
+            preparedKey?.let(::markFailed) ?: activeKey?.let(::markFailed)
+            abortActive("incoming load failed: ${error.errorCodeName}", scheduleNext = false)
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (standbyListenerSuppressed) return
+            // A slide to false while fading without our pause means the
+            // incoming deck stopped on its own; recover the outgoing deck.
+            if (!playWhenReady &&
+                state.phase == CrossfadePhase.FADING &&
+                mainPlayer.isPlaying &&
+                reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
+            ) {
+                abortActive("incoming stopped during fade", scheduleNext = false)
             }
         }
     }
 
     init {
-        fadePlayer.addListener(tailListener)
+        mainPlayer.addListener(mainListener)
+        standbyPlayer.addListener(standbyListener)
     }
 
     // ---- Settings --------------------------------------------------------
@@ -190,758 +215,884 @@ class CrossfadeController(
             updateGapPolicy()
             return
         }
-        Log.d(TAG, "setFadeSeconds $seconds (was ${fadeMs}ms)")
+        Log.d(TAG, "setFadeSeconds $seconds (was ${fadeMs}ms phase=${state.phase})")
         fadeMs = nextMs
-        failedMediaId = null
-        cancelTransition("fade setting changed")
-        if (fadeMs > 0L) cancelGapWait(resume = true)
+        failedKey = null
+        when (state.phase) {
+            // An audible fade keeps its frozen plan (no mid-ramp gain jump);
+            // the new duration applies to every later transition.
+            CrossfadePhase.FADING, CrossfadePhase.COMPLETING -> Unit
+            else -> if (state.isActive) {
+                abortActive("fade setting changed", scheduleNext = false)
+            }
+        }
+        if (fadeMs <= 0L) {
+            if (state.isActive) abortActive("crossfade disabled", scheduleNext = false)
+            mainGain.clearSchedule()
+            clearStandbyIfIdle()
+        } else {
+            cancelGapWait(resume = true)
+        }
         updateGapPolicy()
-        if (fadeMs > 0L && mainPlayer.isPlaying && mainPlayer.playWhenReady) scheduleMonitor(0)
+        if (fadeMs > 0L) scheduleCheck(0)
     }
 
-    // ---- Engine callbacks ------------------------------------------------
+    // ---- Engine callbacks for the active deck ----------------------------
 
     fun onPlaybackChanged(isPlaying: Boolean) {
-        Log.d(TAG, "onPlaybackChanged isPlaying=$isPlaying stage=$stage")
-        when (stage) {
-            Stage.ALIGNING -> {
-                if (isPlaying) {
-                    if (!tailPlayingForAlign) {
-                        fadePlayer.playbackParameters = PlaybackParameters(mainPlayer.playbackParameters.speed)
-                        fadePlayer.play()
-                        tailPlayingForAlign = true
-                    }
-                    scheduleAlign(0)
+        Log.d(TAG, "onPlaybackChanged isPlaying=$isPlaying phase=${state.phase}")
+        if (state.phase == CrossfadePhase.FADING) {
+            if (isPlaying) {
+                ensureStandbyPlaying()
+                scheduleCheck(0)
+            } else {
+                val plan = activePlan
+                if (plan != null && mainPlayer.currentPosition >= plan.fadeEndPositionMs) {
+                    checkFading()
                 } else {
-                    if (tailPlayingForAlign) {
-                        runCatching { fadePlayer.pause() }
-                        tailPlayingForAlign = false
-                    }
-                    stopAlign()
+                    runCatching { if (standbyPlayer.playWhenReady) standbyPlayer.pause() }
                 }
             }
-            Stage.FADING -> {
-                if (isPlaying) {
-                    startIncomingClockIfNeeded()
-                    scheduleFade(0)
-                } else {
-                    stopIncomingClock()
-                    scheduleFade(tickMs)
-                }
-            }
-            Stage.THROUGH, Stage.THROUGH_IN -> if (isPlaying) scheduleFade(0)
-            Stage.IDLE -> if (isPlaying && fadeMs > 0L) scheduleMonitor(0)
-            Stage.PREPARED -> if (isPlaying) scheduleMonitor(0)
+        } else if (isPlaying) {
+            scheduleCheck(0)
         }
     }
 
     fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-        Log.d(
-            TAG,
-            "onPlayWhenReadyChanged playWhenReady=$playWhenReady reason=$reason " +
-                "stage=$stage gapWaiting=$gapWaiting",
-        )
-        if (!playWhenReady) {
-            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
-                val shouldGap = CrossfadeLogic.gapPauseAtEnd(
-                    gaplessActive = gapless,
-                    fadeMs = fadeMs,
-                    hasNext = hasNextTransition(),
-                    repeatOne = mainPlayer.repeatMode == Player.REPEAT_MODE_ONE,
-                )
-                if (stage == Stage.IDLE && shouldGap) {
-                    startGapWait()
-                } else if (hasNextTransition() &&
-                    mainPlayer.playbackState != Player.STATE_ENDED &&
-                    mainPlayer.playbackState != Player.STATE_IDLE
-                ) {
-                    // Paused at an item end with no gap required (repeat-one or a race): keep going.
-                    handler.post {
-                        if (!mainPlayer.playWhenReady &&
-                            mainPlayer.playbackState != Player.STATE_ENDED &&
-                            mainPlayer.playbackState != Player.STATE_IDLE
-                        ) {
-                            mainPlayer.play()
-                        }
-                    }
-                }
-                return
-            }
-            cancelGapWait(resume = false)
-            cancelTransition("playWhenReady=false reason=$reason")
-        } else {
-            cancelGapWait(resume = false)
-            if ((stage == Stage.IDLE || stage == Stage.PREPARED) && fadeMs > 0L && mainPlayer.isPlaying) {
-                scheduleMonitor(0)
-            }
-        }
+        onPlayWhenReadyChangedInternal(playWhenReady, reason)
     }
 
     fun onVolumeChanged(volume: Float) {
-        val v = volume.coerceIn(0f, 1f)
-        val idx = selfAppliedVolumes.indexOfFirst { abs(it - v) <= 0.0001f }
-        if (idx >= 0) {
-            repeat(idx + 1) { selfAppliedVolumes.removeFirst() }
-            return
-        }
-        if (selfAppliedVolumes.isNotEmpty()) selfAppliedVolumes.clear()
-        Log.d(TAG, "external volume=$v (was $baseVolume, stage=$stage)")
-        baseVolume = v
-        if (stage == Stage.THROUGH || stage == Stage.THROUGH_IN) {
-            handler.post { scheduleFade(0) }
-        }
+        onVolumeChangedInternal(volume)
     }
 
-    /**
-     * Engine callback for position discontinuities. Returns true when the
-     * discontinuity was caused by this controller's own crossfade handoff.
-     */
     fun onDiscontinuity(reason: Int, oldIndex: Int, newIndex: Int): Boolean {
-        if (stage == Stage.FADING) {
-            if (consumeOwnDiscontinuity(reason, newIndex)) {
-                Log.d(TAG, "own handoff discontinuity reason=$reason old=$oldIndex new=$newIndex")
-                return true
-            }
-            endTransition("discontinuity reason=$reason old=$oldIndex new=$newIndex")
-            return false
-        }
-        if (stage != Stage.IDLE) {
-            endTransition("discontinuity reason=$reason old=$oldIndex new=$newIndex")
-            return false
-        }
-        if (gapWaiting && reason == Player.DISCONTINUITY_REASON_SEEK) {
-            cancelGapWait(resume = false)
-        }
-        if (tailPrepared || preparedMediaId != null) releaseTail()
-        updateGapPolicy()
-        scheduleMonitor(0)
-        return false
+        return onDiscontinuityInternal(reason, oldIndex, newIndex)
     }
 
     fun onMediaItemTransition(reason: Int) {
-        val index = mainPlayer.currentMediaItemIndex
-        val id = mainPlayer.currentMediaItem?.mediaId
-        Log.d(
-            TAG,
-            "onMediaItemTransition reason=$reason index=$index id=$id stage=$stage " +
-                "gapWaiting=$gapWaiting",
-        )
-        if (gapWaiting) cancelGapWait(resume = false)
-        when (stage) {
-            Stage.FADING -> {
-                if (consumeOwnTransition(reason, index)) {
-                    incomingMediaId = id
-                    return
-                }
-                endTransition("transition reason=$reason index=$index")
-            }
-            Stage.THROUGH -> {
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
-                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
-                ) {
-                    startQuickFadeIn()
-                } else {
-                    endTransition("transition during fade-out reason=$reason")
-                }
-            }
-            Stage.THROUGH_IN, Stage.ALIGNING, Stage.PREPARED -> {
-                endTransition("transition reason=$reason index=$index")
-            }
-            Stage.IDLE -> {
-                if (tailPrepared || preparedMediaId != null) releaseTail()
-                updateGapPolicy()
-                if (fadeMs > 0L) scheduleMonitor(0)
-            }
-        }
+        onMediaItemTransitionInternal(reason)
     }
 
     fun onTimelineChanged(reason: Int) {
-        if (stage == Stage.ALIGNING && reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
-            endTransition("playlist changed while aligning")
-            return
-        }
-        if (stage == Stage.FADING || stage == Stage.THROUGH || stage == Stage.THROUGH_IN) {
-            if (mainPlayer.mediaItemCount == 0) {
-                endTransition("queue emptied")
-                return
-            }
-            if (stage == Stage.FADING && incomingMediaId != null &&
-                mainPlayer.currentMediaItem?.mediaId != incomingMediaId
-            ) {
-                endTransition("current item changed during fade")
-            }
-            return
-        }
-        if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
-        if (stage == Stage.PREPARED) {
-            val item = mainPlayer.currentMediaItem
-            val index = mainPlayer.currentMediaItemIndex
-            if (item == null || item.mediaId != preparedMediaId || index != preparedIndex) {
-                endTransition("playlist changed while preparing")
-            }
-        }
-        if (mainPlayer.mediaItemCount == 0) cancelGapWait(resume = false)
-        updateGapPolicy()
-        if (fadeMs > 0L) scheduleMonitor(0)
+        onTimelineChangedInternal(reason)
     }
 
     fun onRepeatModeChanged() {
-        Log.d(TAG, "onRepeatModeChanged mode=${mainPlayer.repeatMode} stage=$stage")
-        updateGapPolicy()
-        if (stage == Stage.IDLE || stage == Stage.PREPARED) scheduleMonitor(0)
+        onRepeatModeChangedInternal()
+    }
+
+    fun onShuffleModeChanged() {
+        onShuffleModeChangedInternal()
     }
 
     fun onPlaybackStateChanged(playbackState: Int) {
-        when (playbackState) {
-            Player.STATE_IDLE -> {
-                cancelGapWait(resume = false)
-                if (stage != Stage.IDLE) endTransition("player idle")
-            }
-            Player.STATE_ENDED -> {
-                cancelGapWait(resume = false)
-                if (stage != Stage.IDLE) endTransition("playback ended")
-                updateGapPolicy()
-            }
-            Player.STATE_READY -> {
-                if ((stage == Stage.IDLE || stage == Stage.PREPARED) &&
-                    fadeMs > 0L && mainPlayer.playWhenReady
-                ) {
-                    scheduleMonitor(0)
-                }
-            }
+        onPlaybackStateChangedInternal(playbackState)
+    }
+
+    fun onPlaybackParametersChanged(parameters: PlaybackParameters) {
+        if (standbyPlayer.mediaItemCount > 0 &&
+            standbyPlayer.playbackParameters != parameters
+        ) {
+            standbyPlayer.playbackParameters = parameters
         }
     }
 
     fun release() {
-        stopMonitor()
-        stopAlign()
-        stopFade()
+        if (released) return
+        released = true
+        cancelCheck()
         handler.removeCallbacks(gapResume)
         gapWaiting = false
-        runCatching { mainPlayer.pauseAtEndOfMediaItems = false }
-        releaseTail()
-        fadePlayer.removeListener(tailListener)
-        handler.removeCallbacksAndMessages(null)
-    }
-
-    // ---- Monitor (schedules preload, alignment and gap policy) -----------
-
-    private fun scheduleMonitor(delayMs: Long = 0L) {
-        if (monitorScheduled || fadeMs <= 0L) return
-        if (stage != Stage.IDLE && stage != Stage.PREPARED) return
-        if (!mainPlayer.playWhenReady) return
-        monitorScheduled = true
-        handler.postDelayed(monitorTick, delayMs.coerceAtLeast(8L))
-    }
-
-    private fun stopMonitor() {
-        monitorScheduled = false
-        handler.removeCallbacks(monitorTick)
-    }
-
-    private fun nextTargetIndex(): Int {
-        val repeat = when (mainPlayer.repeatMode) {
-            Player.REPEAT_MODE_ALL -> RepeatMode.ALL
-            Player.REPEAT_MODE_ONE -> RepeatMode.ONE
-            else -> RepeatMode.OFF
-        }
-        return CrossfadeLogic.nextTransitionIndex(
-            currentIndex = mainPlayer.currentMediaItemIndex,
-            itemCount = mainPlayer.mediaItemCount,
-            repeatMode = repeat,
-        )
-    }
-
-    private fun hasNextTransition(): Boolean = nextTargetIndex() >= 0
-
-    private fun monitorStep() {
-        if (fadeMs <= 0L || (stage != Stage.IDLE && stage != Stage.PREPARED)) return
-        if (!mainPlayer.playWhenReady) return
-        if (!mainPlayer.isPlaying) {
-            scheduleMonitor(tickMs)
-            return
-        }
-        val item = mainPlayer.currentMediaItem
-        val index = mainPlayer.currentMediaItemIndex
-        val duration = mainPlayer.duration
-        val position = mainPlayer.currentPosition
-        val target = nextTargetIndex()
-        if (item == null || target < 0 || duration == C.TIME_UNSET || duration <= 0L ||
-            !CrossfadeLogic.canStartFade(duration, fadeMs, hasNext = true, playWhenReady = true)
-        ) {
-            if (tailPrepared || preparedMediaId != null) releaseTail()
-            if (stage == Stage.PREPARED) stage = Stage.IDLE
-            scheduleMonitor(idlePollMs)
-            return
-        }
-        if (mediaId != item.mediaId || mediaIndex != index) {
-            if (stage != Stage.IDLE) releaseTail()
-            stage = Stage.IDLE
-            mediaId = item.mediaId
-            mediaIndex = index
-            failedMediaId = null
-        }
-        trackDurationMs = duration
-        fadeStartMs = CrossfadeLogic.fadeStartPositionMs(duration, fadeMs)
-        latestHandoffMs = CrossfadeLogic.latestHandoffPositionMs(duration, fadeMs)
-        targetIndex = target
-        targetMediaId = mainPlayer.getMediaItemAt(target).mediaId
-        repeatOne = mainPlayer.repeatMode == Player.REPEAT_MODE_ONE
-        if (position >= fadeStartMs) {
-            startThrough("fade window reached without an aligned tail")
-            return
-        }
-        val alignStart = CrossfadeLogic.alignStartPositionMs(fadeStartMs)
-        val prepareStart = CrossfadeLogic.prepareStartPositionMs(alignStart)
-        if (preparedMediaId != item.mediaId || preparedIndex != index) {
-            if (failedMediaId != item.mediaId && position >= prepareStart) {
-                prepareTail(item, index, CrossfadeLogic.tailStartPositionMs(alignStart, position))
-            }
-        }
-        if (stage == Stage.PREPARED && tailReady && position >= alignStart) {
-            beginAlign()
-            return
-        }
-        val delay = when {
-            position >= alignStart -> tickMs
-            position >= prepareStart -> minOf(idlePollMs, alignStart - position).coerceAtLeast(8L)
-            else -> minOf(idlePollMs, prepareStart - position).coerceAtLeast(8L)
-        }
-        scheduleMonitor(delay)
-    }
-
-    // ---- Outgoing tail preload and alignment ------------------------------
-
-    private fun prepareTail(item: MediaItem, index: Int, startMs: Long) {
-        Log.d(TAG, "prepareTail id=${item.mediaId} index=$index start=$startMs")
-        releaseTail()
-        preparedMediaId = item.mediaId
-        preparedIndex = index
-        preparedStartMs = startMs
+        gapArmed = false
         runCatching {
-            fadePlayer.setMediaItem(item, startMs)
-            fadePlayer.volume = 0f
-            fadePlayer.playbackParameters = PlaybackParameters(mainPlayer.playbackParameters.speed)
-            fadePlayer.prepare()
-            tailPrepared = true
-            tailReady = false
-            tailPlayingForAlign = false
-            stage = Stage.PREPARED
-        }.onFailure {
-            Log.d(TAG, "prepareTail failed: ${it.message}")
-            failedMediaId = item.mediaId
-            releaseTail()
-            stage = Stage.IDLE
+            mainGain.clearSchedule()
+            standbyGain.clearSchedule()
+            mainPlayer.pauseAtEndOfMediaItems = false
+            standbyPlayer.pauseAtEndOfMediaItems = false
+            mainPlayer.removeListener(mainListener)
+            standbyPlayer.removeListener(standbyListener)
         }
     }
 
-    private fun beginAlign() {
-        val item = mainPlayer.currentMediaItem ?: return
-        if (stage != Stage.PREPARED || !tailReady || !mainPlayer.playWhenReady) return
-        stopMonitor()
-        stage = Stage.ALIGNING
-        mediaId = item.mediaId
-        mediaIndex = mainPlayer.currentMediaItemIndex
-        trackDurationMs = mainPlayer.duration
-        fadeStartMs = CrossfadeLogic.fadeStartPositionMs(trackDurationMs, fadeMs)
-        latestHandoffMs = CrossfadeLogic.latestHandoffPositionMs(trackDurationMs, fadeMs)
-        repeatOne = mainPlayer.repeatMode == Player.REPEAT_MODE_ONE
-        targetIndex = nextTargetIndex()
-        targetMediaId = if (targetIndex in 0 until mainPlayer.mediaItemCount) {
-            mainPlayer.getMediaItemAt(targetIndex).mediaId
-        } else {
-            null
-        }
-        val speed = mainPlayer.playbackParameters.speed
-        val now = clock()
-        mainAnchor.reset()
-        tailAnchor.reset()
-        mainAnchor.estimate(mainPlayer.currentPosition, now, speed)
-        tailAnchor.estimate(fadePlayer.currentPosition, now, speed)
-        fadePlayer.volume = 0f
-        fadePlayer.playbackParameters = PlaybackParameters(speed)
-        fadePlayer.play()
-        tailPlayingForAlign = true
+    // ---- Internal engine callbacks ---------------------------------------
+
+    private fun onPlayWhenReadyChangedInternal(playWhenReady: Boolean, reason: Int) {
         Log.d(
             TAG,
-            "beginAlign id=${item.mediaId} mainPos=${mainPlayer.currentPosition} " +
-                "tailPos=${fadePlayer.currentPosition} fadeStart=$fadeStartMs latest=$latestHandoffMs",
+            "onPlayWhenReadyChanged pwr=$playWhenReady reason=$reason phase=${state.phase} " +
+                "gapWaiting=$gapWaiting",
         )
-        scheduleAlign(0)
-    }
-
-    private fun scheduleAlign(delayMs: Long = tickMs) {
-        if (alignScheduled || stage != Stage.ALIGNING) return
-        alignScheduled = true
-        handler.postDelayed(alignTick, delayMs.coerceAtLeast(1L))
-    }
-
-    private fun stopAlign() {
-        alignScheduled = false
-        handler.removeCallbacks(alignTick)
-    }
-
-    private fun alignStep() {
-        if (stage != Stage.ALIGNING) return
-        if (!mainPlayer.playWhenReady) {
-            endTransition("align playWhenReady=false")
+        if (playWhenReady) {
+            cancelGapWait(resume = false)
+            if (fadeMs > 0L) scheduleCheck(0)
             return
         }
-        if (fadePlayer.playbackState == Player.STATE_ENDED) {
-            startThrough("tail ended while aligning")
-            return
-        }
-        val item = mainPlayer.currentMediaItem
-        if (item == null || item.mediaId != mediaId || mainPlayer.currentMediaItemIndex != mediaIndex) {
-            endTransition("song changed while aligning")
-            return
-        }
-        val now = clock()
-        val speed = mainPlayer.playbackParameters.speed
-        val mainPos = mainAnchor.estimate(mainPlayer.currentPosition, now, speed)
-        val tailSpeed = fadePlayer.playbackParameters.speed
-        val tailPos = tailAnchor.estimate(fadePlayer.currentPosition, now, tailSpeed)
-        if (!mainPlayer.isPlaying) {
-            if (tailPlayingForAlign) {
-                runCatching { fadePlayer.pause() }
-                tailPlayingForAlign = false
-            }
-            stopAlign()
-            return
-        }
-        if (!tailPlayingForAlign) {
-            fadePlayer.playbackParameters = PlaybackParameters(speed)
-            fadePlayer.play()
-            tailPlayingForAlign = true
-        }
-        if (trackDurationMs <= mainPos) {
-            startThrough("song ended while aligning")
-            return
-        }
-        val delta = tailPos - mainPos
-        val earliest = CrossfadeLogic.earliestHandoffPositionMs(fadeStartMs, fadeMs)
-        if (CrossfadeLogic.isAligned(delta) && mainPos >= earliest) {
-            handOff(mainPos, delta)
-            return
-        }
-        if (mainPos >= latestHandoffMs) {
-            if (CrossfadeLogic.isAligned(delta, CrossfadeLogic.LATE_ALIGN_TOLERANCE_MS)) {
-                handOff(mainPos, delta)
-            } else {
-                startThrough("tail could not align in time")
-            }
-            return
-        }
-        val nudged = CrossfadeLogic.nudgedSpeed(speed, delta)
-        if (abs(fadePlayer.playbackParameters.speed - nudged) > 0.001f) {
-            fadePlayer.playbackParameters = PlaybackParameters(nudged)
-        }
-        scheduleAlign(tickMs)
-    }
-
-    /**
-     * The tail is level with the session player, so the song changes hands
-     * without a repeat or a skip: the tail keeps the outgoing song at full
-     * volume while the session player goes muted to the next item.
-     */
-    private fun handOff(mainPosMs: Long, deltaMs: Long) {
-        if (stage != Stage.ALIGNING) return
-        val speed = mainPlayer.playbackParameters.speed
-        val remainingAudioMs = ((trackDurationMs - mainPosMs) / speed).toLong().coerceAtLeast(1L)
-        outClockMs = remainingAudioMs.coerceAtMost(fadeMs).coerceAtLeast(1L)
-        inClockMs = fadeMs.coerceAtLeast(1L)
-        val now = clock()
-        baseVolume = mainPlayer.volume.coerceIn(0f, 1f)
-        selfAppliedVolumes.clear()
-        cancelGapWait(resume = false)
-        stopMonitor()
-        stopAlign()
-        stopFade()
-        fadePlayer.playbackParameters = PlaybackParameters(speed)
-        fadePlayer.volume = baseVolume
-        tailPlayingForAlign = true
-        applyMainVolume(0f)
-        ownAdvancePending = true
-        ownDiscontinuitySeen = false
-        ownTransitionSeen = false
-        ownAdvanceAtMs = now
-        ownTargetIndex = targetIndex
-        ownTargetMediaId = targetMediaId
-        incomingMediaId = targetMediaId
-        val target = targetIndex
-        val loop = repeatOne || mainPlayer.repeatMode == Player.REPEAT_MODE_ONE
-        stage = Stage.FADING
-        outBeganAtMs = now
-        inElapsedMs = 0L
-        inRunningSinceMs = if (mainPlayer.isPlaying) now else null
-        fadeFrameCount = 0
-        Log.d(
-            TAG,
-            "handOff id=$mediaId delta=$deltaMs mainPos=$mainPosMs outClock=$outClockMs " +
-                "inClock=$inClockMs target=$target loop=$loop baseVol=$baseVolume",
-        )
-        runCatching {
-            if (loop) {
-                mainPlayer.seekTo(mainPlayer.currentMediaItemIndex, 0L)
-            } else {
-                mainPlayer.seekTo(target, 0L)
-            }
-            mainPlayer.play()
-        }.onFailure {
-            Log.d(TAG, "handOff seek failed: ${it.message}")
-            endTransition("handoff failed")
-            return
-        }
-        scheduleFade(0)
-    }
-
-    // ---- Fade envelope ---------------------------------------------------
-
-    private fun scheduleFade(delayMs: Long = tickMs) {
-        if (fadeScheduled) return
-        if (stage != Stage.FADING && stage != Stage.THROUGH && stage != Stage.THROUGH_IN) return
-        fadeScheduled = true
-        handler.postDelayed(fadeTick, delayMs.coerceAtLeast(1L))
-    }
-
-    private fun stopFade() {
-        fadeScheduled = false
-        handler.removeCallbacks(fadeTick)
-    }
-
-    private fun startIncomingClockIfNeeded() {
-        if (inRunningSinceMs == null) inRunningSinceMs = clock()
-    }
-
-    private fun stopIncomingClock() {
-        val since = inRunningSinceMs ?: return
-        inElapsedMs += (clock() - since).coerceAtLeast(0L)
-        inRunningSinceMs = null
-    }
-
-    private fun incomingElapsedMs(nowMs: Long): Long =
-        inElapsedMs + (inRunningSinceMs?.let { (nowMs - it).coerceAtLeast(0L) } ?: 0L)
-
-    private fun fadeStep() {
-        val now = clock()
-        when (stage) {
-            Stage.FADING -> {
-                val outProgress = CrossfadeLogic.normalizedProgress(now - outBeganAtMs, outClockMs)
-                val inProgress = CrossfadeLogic.normalizedProgress(incomingElapsedMs(now), inClockMs)
-                if (tailPrepared) {
-                    if (outProgress >= 1f || fadePlayer.playbackState == Player.STATE_ENDED) {
-                        Log.d(TAG, "tail done outProgress=$outProgress inProgress=$inProgress")
-                        applyTailVolume(0f)
-                        releaseTail()
-                    } else {
-                        applyTailVolume(baseVolume * CrossfadeLogic.outgoingVolume(outProgress))
-                    }
-                }
-                applyMainVolume(baseVolume * CrossfadeLogic.incomingVolume(inProgress))
-                if (fadeFrameCount % 20 == 0) {
-                    Log.d(
-                        TAG,
-                        "fade out=$outProgress in=$inProgress mainVol=${mainPlayer.volume} " +
-                            "tailVol=${fadePlayer.volume} mainPos=${mainPlayer.currentPosition} " +
-                            "tailPos=${fadePlayer.currentPosition}",
-                    )
-                }
-                fadeFrameCount++
-                if (!tailPrepared && inProgress >= 1f) {
-                    endTransition("fade complete")
-                } else {
-                    scheduleFade(tickMs)
-                }
-            }
-            Stage.THROUGH -> {
-                if (mainPlayer.playbackState == Player.STATE_ENDED) {
-                    endTransition("queue ended during fade-out")
+        if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+            when (state.phase) {
+                CrossfadePhase.FADING -> {
+                    checkFading()
                     return
                 }
-                val progress = CrossfadeLogic.positionProgress(
-                    mainPlayer.currentPosition,
-                    throughStartPosMs,
-                    throughEndPosMs,
-                )
-                applyMainVolume(baseVolume * CrossfadeLogic.outgoingVolume(progress))
-                scheduleFade(tickMs)
+                CrossfadePhase.TRANSITION_SCHEDULED,
+                CrossfadePhase.NEXT_READY,
+                CrossfadePhase.PREPARING_NEXT,
+                -> {
+                    abortActive("outgoing ended during transition", scheduleNext = false)
+                    handler.post {
+                        if (!mainPlayer.playWhenReady &&
+                            mainPlayer.playbackState != Player.STATE_IDLE &&
+                            mainPlayer.playbackState != Player.STATE_ENDED
+                        ) {
+                            mainPlayer.play()
+                        }
+                    }
+                    return
+                }
+                else -> Unit
             }
-            Stage.THROUGH_IN -> {
-                val progress = CrossfadeLogic.normalizedProgress(incomingElapsedMs(now), inClockMs)
-                applyMainVolume(baseVolume * CrossfadeLogic.incomingVolume(progress))
-                if (progress >= 1f) {
-                    endTransition("fade-in complete")
-                } else {
-                    scheduleFade(tickMs)
+            val shouldGap = CrossfadeLogic.gapPauseAtEnd(
+                gaplessActive = gapless,
+                fadeMs = fadeMs,
+                hasNext = hasNextTransition(),
+                repeatOne = mainPlayer.repeatMode == Player.REPEAT_MODE_ONE,
+            )
+            if (state.phase == CrossfadePhase.IDLE && shouldGap) {
+                startGapWait()
+            } else if (fadeMs <= 0L && hasNextTransition() &&
+                mainPlayer.playbackState != Player.STATE_ENDED &&
+                mainPlayer.playbackState != Player.STATE_IDLE
+            ) {
+                handler.post {
+                    if (!mainPlayer.playWhenReady &&
+                        mainPlayer.playbackState != Player.STATE_ENDED &&
+                        mainPlayer.playbackState != Player.STATE_IDLE
+                    ) {
+                        mainPlayer.play()
+                    }
+                }
+            }
+            return
+        }
+        // User/app pause: keep an active transition frozen at its current
+        // media position so resume continues the same plan.
+        cancelGapWait(resume = false)
+    }
+
+    private fun onVolumeChangedInternal(volume: Float) {
+        val v = volume.coerceIn(0f, 1f)
+        if (standbyPlayer.volume != v) standbyPlayer.volume = v
+    }
+
+    private fun onDiscontinuityInternal(reason: Int, oldIndex: Int, newIndex: Int): Boolean {
+        Log.d(
+            TAG,
+            "discontinuity reason=$reason old=$oldIndex new=$newIndex phase=${state.phase}",
+        )
+        if (state.phase == CrossfadePhase.FADING || state.isActive) {
+            abortActive("discontinuity reason=$reason old=$oldIndex new=$newIndex", scheduleNext = false)
+        } else if (preparedKey != null) {
+            releaseStandby()
+        }
+        mainGain.clearSchedule()
+        if (gapWaiting && reason == Player.DISCONTINUITY_REASON_SEEK) {
+            cancelGapWait(resume = false)
+        }
+        failedKey = null
+        updateGapPolicy()
+        if (fadeMs > 0L) scheduleCheck(0)
+        return false
+    }
+
+    private fun onMediaItemTransitionInternal(reason: Int) {
+        Log.d(
+            TAG,
+            "mediaItemTransition reason=$reason index=${mainPlayer.currentMediaItemIndex} " +
+                "phase=${state.phase}",
+        )
+        if (gapWaiting) cancelGapWait(resume = false)
+        if (state.isActive) {
+            abortActive("main item transition reason=$reason", scheduleNext = false)
+        } else if (preparedKey != null) {
+            releaseStandby()
+        }
+        mainGain.clearSchedule()
+        failedKey = null
+        updateGapPolicy()
+        if (fadeMs > 0L) scheduleCheck(0)
+    }
+
+    private fun onTimelineChangedInternal(reason: Int) {
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+            Log.d(
+                TAG,
+                "timeline playlist changed count=${mainPlayer.mediaItemCount} phase=${state.phase}",
+            )
+            if (state.isActive || preparedKey != null) {
+                abortActive("queue modified", scheduleNext = false)
+            }
+            mainGain.clearSchedule()
+            failedKey = null
+            if (gapWaiting && mainPlayer.mediaItemCount == 0) cancelGapWait(resume = false)
+            updateGapPolicy()
+            if (fadeMs > 0L) scheduleCheck(0)
+        } else if (mainPlayer.mediaItemCount == 0) {
+            if (state.isActive || preparedKey != null) {
+                abortActive("queue emptied", scheduleNext = false)
+            }
+            cancelGapWait(resume = false)
+            updateGapPolicy()
+        }
+    }
+
+    private fun onRepeatModeChangedInternal() {
+        Log.d(TAG, "repeatMode=${mainPlayer.repeatMode} phase=${state.phase}")
+        if (state.phase == CrossfadePhase.FADING || state.phase == CrossfadePhase.COMPLETING) {
+            standbyPlayer.repeatMode = mainPlayer.repeatMode
+        } else if (state.isActive) {
+            abortActive("repeat mode changed", scheduleNext = false)
+        }
+        updateGapPolicy()
+        if (fadeMs > 0L) scheduleCheck(0)
+    }
+
+    private fun onShuffleModeChangedInternal() {
+        Log.d(TAG, "shuffle=${mainPlayer.shuffleModeEnabled} phase=${state.phase}")
+        if (state.phase == CrossfadePhase.FADING || state.phase == CrossfadePhase.COMPLETING) {
+            standbyPlayer.shuffleModeEnabled = mainPlayer.shuffleModeEnabled
+        } else if (state.isActive) {
+            abortActive("shuffle mode changed", scheduleNext = false)
+        }
+        if (fadeMs > 0L) scheduleCheck(0)
+    }
+
+    private fun onPlaybackStateChangedInternal(playbackState: Int) {
+        when (playbackState) {
+            Player.STATE_READY -> if (fadeMs > 0L) scheduleCheck(0)
+            Player.STATE_BUFFERING -> {
+                if (state.phase == CrossfadePhase.FADING) {
+                    runCatching { if (standbyPlayer.playWhenReady) standbyPlayer.pause() }
+                }
+            }
+            Player.STATE_ENDED -> {
+                cancelGapWait(resume = false)
+                if (state.phase == CrossfadePhase.FADING) {
+                    checkFading()
+                } else if (state.isActive) {
+                    abortActive("outgoing state ended", scheduleNext = false)
+                }
+                updateGapPolicy()
+            }
+            Player.STATE_IDLE -> {
+                cancelGapWait(resume = false)
+                if (state.phase == CrossfadePhase.FADING) {
+                    checkFading()
+                } else if (state.isActive) {
+                    abortActive("outgoing player idle", scheduleNext = false)
+                }
+                updateGapPolicy()
+            }
+        }
+    }
+
+    private fun onStandbyPlaybackStateChanged(playbackState: Int) {
+        if (standbyListenerSuppressed || released) return
+        Log.d(TAG, "standby state=$playbackState phase=${state.phase} id=${state.transitionId}")
+        if (!state.isActive) return
+        when (state.phase) {
+            CrossfadePhase.PREPARING_NEXT -> when (playbackState) {
+                Player.STATE_READY -> onStandbyReady()
+                Player.STATE_ENDED -> {
+                    preparedKey?.let(::markFailed)
+                    abortActive("incoming ended while preparing", scheduleNext = false)
+                }
+                Player.STATE_IDLE -> {
+                    // stop()/clear during setup is suppressed; an unsolicited
+                    // idle while preparing means the incoming deck failed.
+                    abortActive("incoming idle while preparing", scheduleNext = false)
+                }
+            }
+            CrossfadePhase.NEXT_READY,
+            CrossfadePhase.TRANSITION_SCHEDULED,
+            CrossfadePhase.FADING,
+            -> when (playbackState) {
+                Player.STATE_READY -> Unit
+                Player.STATE_BUFFERING -> {
+                    if (state.phase != CrossfadePhase.NEXT_READY) {
+                        markFailedIfActive()
+                        abortActive("incoming buffering", scheduleNext = false)
+                    }
+                }
+                Player.STATE_ENDED -> {
+                    markFailedIfActive()
+                    abortActive("incoming ended", scheduleNext = false)
+                }
+                Player.STATE_IDLE -> {
+                    markFailedIfActive()
+                    abortActive("incoming idle", scheduleNext = false)
                 }
             }
             else -> Unit
         }
     }
 
-    /**
-     * No aligned tail could carry the song, so the session player fades its
-     * own tail out until the natural boundary. The next song then fades in
-     * over [CrossfadeLogic.QUICK_FADE_IN_MS] when the boundary fires.
-     */
-    private fun startThrough(reason: String) {
-        if (stage == Stage.FADING || stage == Stage.THROUGH_IN) return
-        val pos = mainPlayer.currentPosition
+    private fun onStandbyReady() {
+        if (state.phase != CrossfadePhase.PREPARING_NEXT) return
+        val key = preparedKey
+        if (key == null || !validatePreparedKey(key)) {
+            abortActive("prepared target stale", scheduleNext = true)
+            return
+        }
+        val id = state.transitionId
+        if (!state.markNextReady(id)) return
+        Log.d(TAG, "nextReady id=$id target=${key.targetIndex} item=${key.targetItem.mediaId}")
+        scheduleCheck(0)
+    }
+
+    private fun markFailedIfActive() {
+        val key = activeKey ?: preparedKey
+        if (key != null) markFailed(key)
+    }
+
+    private fun markFailed(key: TargetKey) {
+        failedKey = key
+        Log.d(TAG, "markFailed target=${key.targetIndex} item=${key.targetItem.mediaId}")
+    }
+
+    // ---- Look-ahead scheduler --------------------------------------------
+
+    private fun scheduleCheck(delayMs: Long) {
+        if (released) return
+        handler.removeCallbacks(checkRunnable)
+        checkScheduled = true
+        handler.postDelayed(checkRunnable, delayMs.coerceAtLeast(0L))
+    }
+
+    private fun cancelCheck() {
+        checkScheduled = false
+        handler.removeCallbacks(checkRunnable)
+    }
+
+    private fun checkNow() {
+        if (released) return
+        if (state.phase == CrossfadePhase.COMPLETE || state.phase == CrossfadePhase.ABORTED) {
+            state.acknowledgeTerminal()
+        }
+        when (state.phase) {
+            CrossfadePhase.IDLE -> evaluatePrepare()
+            CrossfadePhase.PREPARING_NEXT -> checkPreparing()
+            CrossfadePhase.NEXT_READY -> checkNextReady()
+            CrossfadePhase.TRANSITION_SCHEDULED -> checkScheduledFadeStart()
+            CrossfadePhase.FADING -> checkFading()
+            else -> Unit
+        }
+    }
+
+    private fun wallDelayMs(mediaRemainingMs: Long): Long {
+        if (mediaRemainingMs <= 0L) return 0L
+        val speed = mainPlayer.playbackParameters.speed.takeIf { it > 0.01f } ?: 1f
+        return (mediaRemainingMs / speed).toLong().coerceAtLeast(1L)
+    }
+
+    private fun nextTargetIndex(): Int {
+        val count = mainPlayer.mediaItemCount
+        if (count <= 0) return -1
+        val index = mainPlayer.currentMediaItemIndex
+        if (index < 0 || index >= count) return -1
+        if (mainPlayer.repeatMode == Player.REPEAT_MODE_ONE) return index
+        val next = mainPlayer.nextMediaItemIndex
+        return if (next == C.INDEX_UNSET || next < 0 || next >= count) -1 else next
+    }
+
+    private fun hasNextTransition(): Boolean = nextTargetIndex() >= 0
+
+    private fun currentTargetKey(): TargetKey? {
+        val mainItem = mainPlayer.currentMediaItem ?: return null
+        val target = nextTargetIndex()
+        if (target < 0 || target >= mainPlayer.mediaItemCount) return null
+        return TargetKey(
+            mainIndex = mainPlayer.currentMediaItemIndex,
+            mainItem = mainItem,
+            targetIndex = target,
+            targetItem = mainPlayer.getMediaItemAt(target),
+        )
+    }
+
+    private fun validatePreparedKey(key: TargetKey): Boolean {
+        return mainPlayer.currentMediaItemIndex == key.mainIndex &&
+            mainPlayer.currentMediaItem == key.mainItem &&
+            currentTargetKey() == key &&
+            standbyPlayer.currentMediaItemIndex == key.targetIndex &&
+            standbyPlayer.currentMediaItem == key.targetItem
+    }
+
+    private fun validateActiveMain(key: TargetKey): Boolean {
+        return mainPlayer.currentMediaItemIndex == key.mainIndex &&
+            mainPlayer.currentMediaItem == key.mainItem
+    }
+
+    private fun validateStandbyTarget(key: TargetKey): Boolean {
+        return standbyPlayer.currentMediaItemIndex == key.targetIndex &&
+            standbyPlayer.currentMediaItem == key.targetItem
+    }
+
+    // ---- Preparation and scheduling --------------------------------------
+
+    private fun evaluatePrepare() {
+        if (fadeMs <= 0L || released) return
+        if (preparedKey != null) {
+            // Any earlier transition is gone; make sure no stale deck remains.
+            releaseStandby()
+        }
+        if (!mainPlayer.playWhenReady) return
+        if (mainPlayer.playbackState == Player.STATE_BUFFERING) {
+            scheduleCheck(idlePollMs)
+            return
+        }
+        if (mainPlayer.playbackState != Player.STATE_READY) return
         val duration = mainPlayer.duration
-        val item = mainPlayer.currentMediaItem
-        if (item == null || !mainPlayer.playWhenReady ||
-            duration == C.TIME_UNSET || duration <= pos + 150L
-        ) {
-            Log.d(TAG, "fadeThrough skipped: $reason pos=$pos duration=$duration")
-            stopMonitor()
-            stopAlign()
-            stopFade()
-            releaseTail()
-            clearOwnAdvance()
-            stage = Stage.IDLE
+        val position = mainPlayer.currentPosition.coerceAtLeast(0L)
+        if (duration == C.TIME_UNSET || duration <= 0L) {
+            scheduleCheck(idlePollMs)
             return
         }
-        stopMonitor()
-        stopAlign()
-        stopFade()
-        releaseTail()
-        clearOwnAdvance()
-        baseVolume = mainPlayer.volume.coerceIn(0f, 1f)
-        selfAppliedVolumes.clear()
-        throughStartPosMs = pos
-        throughEndPosMs = duration
-        inClockMs = CrossfadeLogic.QUICK_FADE_IN_MS
-        inElapsedMs = 0L
-        inRunningSinceMs = null
-        stage = Stage.THROUGH
-        Log.d(TAG, "fadeThrough reason=$reason pos=$pos duration=$duration")
-        scheduleFade(0)
-    }
-
-    private fun startQuickFadeIn() {
-        stopFade()
-        // Keep baseVolume (mainPlayer.volume is currently 0 from the fade-out).
-        // The outgoing volume is already at zero; start the incoming silent.
-        applyMainVolume(0f)
-        inClockMs = CrossfadeLogic.QUICK_FADE_IN_MS
-        inElapsedMs = 0L
-        inRunningSinceMs = clock()
-        stage = Stage.THROUGH_IN
-        Log.d(TAG, "quickFadeIn id=${mainPlayer.currentMediaItem?.mediaId}")
-        scheduleFade(0)
-    }
-
-    // ---- Common cleanup --------------------------------------------------
-
-    private fun cancelTransition(reason: String) {
-        if (stage == Stage.IDLE) {
-            clearOwnAdvance()
-            updateGapPolicy()
+        val key = currentTargetKey() ?: return
+        if (failedKey == key) return
+        val fadeStart = CrossfadeLogic.fadeStartPositionMs(duration, fadeMs)
+        val prepareStart = CrossfadeLogic.prepareStartPositionMs(fadeStart)
+        val minRemaining = CrossfadeLogic.LATE_ARM_LEAD_MS +
+            CrossfadeLogic.MIN_CROSSFADE_MS + CrossfadeLogic.END_MARGIN_MS
+        if (duration - position < minRemaining) return
+        if (position < prepareStart) {
+            scheduleCheck(wallDelayMs(prepareStart - position))
             return
         }
-        endTransition(reason)
+        startPrepare(key)
     }
 
-    private fun endTransition(reason: String) {
+    private fun startPrepare(key: TargetKey) {
         Log.d(
             TAG,
-            "endTransition reason=$reason stage=$stage mainPos=${mainPlayer.currentPosition} " +
-                "baseVol=$baseVolume",
+            "startPrepare target=${key.targetIndex} item=${key.targetItem.mediaId} " +
+                "mainIndex=${key.mainIndex} pos=${mainPlayer.currentPosition} fadeMs=$fadeMs",
         )
-        stopMonitor()
-        stopAlign()
-        stopFade()
-        releaseTail()
-        clearOwnAdvance()
-        stage = Stage.IDLE
-        incomingMediaId = null
-        applyMainVolume(baseVolume)
-        updateGapPolicy()
-        if (fadeMs > 0L && mainPlayer.isPlaying && mainPlayer.playWhenReady) scheduleMonitor(0)
-    }
-
-    private fun releaseTail() {
-        stopAlign()
-        val hadTail = tailPrepared || preparedMediaId != null ||
-            fadePlayer.mediaItemCount > 0 || fadePlayer.playbackState != Player.STATE_IDLE
-        tailPrepared = false
-        tailReady = false
-        tailPlayingForAlign = false
-        preparedMediaId = null
-        preparedIndex = -1
-        preparedStartMs = -1L
-        if (!hadTail) return
-        runCatching {
-            fadePlayer.volume = 0f
-            fadePlayer.playbackParameters = PlaybackParameters(1f)
-            fadePlayer.pause()
-            fadePlayer.stop()
-            fadePlayer.clearMediaItems()
-        }.onFailure {
-            Log.d(TAG, "releaseTail failed: ${it.message}")
+        standbyListenerSuppressed = true
+        try {
+            standbyPlayer.stop()
+            standbyPlayer.clearMediaItems()
+            standbyPlayer.repeatMode = mainPlayer.repeatMode
+            standbyPlayer.shuffleModeEnabled = mainPlayer.shuffleModeEnabled
+            standbyPlayer.playbackParameters = mainPlayer.playbackParameters
+            standbyPlayer.volume = mainPlayer.volume
+            standbyPlayer.pauseAtEndOfMediaItems = false
+            standbyGain.clearSchedule()
+            val count = mainPlayer.mediaItemCount
+            val items = ArrayList<MediaItem>(count)
+            for (i in 0 until count) items += mainPlayer.getMediaItemAt(i)
+            standbyPlayer.setMediaItems(items, key.targetIndex, 0L)
+            runCatching { standbyPlayer.setShuffleOrder(mainPlayer.shuffleOrder) }
+            val id = state.beginPrepare()
+            if (id == null) {
+                standbyPlayer.clearMediaItems()
+                return
+            }
+            preparedKey = key
+            // Provisional incoming ramp so even a sink that pre-processes
+            // frames before play never passes them at unity; the exact
+            // effective duration replaces it when the fade is armed.
+            standbyGain.setSchedule(FadeSchedule.fadeIn(fadeMs * 1000L))
+            standbyPlayer.prepare()
+            Log.d(TAG, "prepare id=$id target=${key.targetIndex}")
+        } catch (t: Throwable) {
+            Log.d(TAG, "prepare failed: ${t.message}")
+            markFailed(key)
+            standbyListenerSuppressed = false
+            abortActive("prepare failed: ${t.message}", scheduleNext = false)
+            return
+        } finally {
+            standbyListenerSuppressed = false
+        }
+        if (preparedKey == null) return
+        // Timeout: give up if the incoming deck is not ready by the latest
+        // point at which a shortened fade still fits.
+        val duration = mainPlayer.duration
+        val position = mainPlayer.currentPosition.coerceAtLeast(0L)
+        if (duration != C.TIME_UNSET && duration > 0L) {
+            val deadline = duration - (CrossfadeLogic.LATE_ARM_LEAD_MS +
+                CrossfadeLogic.MIN_CROSSFADE_MS + CrossfadeLogic.END_MARGIN_MS)
+            scheduleCheck(wallDelayMs((deadline - position).coerceAtLeast(1L)))
+        } else {
+            scheduleCheck(idlePollMs)
         }
     }
 
-    // ---- Own handoff signal tracking -------------------------------------
-
-    private fun clearOwnAdvance() {
-        ownAdvancePending = false
-        ownDiscontinuitySeen = false
-        ownTransitionSeen = false
+    private fun checkPreparing() {
+        if (standbyPlayer.playbackState == Player.STATE_READY) {
+            onStandbyReady()
+            return
+        }
+        if (!mainPlayer.playWhenReady) return
+        val key = preparedKey ?: return
+        if (!validatePreparedKey(key)) {
+            abortActive("prepared target stale", scheduleNext = true)
+            return
+        }
+        val duration = mainPlayer.duration
+        val position = mainPlayer.currentPosition.coerceAtLeast(0L)
+        if (duration == C.TIME_UNSET || duration <= 0L) {
+            scheduleCheck(idlePollMs)
+            return
+        }
+        val deadline = duration - (CrossfadeLogic.LATE_ARM_LEAD_MS +
+            CrossfadeLogic.MIN_CROSSFADE_MS + CrossfadeLogic.END_MARGIN_MS)
+        if (position >= deadline) {
+            abortActive("incoming not ready before fade window", scheduleNext = false)
+            return
+        }
+        scheduleCheck(wallDelayMs(deadline - position))
     }
 
-    private fun consumeOwnDiscontinuity(reason: Int, newIndex: Int): Boolean {
-        if (!ownAdvancePending && !ownTransitionSeen) return false
-        val now = clock()
-        if (now - ownAdvanceAtMs > ownAdvanceGraceMs) {
-            clearOwnAdvance()
-            return false
+    private fun checkNextReady() {
+        val key = preparedKey ?: run {
+            abortActive("prepared target missing", scheduleNext = false)
+            return
         }
-        val reasonOk = reason == Player.DISCONTINUITY_REASON_SEEK ||
-            reason == Player.DISCONTINUITY_REASON_SKIP ||
-            reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
-        val indexOk = newIndex == ownTargetIndex ||
-            (ownTargetMediaId != null && mainPlayer.currentMediaItem?.mediaId == ownTargetMediaId)
-        if (!reasonOk || !indexOk) return false
-        if (ownAdvancePending) {
-            ownAdvancePending = false
-            ownDiscontinuitySeen = true
-            ownAdvanceAtMs = now
-            return true
+        if (!validatePreparedKey(key)) {
+            abortActive("prepared target stale", scheduleNext = true)
+            return
         }
-        if (ownTransitionSeen) {
-            ownTransitionSeen = false
-            ownAdvanceAtMs = now
-            return true
+        if (!mainPlayer.playWhenReady) return
+        val duration = mainPlayer.duration
+        val position = mainPlayer.currentPosition.coerceAtLeast(0L)
+        if (duration == C.TIME_UNSET || duration <= 0L) {
+            abortActive("outgoing duration unknown", scheduleNext = false)
+            return
         }
-        return false
+        val fadeStart = CrossfadeLogic.fadeStartPositionMs(duration, fadeMs)
+        val armStart = CrossfadeLogic.armStartPositionMs(fadeStart)
+        if (position < armStart) {
+            scheduleCheck(wallDelayMs(armStart - position))
+            return
+        }
+        if (standbyPlayer.playbackState != Player.STATE_READY) {
+            markFailed(key)
+            abortActive("incoming not ready to arm", scheduleNext = false)
+            return
+        }
+        val rawIncomingDuration = standbyPlayer.duration
+        val incomingDuration = if (rawIncomingDuration == C.TIME_UNSET) {
+            null
+        } else {
+            rawIncomingDuration
+        }
+        val plan = CrossfadeLogic.planDualFade(
+            positionMs = position,
+            outgoingDurationMs = duration,
+            incomingDurationMs = incomingDuration,
+            requestedFadeMs = fadeMs,
+        )
+        if (plan == null) {
+            abortActive("no feasible dual fade plan", scheduleNext = false)
+            return
+        }
+        val id = state.transitionId
+        activeKey = key
+        activePlan = plan
+        mainGain.setSchedule(
+            FadeSchedule.fadeOut(
+                startPositionUs = plan.fadeStartPositionMs * 1000L,
+                durationUs = plan.fadeDurationMs * 1000L,
+            ),
+        )
+        standbyGain.setSchedule(
+            FadeSchedule.fadeIn(durationUs = plan.fadeDurationMs * 1000L),
+        )
+        applyPauseAtEnd()
+        if (!state.markScheduled(id)) {
+            abortActive("schedule state changed", scheduleNext = false)
+            return
+        }
+        Log.d(
+            TAG,
+            "scheduled id=$id start=${plan.fadeStartPositionMs} duration=${plan.fadeDurationMs} " +
+                "trigger=${plan.triggerPositionMs} pos=$position incomingDuration=$incomingDuration",
+        )
+        scheduleCheck(wallDelayMs((plan.triggerPositionMs - position).coerceAtLeast(0L)))
     }
 
-    private fun consumeOwnTransition(reason: Int, index: Int): Boolean {
-        if (!ownAdvancePending && !ownDiscontinuitySeen) return false
-        val now = clock()
-        if (now - ownAdvanceAtMs > ownAdvanceGraceMs) {
-            clearOwnAdvance()
-            return false
+    private fun checkScheduledFadeStart() {
+        val key = activeKey
+        val plan = activePlan
+        if (key == null || plan == null) {
+            abortActive("missing fade plan", scheduleNext = false)
+            return
         }
-        val reasonOk = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ||
-            reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
-            reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
-        val indexOk = index == ownTargetIndex ||
-            (ownTargetMediaId != null && mainPlayer.currentMediaItem?.mediaId == ownTargetMediaId)
-        if (!reasonOk || !indexOk) return false
-        if (ownAdvancePending) {
-            ownAdvancePending = false
-            ownTransitionSeen = true
-            ownAdvanceAtMs = now
-            return true
+        if (!validateActiveMain(key) || currentTargetKey() != key) {
+            abortActive("outgoing target changed before fade", scheduleNext = true)
+            return
         }
-        if (ownDiscontinuitySeen) {
-            ownDiscontinuitySeen = false
-            ownAdvanceAtMs = now
-            return true
+        if (!validateStandbyTarget(key)) {
+            markFailed(key)
+            abortActive("incoming target changed before fade", scheduleNext = false)
+            return
         }
-        return false
+        if (!mainPlayer.playWhenReady) return
+        val position = mainPlayer.currentPosition.coerceAtLeast(0L)
+        if (position < plan.triggerPositionMs) {
+            scheduleCheck(wallDelayMs(plan.triggerPositionMs - position))
+            return
+        }
+        if (standbyPlayer.playbackState != Player.STATE_READY) {
+            markFailed(key)
+            abortActive("incoming not ready at fade start", scheduleNext = false)
+            return
+        }
+        if (!mainPlayer.isPlaying) {
+            scheduleCheck(100L)
+            return
+        }
+        standbyPlayer.volume = mainPlayer.volume
+        standbyPlayer.playbackParameters = mainPlayer.playbackParameters
+        val id = state.transitionId
+        if (!state.startFade(id)) {
+            abortActive("stale fade start", scheduleNext = false)
+            return
+        }
+        Log.d(
+            TAG,
+            "fadeStart id=$id pos=$position outgoingStart=${plan.fadeStartPositionMs} " +
+                "duration=${plan.fadeDurationMs} outgoingIndex=${key.mainIndex} " +
+                "incomingIndex=${key.targetIndex}",
+        )
+        try {
+            standbyPlayer.play()
+        } catch (t: Throwable) {
+            Log.d(TAG, "incoming play rejected: ${t.message}")
+            markFailed(key)
+            abortActive("incoming play rejected", scheduleNext = false)
+            return
+        }
+        if (standbyPlayer.playbackState == Player.STATE_ENDED ||
+            standbyPlayer.playbackState == Player.STATE_IDLE
+        ) {
+            markFailed(key)
+            abortActive("incoming unavailable after play", scheduleNext = false)
+            return
+        }
+        scheduleCheck(nextFadeCheckDelay())
+    }
+
+    private fun ensureStandbyPlaying() {
+        if (state.phase != CrossfadePhase.FADING || !mainPlayer.isPlaying) return
+        if (standbyPlayer.playbackState != Player.STATE_READY) return
+        if (!standbyPlayer.playWhenReady) {
+            runCatching { standbyPlayer.play() }.onFailure {
+                Log.d(TAG, "incoming play retry rejected: ${it.message}")
+                markFailedIfActive()
+                abortActive("incoming play rejected", scheduleNext = false)
+            }
+        }
+    }
+
+    private fun nextFadeCheckDelay(): Long {
+        val plan = activePlan ?: return 50L
+        val remaining = plan.fadeEndPositionMs - mainPlayer.currentPosition.coerceAtLeast(0L)
+        return minOf(wallDelayMs(remaining.coerceAtLeast(0L)), 500L).coerceAtLeast(20L)
+    }
+
+    private fun checkFading() {
+        if (state.phase != CrossfadePhase.FADING) return
+        val key = activeKey
+        val plan = activePlan
+        if (key == null || plan == null) {
+            abortActive("missing active fade plan", scheduleNext = false)
+            return
+        }
+        if (!validateActiveMain(key)) {
+            abortActive("outgoing item changed during fade", scheduleNext = false)
+            return
+        }
+        if (!validateStandbyTarget(key)) {
+            markFailed(key)
+            abortActive("incoming item changed during fade", scheduleNext = false)
+            return
+        }
+        val position = mainPlayer.currentPosition.coerceAtLeast(0L)
+        val reachedEnd = position >= plan.fadeEndPositionMs ||
+            mainPlayer.playbackState == Player.STATE_ENDED
+        if (reachedEnd) {
+            val standbyReady = standbyPlayer.playbackState == Player.STATE_READY
+            if (!standbyReady) {
+                markFailed(key)
+                abortActive("incoming unavailable at completion", scheduleNext = false)
+                return
+            }
+            completeTransition()
+            return
+        }
+        if (mainPlayer.playWhenReady && mainPlayer.isPlaying) {
+            ensureStandbyPlaying()
+            scheduleCheck(nextFadeCheckDelay())
+        } else if (mainPlayer.playWhenReady) {
+            // Outgoing is buffering; wait for playback (or a listener event).
+            scheduleCheck(100L)
+        }
+        // Paused: no polling; onPlaybackChanged(true) resumes the check.
+    }
+
+    private fun completeTransition() {
+        val key = activeKey
+        val id = state.transitionId
+        if (key == null) {
+            abortActive("missing completion key", scheduleNext = false)
+            return
+        }
+        if (!validateActiveMain(key)) {
+            abortActive("outgoing item changed before completion", scheduleNext = false)
+            return
+        }
+        if (!validateStandbyTarget(key) ||
+            (standbyPlayer.playbackState != Player.STATE_READY &&
+                standbyPlayer.playbackState != Player.STATE_BUFFERING)
+        ) {
+            markFailed(key)
+            abortActive("incoming unavailable before completion", scheduleNext = false)
+            return
+        }
+        if (standbyPlayer.playbackState == Player.STATE_BUFFERING) {
+            markFailed(key)
+            abortActive("incoming buffering before completion", scheduleNext = false)
+            return
+        }
+        if (!state.markCompleting(id)) {
+            abortActive("completion state mismatch", scheduleNext = false)
+            return
+        }
+        val oldMain = mainPlayer
+        val newMain = standbyPlayer
+        val oldGain = mainGain
+        val newGain = standbyGain
+        val oldWasPlayingIntent = oldMain.playWhenReady
+        Log.d(
+            TAG,
+            "completeSwap id=$id oldIndex=${oldMain.currentMediaItemIndex} " +
+                "newIndex=${newMain.currentMediaItemIndex} newPos=${newMain.currentPosition} " +
+                "oldPos=${oldMain.currentPosition}",
+        )
+
+        // Detach role listeners before mutating players so stop/clear events
+        // from the outgoing deck cannot be mistaken for active playback.
+        oldMain.removeListener(mainListener)
+        newMain.removeListener(standbyListener)
+        standbyListenerSuppressed = true
+        try {
+            // Incoming ramp has reached unity; clearing to unity is seamless.
+            newGain.clearSchedule()
+            newMain.pauseAtEndOfMediaItems = false
+            newMain.repeatMode = oldMain.repeatMode
+            newMain.shuffleModeEnabled = oldMain.shuffleModeEnabled
+            newMain.playbackParameters = oldMain.playbackParameters
+            newMain.volume = oldMain.volume
+            if (!oldWasPlayingIntent) {
+                // User paused at the exact boundary: promote in paused state.
+                runCatching { newMain.pause() }
+            } else if (newMain.playbackState == Player.STATE_READY && !newMain.playWhenReady) {
+                runCatching { newMain.play() }
+            }
+            // Keep the outgoing fade-out envelope (gain 0 at its end) until
+            // after the session has moved away from the deck.
+            onSwapSessionPlayer(oldMain, newMain)
+            runCatching {
+                oldMain.pause()
+                oldMain.stop()
+            }
+            oldGain.clearSchedule()
+            runCatching { oldMain.clearMediaItems() }
+            oldMain.pauseAtEndOfMediaItems = false
+        } finally {
+            standbyListenerSuppressed = false
+        }
+
+        mainPlayer = newMain
+        standbyPlayer = oldMain
+        mainGain = newGain
+        standbyGain = oldGain
+        preparedKey = null
+        activeKey = null
+        activePlan = null
+
+        mainPlayer.addListener(mainListener)
+        standbyPlayer.addListener(standbyListener)
+        state.markComplete(id)
+        state.acknowledgeTerminal()
+        applyPauseAtEnd()
+        Log.d(TAG, "transitionComplete id=$id nowIndex=${mainPlayer.currentMediaItemIndex}")
+        scheduleCheck(0)
+    }
+
+    private fun abortActive(reason: String, scheduleNext: Boolean) {
+        val wasActive = state.isActive
+        val phase = state.phase
+        val plan = activePlan
+        val reachedEnd = phase == CrossfadePhase.FADING &&
+            plan != null &&
+            mainPlayer.currentPosition >= plan.fadeEndPositionMs
+        val id = state.transitionId
+        if (wasActive) {
+            state.abort(reason, id)
+            Log.d(TAG, "abort id=$id reason=$reason phase=$phase")
+        } else {
+            Log.d(TAG, "abort(release) reason=$reason phase=$phase")
+        }
+        // If an incoming failure happens right after the outgoing ramp hit
+        // silence, leave the fade-out schedule in place for the last few
+        // milliseconds instead of blasting the tail back to unity.
+        if (!reachedEnd) mainGain.clearSchedule()
+        standbyGain.clearSchedule()
+        preparedKey = null
+        activeKey = null
+        activePlan = null
+        standbyListenerSuppressed = true
+        try {
+            if (standbyPlayer.playWhenReady) standbyPlayer.pause()
+            standbyPlayer.stop()
+            standbyPlayer.clearMediaItems()
+            standbyPlayer.pauseAtEndOfMediaItems = false
+        } catch (t: Throwable) {
+            Log.d(TAG, "standby reset failed: ${t.message}")
+        } finally {
+            standbyListenerSuppressed = false
+        }
+        applyPauseAtEnd()
+        if (state.phase == CrossfadePhase.ABORTED) state.acknowledgeTerminal()
+        if (scheduleNext && fadeMs > 0L) scheduleCheck(0)
+    }
+
+    private fun releaseStandby() {
+        if (state.isActive) {
+            abortActive("release standby", scheduleNext = false)
+            return
+        }
+        preparedKey = null
+        activeKey = null
+        activePlan = null
+        standbyGain.clearSchedule()
+        standbyListenerSuppressed = true
+        try {
+            if (standbyPlayer.playWhenReady) standbyPlayer.pause()
+            standbyPlayer.stop()
+            standbyPlayer.clearMediaItems()
+            standbyPlayer.pauseAtEndOfMediaItems = false
+        } catch (t: Throwable) {
+            Log.d(TAG, "release standby failed: ${t.message}")
+        } finally {
+            standbyListenerSuppressed = false
+        }
+    }
+
+    private fun clearStandbyIfIdle() {
+        if (state.isActive) return
+        releaseStandby()
     }
 
     // ---- Gap between tracks (crossfade Off, gapless Off) -----------------
@@ -955,11 +1106,18 @@ class CrossfadeController(
         )
         if (gapArmed != shouldArm) {
             gapArmed = shouldArm
-            runCatching { mainPlayer.pauseAtEndOfMediaItems = shouldArm }
+            applyPauseAtEnd()
             Log.d(TAG, "gapPolicy armed=$shouldArm gapMode=${fadeMs <= 0L && !gapless}")
         }
         if (gapWaiting && !shouldArm) {
             cancelGapWait(resume = hasNextTransition())
+        }
+    }
+
+    private fun applyPauseAtEnd() {
+        val desired = gapArmed || state.isFadingOrScheduled
+        if (mainPlayer.pauseAtEndOfMediaItems != desired) {
+            runCatching { mainPlayer.pauseAtEndOfMediaItems = desired }
         }
     }
 
@@ -983,22 +1141,6 @@ class CrossfadeController(
         ) {
             mainPlayer.play()
         }
-    }
-
-    // ---- Volume helpers --------------------------------------------------
-
-    private fun applyMainVolume(volume: Float) {
-        val v = volume.coerceIn(0f, 1f)
-        if (abs(mainPlayer.volume - v) <= 0.0001f) return
-        selfAppliedVolumes.addLast(v)
-        while (selfAppliedVolumes.size > 128) selfAppliedVolumes.removeFirst()
-        mainPlayer.volume = v
-    }
-
-    private fun applyTailVolume(volume: Float) {
-        val v = volume.coerceIn(0f, 1f)
-        if (abs(fadePlayer.volume - v) <= 0.0001f) return
-        fadePlayer.volume = v
     }
 
     private companion object {

@@ -49,11 +49,15 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        session = MediaSession.Builder(this, createdEngine.player)
+        val createdSession = MediaSession.Builder(this, createdEngine.player)
             .setId("rythm_session")
             .setSessionActivity(openApp)
             .setBitmapLoader(RythmBitmapLoader(this))
             .build()
+        session = createdSession
+        createdEngine.onSwapSessionPlayer = { _, newPlayer ->
+            createdSession.setPlayer(newPlayer)
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
