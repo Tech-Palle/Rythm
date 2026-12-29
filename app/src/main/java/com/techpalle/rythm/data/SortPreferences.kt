@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.techpalle.rythm.domain.EqualizerSettings
+import com.techpalle.rythm.domain.EqualizerSettingsCodec
 import com.techpalle.rythm.domain.LibraryFilterSettings
 import com.techpalle.rythm.domain.PlaybackSettings
 import com.techpalle.rythm.domain.PlaybackSnapshot
@@ -43,6 +45,7 @@ class SortPreferences(context: Context) {
      */
     private val snapshotWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val snapshotWrites = Channel<PlaybackSnapshot>(Channel.UNLIMITED)
+    private val equalizerWrites = Channel<EqualizerSettings>(Channel.UNLIMITED)
 
     init {
         snapshotWriteScope.launch {
@@ -52,6 +55,15 @@ class SortPreferences(context: Context) {
                     latest = snapshotWrites.tryReceive().getOrNull() ?: break
                 }
                 runCatching { savePlaybackSnapshot(latest) }
+            }
+        }
+        snapshotWriteScope.launch {
+            for (settings in equalizerWrites) {
+                var latest = settings
+                while (true) {
+                    latest = equalizerWrites.tryReceive().getOrNull() ?: break
+                }
+                runCatching { saveEqualizerSettings(latest) }
             }
         }
     }
@@ -203,6 +215,24 @@ class SortPreferences(context: Context) {
         dataStore.edit { prefs -> prefs[RESUME_ON_APP_OPEN] = enabled }
     }
 
+    /** Full equalizer state; corrupt or partial data falls back to safe defaults. */
+    fun observeEqualizerSettings(): Flow<EqualizerSettings> = dataStore.data.map { prefs ->
+        EqualizerSettingsCodec.decode(prefs[EQUALIZER_SETTINGS])
+    }
+
+    suspend fun saveEqualizerSettings(settings: EqualizerSettings) {
+        val encoded = EqualizerSettingsCodec.encode(settings)
+        dataStore.edit { prefs -> prefs[EQUALIZER_SETTINGS] = encoded }
+    }
+
+    /**
+     * Fire-and-forget equalizer save. Ordered and coalesced on one IO writer so
+     * rapid slider drags always end on the newest value without blocking UI.
+     */
+    fun enqueueEqualizerSettings(settings: EqualizerSettings) {
+        equalizerWrites.trySend(settings.normalized())
+    }
+
     /** Last known queue/current track/position for Resume on app open. */
     fun observePlaybackSnapshot(): Flow<PlaybackSnapshot> = dataStore.data.map { prefs ->
         prefs[PLAYBACK_SNAPSHOT]?.let { raw ->
@@ -247,5 +277,6 @@ class SortPreferences(context: Context) {
         val RESUME_ON_APP_OPEN = booleanPreferencesKey("playback_resume_app_open")
         val PLAYBACK_SNAPSHOT = stringPreferencesKey("playback_snapshot")
         val APP_COLOR_KEY = stringPreferencesKey("app_color")
+        val EQUALIZER_SETTINGS = stringPreferencesKey("equalizer_settings")
     }
 }
