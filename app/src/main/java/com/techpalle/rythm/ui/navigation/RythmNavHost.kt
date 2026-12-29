@@ -84,11 +84,14 @@ import com.techpalle.rythm.ui.playlists.PlaylistScreen
 import com.techpalle.rythm.ui.playlists.PlaylistUiState
 import com.techpalle.rythm.ui.search.SearchEvent
 import com.techpalle.rythm.ui.search.SearchScreen
+import com.techpalle.rythm.ui.equalizer.EqualizerEvent
+import com.techpalle.rythm.ui.equalizer.EqualizerScreen
 import com.techpalle.rythm.ui.settings.AboutScreen
 import com.techpalle.rythm.ui.settings.NowPlayingSkinScreen
 import com.techpalle.rythm.ui.settings.SettingsEvent
 import com.techpalle.rythm.ui.settings.SettingsScreen
 import com.techpalle.rythm.ui.settings.SettingsUiState
+import com.techpalle.rythm.domain.EqualizerSettings
 import com.techpalle.rythm.ui.search.SearchUiState
 import com.techpalle.rythm.ui.components.HideOnScrollController
 import com.techpalle.rythm.ui.components.LocalAddToQueue
@@ -103,6 +106,7 @@ import kotlinx.serialization.Serializable
 @Serializable private object SettingsRoute
 @Serializable private object NowPlayingStyleRoute
 @Serializable private object AboutRoute
+@Serializable private object EqualizerRoute
 @Serializable private object SearchRoute
 @Serializable private data class PlaylistDetailRoute(val playlistId: Long)
 @Serializable private data class AlbumDetailRoute(val id: Long)
@@ -186,6 +190,8 @@ fun RythmNavHost(
     onSetPlayerSkin: (String) -> Unit = {},
     settingsState: SettingsUiState = SettingsUiState(),
     onSettingsEvent: (SettingsEvent) -> Unit = {},
+    equalizerState: EqualizerSettings = EqualizerSettings(),
+    onEqualizerEvent: (EqualizerEvent) -> Unit = {},
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -195,6 +201,7 @@ fun RythmNavHost(
         PlaylistDetailRoute::class,
         NowPlayingStyleRoute::class,
         AboutRoute::class,
+        EqualizerRoute::class,
     )
     val showTabBar = hideTabBarRoutes.none { currentDestination?.hasRoute(it) == true }
     val showMiniPlayer = hideTabBarRoutes.none { currentDestination?.hasRoute(it) == true }
@@ -564,10 +571,18 @@ fun RythmNavHost(
                                 playerSkinName = playerSkinName,
                                 onOpenNowPlayingStyle = { navController.navigateForward(NowPlayingStyleRoute) },
                                 onOpenAbout = { navController.navigateForward(AboutRoute) },
+                                onOpenEqualizer = { navController.navigateForward(EqualizerRoute) },
                             )
                         }
                         composable<AboutRoute> {
                             AboutScreen(onBack = { navController.popBackStackSafely() })
+                        }
+                        composable<EqualizerRoute> {
+                            EqualizerScreen(
+                                state = equalizerState,
+                                onEvent = onEqualizerEvent,
+                                onBack = { navController.popBackStackSafely() },
+                            )
                         }
                         composable<NowPlayingStyleRoute> {
                             val skinWindow = com.techpalle.rythm.playback.UpNextLogic.resolveTrackWindow(

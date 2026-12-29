@@ -114,6 +114,7 @@ fun SettingsScreen(
     playerSkinName: String = "FULL_BLEED",
     onOpenNowPlayingStyle: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
+    onOpenEqualizer: () -> Unit = {},
 ) {
     val palette = libraryPalette()
     var showCrossfadeSheet by remember { mutableStateOf(false) }
@@ -220,6 +221,7 @@ fun SettingsScreen(
                         iconTint = palette.accent,
                         title = stringResource(R.string.settings_equalizer),
                         description = stringResource(R.string.settings_equalizer_desc),
+                        onClick = onOpenEqualizer,
                     )
                     SettingsDivider(palette)
                     SettingsValueRow(
