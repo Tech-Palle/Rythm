@@ -569,3 +569,34 @@ see Q decision note.
   echo tracker. If no aligned tail exists, the session fades its own tail out and the next
   track fades in over 400 ms instead of hard-cutting. `CrossfadeLogic` holds the pure
   alignment/gap/position math with unit tests.
+
+## Audio equalizer (2026-12-29, feature/equalizer-audio-engine)
+
+- **Engine:** one persistent Media3 `AudioProcessor` (`EqualizerAudioProcessor`)
+  per ExoPlayer deck, chained after `GainAutomationAudioProcessor` in
+  `GainRenderersFactory` (`setAudioProcessors([gain, equalizer])`). No Android
+  `AudioEffect`/audio-session dependency: DSP runs on decoded PCM, so every
+  track, both crossfade decks and gapless playback get the same processing.
+  `PlaybackEngine` observes DataStore and pushes normalized settings to both decks.
+- **DSP (`EqualizerDsp`, pure Kotlin):** RBJ cookbook biquads. 10 peaking filters
+  at 31/62/125/250/500/1k/2k/4k/8k/16k Hz, constant Q 1.41 (one-octave
+  bandwidth), ±12 dB in 0.5 dB steps. Centre frequencies clamp to 0.45 × sample
+  rate. Then a 100 Hz low shelf (slope 0.8) for bass boost: 0–100% maps linearly
+  to 0–+8 dB (default 35% = +2.8 dB). Preamp −6..+6 dB maps with 10^(dB/20).
+  Mid/side width: side gain 0.5 at 0%, 1.0 (neutral) at 20%, 1.8 at 100%; mid
+  untouched, mono safe. Master bypass cross-fades wet/dry over 20 ms; limiter
+  state stays independent.
+- **Limiter:** look-ahead peak limiter, ceiling −1 dBFS (0.891), 2 ms look-ahead,
+  0.5 ms attack smoothing, 120 ms release. It is a true peak limiter (output gain
+  clamped to the per-frame required gain), not a compressor. It is per deck, so
+  during crossfade the summed output is not brick-wall guaranteed.
+- **UI and persistence:** `ui/equalizer/EqualizerScreen.kt` follows
+  `rythm_equalizer_pro.html` using `libraryPalette()` colors (app color and
+  light/dark). `EqualizerViewModel` seeds once from DataStore and writes through
+  coalesced `SortPreferences.enqueueEqualizerSettings`. Persisted as JSON key
+  `equalizer_settings` with validation/sanitization on read; corrupt data falls
+  back to defaults. The response preview uses `EqualizerDsp.magnitudeResponseDb`
+  (graphic bands + bass shelf).
+- **Tests:** `EqualizerSettingsTest` (presets, normalization, mappings, JSON
+  fallback) and `EqualizerDspTest` (rendered sine gain, osculation, limiter,
+  width, bypass, smoothing and deck stability).
