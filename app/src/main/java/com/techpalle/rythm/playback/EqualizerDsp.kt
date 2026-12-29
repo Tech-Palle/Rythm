@@ -103,6 +103,7 @@ class EqualizerDsp {
     private var ringIndex = 0
     private var ringSamples = Array(1) { FloatArray(1) }
     private var ringGain = FloatArray(1)
+    private var ringReductionCount = 0
     private var limiterEnvelope = 1f
     private var limiterOn = true
 
@@ -160,6 +161,7 @@ class EqualizerDsp {
         ringIndex = 0
         ringSamples = Array(safeChannels) { FloatArray(ringSize) }
         ringGain = FloatArray(ringSize) { 1f }
+        ringReductionCount = 0
         limiterEnvelope = 1f
 
         snapToTarget()
@@ -179,6 +181,7 @@ class EqualizerDsp {
             ringSamples[ch].fill(0f)
         }
         ringGain.fill(1f)
+        ringReductionCount = 0
         ringIndex = 0
         limiterEnvelope = 1f
         limiterOn = target.limiterEnabled
@@ -341,17 +344,22 @@ class EqualizerDsp {
             // Look-ahead peak limiter.
             val requiredGain = if (limiterOn && peak > LIMITER_CEILING) LIMITER_CEILING / peak else 1f
             var minGain = requiredGain
-            for (i in 0 until ringSize) {
-                val g = ringGain[i]
-                if (g < minGain) minGain = g
+            // Fast path: when no frame in the look-ahead window needs reduction,
+            // skip the window scan entirely (most playback frames).
+            if (ringReductionCount > 0 || requiredGain < 1f) {
+                for (i in 0 until ringSize) {
+                    val g = ringGain[i]
+                    if (g < minGain) minGain = g
+                }
             }
             if (minGain < limiterEnvelope) {
                 limiterEnvelope += (minGain - limiterEnvelope) * limiterAttackK
             } else {
                 limiterEnvelope += (1f - limiterEnvelope) * limiterReleaseK
             }
+            val currentlyStored = ringGain[ringIndex]
             val outputGain = if (limiterOn) {
-                min(limiterEnvelope, ringGain[ringIndex])
+                min(limiterEnvelope, currentlyStored)
             } else {
                 min(limiterEnvelope, 1f)
             }
@@ -363,6 +371,8 @@ class EqualizerDsp {
             for (ch in 0 until channelCount) {
                 ringSamples[ch][ringIndex] = mixedScratch[ch]
             }
+            if (currentlyStored < 1f) ringReductionCount--
+            if (requiredGain < 1f) ringReductionCount++
             ringGain[ringIndex] = requiredGain
             ringIndex++
             if (ringIndex >= ringSize) ringIndex = 0
