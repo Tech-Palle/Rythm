@@ -42,33 +42,49 @@ class PlaybackEngine(
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
         .build()
 
-    /**
-     * Authoritative player bound to MediaSession (notification, UI, audio
-     * focus). Built with a large gapless buffer window and the whole queue as
-     * one playlist so auto-advance never stops/re-prepares the player.
-     */
-    val player: ExoPlayer = ExoPlayer.Builder(appContext)
-        .setAudioAttributes(audioAttributes, /* handleAudioFocus= */ true)
-        .setHandleAudioBecomingNoisy(true)
-        .setLoadControl(gaplessLoadControl())
-        .build()
+    private class Deck(
+        val player: ExoPlayer,
+        val gain: GainAutomationAudioProcessor,
+    )
 
     /**
-     * Secondary player used only for the outgoing track during a crossfade.
-     * Small playback buffer so the tail starts immediately; never takes audio
-     * focus away from the main player.
+     * Two persistent decks. The active deck is bound to the MediaSession
+     * (notification, UI, audio focus) and plays the outgoing track; the standby
+     * deck preloads the incoming track and plays it in during a crossfade.
+     * Both carry the whole queue as one playlist with a native sample-clock
+     * gain processor, so either can become the session player instantly.
      */
-    private val fadePlayer: ExoPlayer = ExoPlayer.Builder(appContext)
-        .setAudioAttributes(audioAttributes, /* handleAudioFocus= */ false)
-        .setHandleAudioBecomingNoisy(false)
-        .setLoadControl(fadeLoadControl())
-        .build()
+    private var activeDeck: Deck = buildDeck(handleAudioFocus = true)
+    private var standbyDeck: Deck = buildDeck(handleAudioFocus = false)
+
+    /** Authoritative MediaSession player (outgoing/current deck). */
+    val player: ExoPlayer get() = activeDeck.player
+
+    /** Set by PlaybackService to move the MediaSession to the promoted deck. */
+    var onSwapSessionPlayer: ((old: ExoPlayer, new: ExoPlayer) -> Unit)? = null
+
+    private fun buildDeck(handleAudioFocus: Boolean): Deck {
+        val gain = GainAutomationAudioProcessor()
+        val p = ExoPlayer.Builder(appContext)
+            .setRenderersFactory(GainRenderersFactory(appContext, gain))
+            .setAudioAttributes(audioAttributes, handleAudioFocus)
+            .setHandleAudioBecomingNoisy(true)
+            .setLoadControl(gaplessLoadControl())
+            .build()
+        return Deck(p, gain)
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val crossfadeController = CrossfadeController(player, fadePlayer)
+    private val crossfadeController = CrossfadeController(
+        mainPlayer = activeDeck.player,
+        standbyPlayer = standbyDeck.player,
+        mainGain = activeDeck.gain,
+        standbyGain = standbyDeck.gain,
+        onSwapSessionPlayer = ::handleDeckSwap,
+    )
     private val headsetResumeController = HeadsetResumeController(
         context = appContext,
-        player = player,
+        playerProvider = { player },
         audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager,
         isEnabled = { settings.resumeOnHeadsetConnect },
     )
@@ -137,6 +153,14 @@ class PlaybackEngine(
             crossfadeController.onRepeatModeChanged()
         }
 
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            crossfadeController.onShuffleModeChanged()
+        }
+
+        override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+            crossfadeController.onPlaybackParametersChanged(playbackParameters)
+        }
+
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
@@ -200,10 +224,43 @@ class PlaybackEngine(
 
     init {
         headsetResumeController.attach()
-        player.addListener(listener)
+        activeDeck.player.addListener(listener)
         scope.launch {
             sortPreferences.observePlaybackSettings().collect(::applySettings)
         }
+    }
+
+    /**
+     * Called by [CrossfadeController] at the end of the fade when the standby
+     * deck takes over. Moves the session, audio focus, headset listener and
+     * engine callbacks to the new active deck.
+     */
+    private fun handleDeckSwap(oldPlayer: ExoPlayer, newPlayer: ExoPlayer) {
+        if (oldPlayer === newPlayer) return
+        if (activeDeck.player !== oldPlayer || standbyDeck.player !== newPlayer) {
+            Log.d(
+                TAG,
+                "handleDeckSwap ignored: unexpected decks active=${activeDeck.player} old=$oldPlayer new=$newPlayer",
+            )
+            return
+        }
+        val oldDeck = activeDeck
+        val newDeck = standbyDeck
+        activeDeck = newDeck
+        standbyDeck = oldDeck
+        runCatching { oldPlayer.setAudioAttributes(audioAttributes, /* handleAudioFocus= */ false) }
+        runCatching { newPlayer.setAudioAttributes(audioAttributes, /* handleAudioFocus= */ true) }
+        onSwapSessionPlayer?.invoke(oldPlayer, newPlayer)
+        oldPlayer.removeListener(listener)
+        newPlayer.addListener(listener)
+        headsetResumeController.onActivePlayerChanged()
+        Log.d(
+            TAG,
+            "deckSwap oldIndex=${oldPlayer.currentMediaItemIndex} newIndex=${newPlayer.currentMediaItemIndex} " +
+                "newPos=${newPlayer.currentPosition} state=${newPlayer.playbackState} " +
+                "playWhenReady=${newPlayer.playWhenReady}",
+        )
+        saveSnapshot("deckSwap")
     }
 
     private fun applySettings(next: PlaybackSettings) {
@@ -301,8 +358,8 @@ class PlaybackEngine(
         player.removeListener(listener)
         headsetResumeController.release()
         crossfadeController.release()
-        player.release()
-        fadePlayer.release()
+        activeDeck.player.release()
+        standbyDeck.player.release()
     }
 
     private companion object {
