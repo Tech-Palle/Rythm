@@ -127,6 +127,13 @@ class MainActivity : ComponentActivity() {
         val container = (application as RythmApp).container
         this.container = container
 
+        // Fresh launch = new task/process launch. Rotation and system-recreated
+        // activities keep saved state in a process that already created an
+        // activity; returning from background never re-runs this effect.
+        val firstActivityInProcess = !RythmApp.activityCreatedInProcess
+        RythmApp.activityCreatedInProcess = true
+        val isFreshLaunch = savedInstanceState == null || firstActivityInProcess
+
         setContent {
             RythmTheme {
                 val libraryVm: LibraryViewModel = viewModel(
@@ -250,6 +257,21 @@ class MainActivity : ComponentActivity() {
                     ) {
                         showPermissionDialog = true
                     }
+                }
+
+                // Fresh-launch resume: only on a fresh launch, once the library
+                // has loaded and permission is granted. Playback starts only
+                // after the media controller is connected and the player is ready.
+                LaunchedEffect(isFreshLaunch, libraryState.isLoading, libraryState.permissionGranted, libraryState.songs.isNotEmpty()) {
+                    android.util.Log.d(
+                        "RythmRestore",
+                        "launcher effect fresh=$isFreshLaunch loading=${libraryState.isLoading} " +
+                            "granted=${libraryState.permissionGranted} songs=${libraryState.songs.size}",
+                    )
+                    if (!isFreshLaunch) return@LaunchedEffect
+                    if (libraryState.isLoading || !libraryState.permissionGranted) return@LaunchedEffect
+                    if (libraryState.songs.isEmpty()) return@LaunchedEffect
+                    playerVm.maybeRestoreOnAppOpen(libraryState.songs)
                 }
 
                 if (showPermissionDialog) {

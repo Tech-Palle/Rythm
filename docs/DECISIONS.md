@@ -552,3 +552,20 @@ see Q decision note.
   `emulator-host.ps1`, `launch-session.sh`). Two root causes found while bringing it up:
   a WSL-side adb server steals the device from Windows adb (`pkill adb` in WSL fixes it), and
   the `rythm_final` AVD userdata got corrupted by crashed runs (fresh `rythm_live` created).
+
+## Playback transitions: gapless, crossfade, gap (2026-12-29)
+
+- **Rules:** Crossfade above Off overrides gapless (the gapless toggle is disabled in
+  Settings and reads "Overridden by crossfade (Xs)"). Crossfade Off + gapless On is
+  native Media3 gapless: `CrossfadeController` does nothing at the boundary. Crossfade
+  Off + gapless Off inserts a real 250 ms pause using `pauseAtEndOfMediaItems` and resumes;
+  the old mute-of-the-next-track start (which cut intros) is removed. Repeat-one stays
+  gapless.
+- **Crossfade handoff:** the outgoing tail is preloaded muted on the secondary player and
+  speed-nudged until its position matches the session player; the matched tail takes over
+  the outgoing song while the session seeks to the incoming item. Both tracks use the
+  existing equal-power curves, incoming clock pauses while the session buffers, tail fade
+  never cuts early, and the 16 ms volume writes no longer rely on a fragile FIFO volume
+  echo tracker. If no aligned tail exists, the session fades its own tail out and the next
+  track fades in over 400 ms instead of hard-cutting. `CrossfadeLogic` holds the pure
+  alignment/gap/position math with unit tests.
