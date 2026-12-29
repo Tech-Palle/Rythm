@@ -175,14 +175,14 @@ class GainAutomationAudioProcessor : BaseAudioProcessor() {
 }
 
 /**
- * Builds Media3's default audio sink with the deck's [GainAutomationAudioProcessor]
- * prepended to the standard processor chain (silence skipping and Sonic follow
- * it automatically inside DefaultAudioSink).
+ * Builds Media3's default audio sink with the deck's processors prepended to
+ * the standard chain: crossfade gain automation first, then the equalizer DSP
+ * (silence skipping and Sonic follow automatically inside DefaultAudioSink).
  */
 @UnstableApi
 class GainRenderersFactory(
     context: Context,
-    private val processor: GainAutomationAudioProcessor,
+    private val processors: Array<AudioProcessor>,
 ) : DefaultRenderersFactory(context) {
 
     override fun buildAudioSink(
@@ -191,7 +191,7 @@ class GainRenderersFactory(
         enableAudioOutputPlaybackParams: Boolean,
     ): AudioSink? {
         return DefaultAudioSink.Builder(context)
-            .setAudioProcessors(arrayOf<AudioProcessor>(processor))
+            .setAudioProcessors(processors)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
             .build()
