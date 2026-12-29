@@ -150,6 +150,15 @@ class SortPreferences(context: Context) {
         dataStore.edit { prefs -> prefs[PLAYER_SKIN_KEY] = name }
     }
 
+    /** Settings > Appearance app color (AppColorPalette id). Default is coral. */
+    fun observeAppColor(): Flow<String> = dataStore.data.map { prefs ->
+        prefs[APP_COLOR_KEY] ?: "coral"
+    }
+
+    suspend fun saveAppColor(id: String) {
+        dataStore.edit { prefs -> prefs[APP_COLOR_KEY] = id }
+    }
+
     /** Settings > Library & Scanning short-clips threshold, shared by every screen. */
     fun observeLibraryFilter(): Flow<LibraryFilterSettings> = dataStore.data.map { prefs ->
         LibraryFilterSettings(
@@ -237,5 +246,6 @@ class SortPreferences(context: Context) {
         val RESUME_ON_HEADSET_CONNECT = booleanPreferencesKey("playback_resume_headset_connect")
         val RESUME_ON_APP_OPEN = booleanPreferencesKey("playback_resume_app_open")
         val PLAYBACK_SNAPSHOT = stringPreferencesKey("playback_snapshot")
+        val APP_COLOR_KEY = stringPreferencesKey("app_color")
     }
 }

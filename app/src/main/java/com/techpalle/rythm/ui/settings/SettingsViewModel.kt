@@ -6,6 +6,7 @@ import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.LibraryFilterSettings
 import com.techpalle.rythm.domain.PlaybackSettings
 import com.techpalle.rythm.domain.repository.MusicRepository
+import com.techpalle.rythm.ui.theme.AppColorPalettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +20,7 @@ data class SettingsUiState(
     val crossfadeSeconds: Float = PlaybackSettings.DEFAULT_CROSSFADE_SECONDS,
     val resumeOnHeadsetConnect: Boolean = false,
     val resumeOnAppOpen: Boolean = false,
+    val appColorId: String = AppColorPalettes.default.id,
 )
 
 sealed interface SettingsEvent {
@@ -29,6 +31,8 @@ sealed interface SettingsEvent {
     data class CrossfadeChanged(val seconds: Float) : SettingsEvent
     data class ResumeOnHeadsetConnectChanged(val enabled: Boolean) : SettingsEvent
     data class ResumeOnAppOpenChanged(val enabled: Boolean) : SettingsEvent
+    /** App color picked from the swatches; persisted and applied app-wide. */
+    data class AppColorChanged(val id: String) : SettingsEvent
 }
 
 class SettingsViewModel(
@@ -64,6 +68,11 @@ class SettingsViewModel(
                 }
             }
         }
+        viewModelScope.launch {
+            sortPreferences.observeAppColor().collect { id ->
+                _uiState.update { it.copy(appColorId = AppColorPalettes.byId(id).id) }
+            }
+        }
     }
 
     fun onEvent(event: SettingsEvent) {
@@ -92,6 +101,11 @@ class SettingsViewModel(
             is SettingsEvent.ResumeOnAppOpenChanged -> {
                 _uiState.update { it.copy(resumeOnAppOpen = event.enabled) }
                 viewModelScope.launch { sortPreferences.saveResumeOnAppOpen(event.enabled) }
+            }
+            is SettingsEvent.AppColorChanged -> {
+                val id = AppColorPalettes.byId(event.id).id
+                _uiState.update { it.copy(appColorId = id) }
+                viewModelScope.launch { sortPreferences.saveAppColor(id) }
             }
         }
     }

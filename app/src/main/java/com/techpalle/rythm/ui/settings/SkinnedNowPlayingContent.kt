@@ -65,6 +65,7 @@ import com.techpalle.rythm.domain.RepeatMode as DomainRepeatMode
 import com.techpalle.rythm.playback.PlayerUiState
 import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.player.PlayerEvent
+import com.techpalle.rythm.ui.player.PlayerSkin
 import com.techpalle.rythm.ui.theme.CinemaTokens
 import com.techpalle.rythm.ui.theme.ManropeFamily
 import com.techpalle.rythm.ui.theme.SpaceMonoFamily
@@ -115,6 +116,7 @@ fun SkinnedNowPlayingContent(
                 Box(Modifier.fillMaxSize().background(CinemaTokens.Obsidian))
             }
             PlayerSkin.FULL_BLEED -> Unit
+            else -> Unit
         }
 
         Column(
@@ -150,6 +152,7 @@ fun SkinnedNowPlayingContent(
                     SongArtwork(song.artworkUri, contentDescription = song.title, modifier = Modifier.fillMaxSize())
                 }
                 PlayerSkin.FULL_BLEED -> Unit
+                else -> Unit
             }
 
             Spacer(Modifier.height(20.dp))

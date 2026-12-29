@@ -77,4 +77,9 @@ object RythmMotion {
     const val CAPSULE_JIGGLE_DP = 4f
     const val CATEGORY_BLEND_MIN_ALPHA = 0.6f
     const val CATEGORY_BLEND_MIN_SCALE = 0.97f
+
+    // App color change: circular wave reveal from the bottom-left corner sweeping
+    // past the top-right. Long enough to read as a wave, smooth accelerate-decelerate.
+    const val COLOR_REVEAL_DURATION_MS = 800
+    val COLOR_REVEAL_EASING = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 }

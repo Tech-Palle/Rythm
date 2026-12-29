@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,7 +61,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -77,7 +77,15 @@ import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
 import com.techpalle.rythm.ui.components.SongArtwork
 import com.techpalle.rythm.ui.player.CinemaPageBackground
+import com.techpalle.rythm.ui.player.PlayerSkin
+import com.techpalle.rythm.ui.player.RealisticSkinPlayer
+import com.techpalle.rythm.ui.player.SkinCallbacks
+import com.techpalle.rythm.ui.player.SkinInsets
+import com.techpalle.rythm.ui.player.SkinTrackInfo
+import com.techpalle.rythm.ui.player.TonearmCanvas
+import com.techpalle.rythm.ui.player.VinylDiscFace
 import com.techpalle.rythm.ui.player.VinylDiscSwapLogic
+import com.techpalle.rythm.ui.player.drawVinylDeck
 import com.techpalle.rythm.ui.theme.CinemaTokens
 import com.techpalle.rythm.ui.theme.OutfitFamily
 import com.techpalle.rythm.ui.theme.PlayfairDisplayFamily
@@ -88,20 +96,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** The four skins shown in the Settings -> Now Playing style preview deck, in HTML order. */
-enum class PlayerSkin(
-    @StringRes val titleRes: Int,
-    @StringRes val descRes: Int,
-    @StringRes val formatRes: Int,
-    val isDefault: Boolean = false,
-) {
-    VINYL(R.string.skin_vinyl_title, R.string.skin_vinyl_desc, R.string.skin_format_vinyl),
-    CLASSIC(R.string.skin_classic_title, R.string.skin_classic_desc, R.string.skin_format_lossless),
-    FULL_BLEED(R.string.skin_full_bleed_title, R.string.skin_full_bleed_desc, R.string.skin_format_lossless, isDefault = true),
-    CINEMA(R.string.skin_cinema_title, R.string.skin_cinema_desc, R.string.skin_format_cinema),
-}
-
-/** Default preview page is the currently shipped skin (Full Bleed, 03 / 04 in the reference). */
+/** Default preview page is the currently shipped skin (Full Bleed). */
 val DEFAULT_SKIN_INDEX = PlayerSkin.entries.indexOf(PlayerSkin.FULL_BLEED)
 
 private val MINI_WAVE_HEIGHTS = listOf(
@@ -129,6 +124,7 @@ fun PlayerSkinCard(
     upNextTitle: String?,
     animationsEnabled: Boolean,
     modifier: Modifier = Modifier,
+    onTap: (() -> Unit)? = null,
 ) {
     val artworkUri = song?.artworkUri
     val title = song?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.skin_no_track)
@@ -141,6 +137,46 @@ fun PlayerSkinCard(
     }
     val effectivePlaying = active && playing
     val accent = CinemaTokens.Coral
+
+    if (skin.isRealistic) {
+        val previewPosition = remember(positionMs) { mutableStateOf(positionMs) }
+        val tapModifier = if (onTap != null) {
+            Modifier.clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = onTap,
+            )
+        } else {
+            Modifier
+        }
+        Box(modifier = modifier.clip(RoundedCornerShape(24.dp)).then(tapModifier)) {
+        RealisticSkinPlayer(
+            skin = skin,
+            track = SkinTrackInfo(
+                songId = song?.id ?: -1L,
+                title = title,
+                artist = subtitle,
+                album = song?.album ?: "",
+                artworkUri = artworkUri,
+                playing = effectivePlaying,
+                durationMs = durationMs,
+                shuffle = false,
+                repeatOn = false,
+                repeatOne = false,
+                favourite = true,
+                nextTitle = upNextTitle,
+                sleepTimerActive = false,
+            ),
+            positionMs = previewPosition,
+            actions = SkinCallbacks(),
+            swipe = null,
+            isLandscape = false,
+            insets = SkinInsets(),
+            modifier = Modifier.fillMaxSize(),
+        )
+        }
+        return
+    }
 
     Box(
         modifier = modifier
@@ -159,6 +195,7 @@ fun PlayerSkinCard(
             PlayerSkin.CINEMA -> CinemaCoveredBackdrop(artworkUri)
             PlayerSkin.CLASSIC,
             PlayerSkin.VINYL -> Unit
+            else -> Unit
         }
 
         Column(
@@ -190,6 +227,7 @@ fun PlayerSkinCard(
                     framed = false,
                 )
                 PlayerSkin.CINEMA -> Spacer(Modifier.height(172.dp))
+                else -> Spacer(Modifier.height(172.dp))
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -232,6 +270,7 @@ fun PlayerSkinCard(
                 }
 
                 MiniWaveform(
+                    skin = skin,
                     active = active,
                     progress = progress,
                     positionMs = positionMs,
@@ -430,6 +469,7 @@ private fun DecorativeIconChip(icon: androidx.compose.ui.graphics.vector.ImageVe
 
 @Composable
 private fun MiniWaveform(
+    skin: PlayerSkin,
     active: Boolean,
     progress: Float,
     positionMs: Long,
@@ -451,23 +491,54 @@ private fun MiniWaveform(
     val activeCount = (animatedProgress * MINI_WAVE_HEIGHTS.size).let {
         if (animationsEnabled) it.toInt() else it.roundToInt()
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(28.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MINI_WAVE_HEIGHTS.forEachIndexed { index, height ->
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(height)
-                    .background(
-                        if (index < activeCount) playedColor else unplayedColor,
-                        CircleShape,
-                    ),
+    if (skin == PlayerSkin.CLASSIC) {
+        // Classic uses the straight thin seek bar, matching its Now Playing screen.
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp),
+        ) {
+            val trackHeight = 4.dp.toPx()
+            val centerY = size.height / 2f
+            val top = centerY - trackHeight / 2f
+            val fraction = animatedProgress.coerceIn(0f, 1f)
+            drawRoundRect(
+                color = unplayedColor,
+                topLeft = Offset(0f, top),
+                size = Size(size.width, trackHeight),
+                cornerRadius = CornerRadius(trackHeight / 2f),
             )
+            drawRoundRect(
+                color = playedColor,
+                topLeft = Offset(0f, top),
+                size = Size(size.width * fraction, trackHeight),
+                cornerRadius = CornerRadius(trackHeight / 2f),
+            )
+            drawCircle(
+                color = CinemaTokens.Ivory,
+                radius = 6.dp.toPx(),
+                center = Offset(size.width * fraction, centerY),
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MINI_WAVE_HEIGHTS.forEachIndexed { index, height ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(height)
+                        .background(
+                            if (index < activeCount) playedColor else unplayedColor,
+                            CircleShape,
+                        ),
+                )
+            }
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -618,8 +689,6 @@ private fun VinylTurntable(
     Box(
         modifier = Modifier
             .size(176.dp)
-            .background(CinemaTokens.Graphite, CircleShape)
-            .border(0.5.dp, CinemaTokens.DarkBorder.copy(alpha = 0.4f), CircleShape)
             .pointerInput(active, animationsEnabled) {
                 if (!active) return@pointerInput
                 awaitPointerEventScope {
@@ -650,196 +719,47 @@ private fun VinylTurntable(
             },
         contentAlignment = Alignment.Center,
     ) {
-        val positions = VinylDiscSwapLogic.discPositions(swapProgress.value, swapDirection)
-        VinylDisc(
-            artworkUri = artworkUri,
-            rotation = rotation.value,
-            offsetFraction = positions.outgoingOffsetFraction,
-            discAlpha = positions.outgoingAlpha,
-            variant = discVariant,
-            visible = true,
-        )
-        if (swapping) {
-            VinylDisc(
-                artworkUri = artworkUri,
-                rotation = rotation.value,
-                offsetFraction = positions.incomingOffsetFraction,
-                discAlpha = positions.incomingAlpha,
-                variant = discVariant + 1,
-                visible = true,
-            )
-        }
-
-        // Tonearm assembly (reference: anchored near top-right, pivots at base circle).
+        // Same deck, disc, label, grooves, sheen and tonearm as the Now Playing Vinyl hero.
         Box(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 10.dp, y = (-10.dp))
-                .size(width = 52.dp, height = 104.dp)
-                .graphicsLayer {
-                    rotationZ = tonearm.value
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(38f / 64f, 20f / 128f)
-                },
-        ) {
-            TonearmDrawing()
-        }
-    }
-}
-
-@Composable
-private fun VinylDisc(
-    artworkUri: String?,
-    rotation: Float,
-    offsetFraction: Float,
-    discAlpha: Float,
-    variant: Int,
-    visible: Boolean,
-) {
-    if (!visible || discAlpha <= 0.001f) return
-    val labelTrim = if (variant % 2 == 0) CinemaTokens.Coral else CinemaTokens.Peach
-    Box(
-        modifier = Modifier
-            .size(164.dp)
-            .graphicsLayer {
-                translationX = offsetFraction * size.width
-                rotationZ = rotation
-                this.alpha = discAlpha
-            }
-            .clip(CircleShape)
-            .background(Color(0xFF111111))
-            .border(1.dp, Color.Black, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        VinylGrooves()
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .border(2.dp, labelTrim.copy(alpha = 0.72f), CircleShape),
+                .fillMaxSize(VinylDiscSwapLogic.DECK_SIZE_FRACTION),
             contentAlignment = Alignment.Center,
         ) {
-            SongArtwork(
+            val deckSize = 176.dp
+            Canvas(Modifier.fillMaxSize()) { drawVinylDeck() }
+            val visuals = VinylDiscSwapLogic.visuals(swapProgress.value, swapDirection, hasIncoming = true)
+            VinylDiscFace(
                 artworkUri = artworkUri,
-                contentDescription = stringResource(R.string.skin_default_art),
-                modifier = Modifier.fillMaxSize(),
+                variant = discVariant,
+                rotation = { rotation.value },
+                visual = {
+                    if (swapping) {
+                        visuals.outgoing
+                    } else {
+                        VinylDiscSwapLogic.DiscVisual(0f, 0f, 1f, 1f, 0f)
+                    }
+                },
             )
-        }
-        Box(
-            Modifier
-                .size(10.dp)
-                .background(CinemaTokens.Graphite, CircleShape)
-                .border(1.dp, CinemaTokens.DarkBorder, CircleShape),
-        )
-    }
-}
-
-@Composable
-private fun VinylGrooves() {
-    Canvas(Modifier.fillMaxSize()) {
-        val radius = size.minDimension / 2f
-        drawCircle(color = Color(0xFF101010), radius = radius)
-        // Tight grooves like the reference repeating-radial-gradient.
-        var r = radius * 0.30f
-        var i = 0
-        while (r < radius * 0.985f) {
-            val groove = when (i % 4) {
-                0 -> Color(0xFF1A1A1A)
-                1 -> Color(0xFF141414)
-                2 -> Color(0xFF202020)
-                else -> Color(0xFF121212)
+            if (swapping) {
+                VinylDiscFace(
+                    artworkUri = artworkUri,
+                    variant = discVariant + 1,
+                    rotation = { rotation.value },
+                    visual = { visuals.incoming },
+                )
             }
-            drawCircle(
-                color = groove,
-                radius = r,
-                style = Stroke(width = 0.9.dp.toPx()),
-            )
-            r += 2.6.dp.toPx()
-            i++
-        }
-        // Label groove ring.
-        drawCircle(
-            color = Color.White.copy(alpha = 0.06f),
-            radius = radius * 0.295f,
-            style = Stroke(width = 1.dp.toPx()),
-        )
-        // Soft conic-like sheen sweeps (reflection/blur feel).
-        drawArc(
-            color = Color.White.copy(alpha = 0.10f),
-            startAngle = 28f,
-            sweepAngle = 34f,
-            useCenter = true,
-            topLeft = Offset.Zero,
-            size = Size(size.width, size.height),
-        )
-        drawArc(
-            color = Color.White.copy(alpha = 0.05f),
-            startAngle = 72f,
-            sweepAngle = 18f,
-            useCenter = true,
-            topLeft = Offset.Zero,
-            size = Size(size.width, size.height),
-        )
-        drawArc(
-            color = Color.White.copy(alpha = 0.08f),
-            startAngle = 200f,
-            sweepAngle = 36f,
-            useCenter = true,
-            topLeft = Offset.Zero,
-            size = Size(size.width, size.height),
-        )
-        // A soft radial highlight to sell the vinyl surface.
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color.White.copy(alpha = 0.05f), Color.Transparent),
-                center = Offset(size.width * 0.32f, size.height * 0.28f),
-                radius = radius * 0.55f,
-            ),
-            radius = radius * 0.55f,
-            center = Offset(size.width * 0.32f, size.height * 0.28f),
-        )
-    }
-}
-
-@Composable
-private fun TonearmDrawing() {
-    Canvas(Modifier.fillMaxSize()) {
-        val sx = size.width / 64f
-        val sy = size.height / 128f
-        val pivot = Offset(38f * sx, 20f * sy)
-        // Pivot base.
-        drawCircle(color = Color(0xFF2A2A2A), radius = 13f * sx, center = pivot)
-        drawCircle(color = Color(0xFF5E5852), radius = 13f * sx, center = pivot, style = Stroke(width = 1.5.dp.toPx()))
-        drawCircle(color = CinemaTokens.Coral, radius = 5f * sx, center = pivot)
-        // Arm.
-        drawLine(
-            color = CinemaTokens.Muted,
-            start = pivot,
-            end = Offset(26f * sx, 88f * sy),
-            strokeWidth = 3.5.dp.toPx(),
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = CinemaTokens.Muted,
-            start = Offset(26f * sx, 88f * sy),
-            end = Offset(18f * sx, 104f * sy),
-            strokeWidth = 3.5.dp.toPx(),
-            cap = StrokeCap.Round,
-        )
-        // Headshell/cartridge (rotated like reference) + needle tip.
-        rotate(degrees = 24f, pivot = Offset(12f * sx, 100f * sy)) {
-            drawRoundRect(
-                color = CinemaTokens.Coral,
-                topLeft = Offset(12f * sx, 100f * sy),
-                size = Size(10f * sx, 16f * sy),
-                cornerRadius = CornerRadius(2f * sx, 2f * sx),
-            )
-            drawLine(
-                color = Color(0xFFF5F1EB),
-                start = Offset(17f * sx, 115f * sy),
-                end = Offset(16f * sx, 122f * sy),
-                strokeWidth = 1.2.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = deckSize * (8f / 176f), y = -deckSize * (8f / 176f))
+                    .size(width = deckSize * (52f / 176f), height = deckSize * (104f / 176f))
+                    .graphicsLayer {
+                        rotationZ = tonearm.value
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(38f / 64f, 20f / 128f)
+                    },
+            ) {
+                TonearmCanvas(lift = { VinylDiscSwapLogic.tonearmLift(tonearm.value) })
+            }
         }
     }
 }

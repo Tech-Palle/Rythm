@@ -4,6 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -20,7 +23,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +68,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -84,11 +91,11 @@ import com.techpalle.rythm.domain.PlaybackSettings
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.listBottomPadding
 import com.techpalle.rythm.ui.library.WaveformMark
+import com.techpalle.rythm.ui.theme.AppColorPalettes
 import com.techpalle.rythm.ui.theme.LibraryPalette
 import com.techpalle.rythm.ui.theme.OutfitFamily
 import com.techpalle.rythm.ui.theme.PlayfairDisplayFamily
 import com.techpalle.rythm.ui.theme.SpaceMonoFamily
-import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.libraryPalette
 import kotlin.math.abs
@@ -106,6 +113,7 @@ fun SettingsScreen(
     onEvent: (SettingsEvent) -> Unit = {},
     playerSkinName: String = "FULL_BLEED",
     onOpenNowPlayingStyle: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
 ) {
     val palette = libraryPalette()
     var showCrossfadeSheet by remember { mutableStateOf(false) }
@@ -226,25 +234,29 @@ fun SettingsScreen(
 
             item {
                 SettingsSection(palette, stringResource(R.string.settings_section_appearance)) {
+                    AppColorRow(
+                        palette = palette,
+                        selectedColorId = state.appColorId,
+                        onSelectColor = { onEvent(SettingsEvent.AppColorChanged(it)) },
+                    )
+                }
+            }
+
+            item {
+                SettingsSection(palette, stringResource(R.string.settings_section_player)) {
                     SettingsValueRow(
                         palette = palette,
                         icon = Icons.Filled.Album,
+                        iconTint = palette.accent,
                         title = stringResource(R.string.settings_player_style),
                         description = stringResource(R.string.settings_player_style_desc),
                         value = stringResource(
-                            com.techpalle.rythm.ui.settings.PlayerSkin.entries
+                            com.techpalle.rythm.ui.player.PlayerSkin.entries
                                 .firstOrNull { it.name == playerSkinName }?.titleRes
                                 ?: R.string.settings_player_style_value,
                         ),
+                        showChevron = true,
                         onClick = onOpenNowPlayingStyle,
-                    )
-                    SettingsDivider(palette)
-                    SettingsToggleRow(
-                        palette = palette,
-                        icon = Icons.Filled.Palette,
-                        title = stringResource(R.string.settings_artwork_accent),
-                        description = stringResource(R.string.settings_artwork_accent_desc),
-                        checked = true,
                     )
                 }
             }
@@ -258,6 +270,7 @@ fun SettingsScreen(
                         icon = Icons.Filled.Info,
                         title = stringResource(R.string.settings_about),
                         description = stringResource(R.string.settings_about_desc),
+                        onClick = onOpenAbout,
                     )
                 }
             }
@@ -523,21 +536,40 @@ private fun SettingsPill(palette: LibraryPalette, text: String, mono: Boolean = 
 private fun SettingsValueRow(
     palette: LibraryPalette,
     icon: ImageVector,
+    iconTint: Color = palette.secondaryText,
     title: String,
     description: String,
     value: String,
     mono: Boolean = false,
+    showChevron: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     SettingsRow(
         palette = palette,
         icon = icon,
-        iconTint = palette.secondaryText,
+        iconTint = iconTint,
         title = title,
         description = description,
-        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        modifier = if (onClick != null) {
+            Modifier.clickable(role = Role.Button, onClick = onClick)
+        } else {
+            Modifier
+        },
     ) {
-        SettingsPill(palette, value, mono = mono)
+        if (showChevron) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsPill(palette, value, mono = mono)
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = palette.secondaryText,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        } else {
+            SettingsPill(palette, value, mono = mono)
+        }
     }
 }
 
@@ -548,14 +580,115 @@ private fun SettingsChevronRow(
     iconTint: Color = palette.secondaryText,
     title: String,
     description: String,
+    onClick: (() -> Unit)? = null,
 ) {
-    SettingsRow(palette, icon, iconTint, title, description) {
+    SettingsRow(
+        palette = palette,
+        icon = icon,
+        iconTint = iconTint,
+        title = title,
+        description = description,
+        modifier = if (onClick != null) {
+            Modifier.clickable(role = Role.Button, onClick = onClick)
+        } else {
+            Modifier
+        },
+    ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
             tint = palette.secondaryText,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+/** Appearance > App color: swatch picker fed by [AppColorPalettes] (add entries there only). */
+@Composable
+private fun AppColorRow(
+    palette: LibraryPalette,
+    selectedColorId: String,
+    onSelectColor: (String) -> Unit,
+) {
+    val selectedPalette = AppColorPalettes.byId(selectedColorId)
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.Palette,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_app_color),
+                    style = StitchType.rowTitle,
+                    color = palette.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.settings_app_color_desc),
+                    style = StitchType.body,
+                    color = palette.secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            SettingsPill(palette, stringResource(selectedPalette.nameRes), mono = false)
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier
+                .padding(start = 36.dp)
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppColorPalettes.all.forEach { option ->
+                val selected = option.id == selectedPalette.id
+                val label = stringResource(option.nameRes)
+                val ringScale by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0.82f,
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    label = "colorSwatchRing",
+                )
+                val ringAlpha by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0f,
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                    label = "colorSwatchRingAlpha",
+                )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                            onClick = { onSelectColor(option.id) },
+                        )
+                        .semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .graphicsLayer {
+                                scaleX = ringScale
+                                scaleY = ringScale
+                                alpha = ringAlpha
+                            }
+                            .border(2.dp, palette.primaryText, CircleShape),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .background(option.swatch, CircleShape),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -863,7 +996,7 @@ private fun SettingsCacheRow(palette: LibraryPalette) {
         Icon(
             imageVector = Icons.Filled.DeleteSweep,
             contentDescription = null,
-            tint = StitchPalette.danger,
+            tint = palette.danger,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(16.dp))
@@ -888,10 +1021,10 @@ private fun SettingsCacheRow(palette: LibraryPalette) {
             fontFamily = OutfitFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 12.sp,
-            color = StitchPalette.danger,
+            color = palette.danger,
             modifier = Modifier
-                .background(StitchPalette.danger.copy(alpha = 0.14f), CircleShape)
-                .border(0.7.dp, StitchPalette.danger.copy(alpha = 0.4f), CircleShape)
+                .background(palette.danger.copy(alpha = 0.14f), CircleShape)
+                .border(0.7.dp, palette.danger.copy(alpha = 0.4f), CircleShape)
                 .padding(horizontal = 16.dp, vertical = 4.dp),
         )
     }
