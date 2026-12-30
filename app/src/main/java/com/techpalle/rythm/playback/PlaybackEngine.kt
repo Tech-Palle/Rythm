@@ -22,6 +22,7 @@ import com.techpalle.rythm.domain.EqualizerSettings
 import com.techpalle.rythm.domain.PlaybackSettings
 import com.techpalle.rythm.domain.PlaybackSnapshot
 import com.techpalle.rythm.domain.RepeatMode
+import com.techpalle.rythm.domain.SoundIntelligenceSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -240,7 +241,7 @@ class PlaybackEngine(
             sortPreferences.observePlaybackSettings().collect(::applySettings)
         }
         scope.launch {
-            sortPreferences.observeEqualizerSettings().collect(::applyEqualizerSettings)
+            sortPreferences.observeSoundIntelligenceSettings().collect(::applyEqualizerSettings)
         }
     }
 
@@ -250,15 +251,17 @@ class PlaybackEngine(
      * swap) always share the same live EQ settings. Processors are never
      * rebuilt, so repeated transitions cannot accumulate processing chains.
      */
-    private fun applyEqualizerSettings(next: EqualizerSettings) {
+    private fun applyEqualizerSettings(next: SoundIntelligenceSettings) {
         val normalized = next.normalized()
         activeDeck.equalizer.updateSettings(normalized)
         standbyDeck.equalizer.updateSettings(normalized)
         Log.d(
             TAG,
-            "applyEqualizerSettings enabled=${normalized.enabled} preset=${normalized.preset} " +
-                "bass=${normalized.bassBoost} width=${normalized.soundstageWidth} " +
-                "preamp=${normalized.preampDb} limiter=${normalized.limiterEnabled}",
+            "applyEqualizerSettings mode=${normalized.activeMode} enabled=${normalized.enabled} " +
+                "ab=${normalized.abBypass} graphicPreset=${normalized.graphic.preset} " +
+                "parametricFilters=${normalized.parametric.filters.size} " +
+                "bass=${normalized.graphic.bassBoost} width=${normalized.graphic.soundstageWidth} " +
+                "limiter=${normalized.graphic.limiterEnabled}",
         )
     }
 

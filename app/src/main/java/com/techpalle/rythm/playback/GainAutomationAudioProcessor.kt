@@ -1,6 +1,7 @@
 package com.techpalle.rythm.playback
 
 import android.content.Context
+import android.os.Build
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
@@ -190,10 +191,22 @@ class GainRenderersFactory(
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParams: Boolean,
     ): AudioSink? {
-        return DefaultAudioSink.Builder(context)
+        val sink = DefaultAudioSink.Builder(context)
             .setAudioProcessors(processors)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
             .build()
+        // Explicit guard: Media3 skips AudioProcessors in offload mode, so an
+        // active DSP chain must never permit offload, even if a future change
+        // enables offload preferences on the player or sink.
+        if (Build.VERSION.SDK_INT >= 29) {
+            sink.setOffloadMode(ActiveDspOffloadPolicy.offloadModeFor(activeDsp = true))
+        }
+        return sink
     }
+}
+
+/** Pure, testable policy ensuring active DSP never allows audio offload. */
+internal object ActiveDspOffloadPolicy {
+    fun offloadModeFor(activeDsp: Boolean): Int = AudioSink.OFFLOAD_MODE_DISABLED
 }

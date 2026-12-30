@@ -14,6 +14,8 @@ import com.techpalle.rythm.domain.LibraryFilterSettings
 import com.techpalle.rythm.domain.PlaybackSettings
 import com.techpalle.rythm.domain.PlaybackSnapshot
 import com.techpalle.rythm.domain.RepeatMode
+import com.techpalle.rythm.domain.SoundIntelligenceCodec
+import com.techpalle.rythm.domain.SoundIntelligenceSettings
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.library.LibraryTab
 import com.techpalle.rythm.ui.library.LibraryViewMode
@@ -45,7 +47,7 @@ class SortPreferences(context: Context) {
      */
     private val snapshotWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val snapshotWrites = Channel<PlaybackSnapshot>(Channel.UNLIMITED)
-    private val equalizerWrites = Channel<EqualizerSettings>(Channel.UNLIMITED)
+    private val equalizerWrites = Channel<SoundIntelligenceSettings>(Channel.UNLIMITED)
 
     init {
         snapshotWriteScope.launch {
@@ -63,7 +65,7 @@ class SortPreferences(context: Context) {
                 while (true) {
                     latest = equalizerWrites.tryReceive().getOrNull() ?: break
                 }
-                runCatching { saveEqualizerSettings(latest) }
+                runCatching { saveSoundIntelligenceSettings(latest) }
             }
         }
     }
@@ -215,22 +217,41 @@ class SortPreferences(context: Context) {
         dataStore.edit { prefs -> prefs[RESUME_ON_APP_OPEN] = enabled }
     }
 
-    /** Full equalizer state; corrupt or partial data falls back to safe defaults. */
-    fun observeEqualizerSettings(): Flow<EqualizerSettings> = dataStore.data.map { prefs ->
-        EqualizerSettingsCodec.decode(prefs[EQUALIZER_SETTINGS])
+    /**
+     * Full versioned sound-intelligence state. A missing v2 key is migrated
+     * from the legacy v1 `equalizer_settings` key; corrupt data falls back to
+     * safe defaults without crashing.
+     */
+    fun observeSoundIntelligenceSettings(): Flow<SoundIntelligenceSettings> =
+        dataStore.data.map { prefs ->
+            val raw = prefs[SOUND_INTELLIGENCE_SETTINGS] ?: prefs[EQUALIZER_SETTINGS]
+            SoundIntelligenceCodec.decode(raw)
+        }
+
+    /** Graphic-mode view of the persisted state (legacy compatibility). */
+    fun observeEqualizerSettings(): Flow<EqualizerSettings> =
+        observeSoundIntelligenceSettings().map { it.graphic }
+
+    suspend fun saveSoundIntelligenceSettings(settings: SoundIntelligenceSettings) {
+        val encoded = SoundIntelligenceCodec.encode(settings)
+        dataStore.edit { prefs -> prefs[SOUND_INTELLIGENCE_SETTINGS] = encoded }
     }
 
     suspend fun saveEqualizerSettings(settings: EqualizerSettings) {
-        val encoded = EqualizerSettingsCodec.encode(settings)
-        dataStore.edit { prefs -> prefs[EQUALIZER_SETTINGS] = encoded }
+        saveSoundIntelligenceSettings(SoundIntelligenceSettings(graphic = settings))
     }
 
     /**
-     * Fire-and-forget equalizer save. Ordered and coalesced on one IO writer so
-     * rapid slider drags always end on the newest value without blocking UI.
+     * Fire-and-forget sound-intelligence save. Ordered and coalesced on one IO
+     * writer so rapid slider drags always end on the newest value.
      */
-    fun enqueueEqualizerSettings(settings: EqualizerSettings) {
+    fun enqueueSoundIntelligenceSettings(settings: SoundIntelligenceSettings) {
         equalizerWrites.trySend(settings.normalized())
+    }
+
+    /** Legacy-compatible enqueue that preserves the current parametric state. */
+    fun enqueueEqualizerSettings(settings: EqualizerSettings) {
+        enqueueSoundIntelligenceSettings(SoundIntelligenceSettings(graphic = settings))
     }
 
     /** Last known queue/current track/position for Resume on app open. */
@@ -278,5 +299,6 @@ class SortPreferences(context: Context) {
         val PLAYBACK_SNAPSHOT = stringPreferencesKey("playback_snapshot")
         val APP_COLOR_KEY = stringPreferencesKey("app_color")
         val EQUALIZER_SETTINGS = stringPreferencesKey("equalizer_settings")
+        val SOUND_INTELLIGENCE_SETTINGS = stringPreferencesKey("sound_intelligence_settings_v2")
     }
 }

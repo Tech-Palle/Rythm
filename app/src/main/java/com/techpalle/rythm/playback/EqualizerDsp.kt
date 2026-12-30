@@ -1,10 +1,20 @@
 package com.techpalle.rythm.playback
 
+import com.techpalle.rythm.domain.AutoHeadroom
+import com.techpalle.rythm.domain.BiquadCoefficients
+import com.techpalle.rythm.domain.EqMode
 import com.techpalle.rythm.domain.EqualizerSettings
+import com.techpalle.rythm.domain.ParametricFilter
+import com.techpalle.rythm.domain.ParametricFilterType
+import com.techpalle.rythm.domain.ParametricSettings
+import com.techpalle.rythm.domain.SoundIntelligenceSettings
+import com.techpalle.rythm.domain.computeAutoHeadroom
+import com.techpalle.rythm.domain.parametricFiltersResponseDb
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -61,22 +71,29 @@ class EqualizerDsp {
 
     private class TargetParams(
         val enabled: Boolean,
+        val mode: EqMode,
+        val abBypass: Boolean,
         val bandDb: FloatArray,
         val preampLinear: Float,
         val bassDb: Float,
         val sideGain: Float,
         val limiterEnabled: Boolean,
+        val paramCount: Int,
+        val paramEnabled: BooleanArray,
+        val paramTypes: Array<ParametricFilterType>,
+        val paramFreq: FloatArray,
+        val paramGain: FloatArray,
+        val paramQ: FloatArray,
+        val paramPreampLinear: Float,
+        val headroom: AutoHeadroom,
     )
 
     @Volatile
-    private var target: TargetParams = TargetParams(
-        enabled = true,
-        bandDb = FloatArray(BAND_COUNT),
-        preampLinear = 1f,
-        bassDb = 0f,
-        sideGain = 1f,
-        limiterEnabled = true,
-    )
+    private var target: TargetParams = buildTarget(SoundIntelligenceSettings.DEFAULT, PREVIEW_SAMPLE_RATE.toInt())
+
+    /** Retained so frequency clamping and headroom can be recomputed on sample-rate changes. */
+    @Volatile
+    private var currentSettings: SoundIntelligenceSettings = SoundIntelligenceSettings.DEFAULT
 
     @Volatile
     private var crossfadeFade: CrossfadeFade = CrossfadeFade.NONE
@@ -94,9 +111,26 @@ class EqualizerDsp {
     private var smoothedBassDb = 0f
     private var smoothedSideGain = 1f
     private var wetMix = 1f
+    private var modeMix = 0f
     private var appliedPreamp = 1f
     private var appliedBassDb = 0f
     private var appliedSideGain = 1f
+
+    // Parametric bank: all arrays pre-allocated once for MAX_PARAM_FILTERS.
+    private val smoothedParamFreq = FloatArray(MAX_PARAM_FILTERS) { 1000f }
+    private val smoothedParamGain = FloatArray(MAX_PARAM_FILTERS)
+    private val smoothedParamQ = FloatArray(MAX_PARAM_FILTERS) { ParametricFilter.DEFAULT_Q }
+    private val appliedParamFreq = FloatArray(MAX_PARAM_FILTERS) { 1000f }
+    private val appliedParamGain = FloatArray(MAX_PARAM_FILTERS)
+    private val appliedParamQ = FloatArray(MAX_PARAM_FILTERS) { ParametricFilter.DEFAULT_Q }
+    private val paramTypes: Array<ParametricFilterType> =
+        Array(MAX_PARAM_FILTERS) { ParametricFilterType.PEAKING }
+    private val paramEnabled = BooleanArray(MAX_PARAM_FILTERS)
+    private var paramActiveCount = 0
+    private val paramCoeff: Array<BiquadCoefficients> =
+        Array(MAX_PARAM_FILTERS) { BiquadCoefficients.IDENTITY }
+    private var smoothedParamPreamp = 1f
+    private var appliedParamPreamp = 1f
 
     // Filter coefficients (normalized a0 = 1).
     private val bandB0 = FloatArray(BAND_COUNT)
@@ -115,6 +149,8 @@ class EqualizerDsp {
     private var bandZ2 = Array(1) { FloatArray(BAND_COUNT) }
     private var bassZ1 = FloatArray(1)
     private var bassZ2 = FloatArray(1)
+    private var paramZ1 = Array(1) { FloatArray(MAX_PARAM_FILTERS) }
+    private var paramZ2 = Array(1) { FloatArray(MAX_PARAM_FILTERS) }
 
     // Per-block smoothing coefficients.
     private var paramSmoothK = 1f
@@ -134,14 +170,50 @@ class EqualizerDsp {
     /** Replaces the target settings; smooth transitions happen on the audio thread. */
     fun setTarget(settings: EqualizerSettings) {
         val clean = settings.normalized()
-        val bandDb = FloatArray(BAND_COUNT) { clean.bands.getOrElse(it) { 0f } }
-        target = TargetParams(
-            enabled = clean.enabled,
-            bandDb = bandDb,
-            preampLinear = EqualizerSettings.preampLinearFor(clean.preampDb),
-            bassDb = EqualizerSettings.bassBoostDbFor(clean.bassBoost),
-            sideGain = EqualizerSettings.sideGainFor(clean.soundstageWidth),
-            limiterEnabled = clean.limiterEnabled,
+        setTarget(SoundIntelligenceSettings(enabled = clean.enabled, graphic = clean))
+    }
+
+    /** Replaces the complete dual-mode sound intelligence settings. */
+    fun setTarget(settings: SoundIntelligenceSettings) {
+        currentSettings = settings.normalized()
+        target = buildTarget(currentSettings, if (configured) sampleRate else PREVIEW_SAMPLE_RATE.toInt())
+    }
+
+    private fun buildTarget(settings: SoundIntelligenceSettings, sampleRate: Int): TargetParams {
+        val graphic = settings.graphic
+        val parametric = settings.parametric
+        val headroom = computeAutoHeadroom(parametric, sampleRate)
+        val count = minOf(parametric.filters.size, MAX_PARAM_FILTERS)
+        val enabled = BooleanArray(MAX_PARAM_FILTERS)
+        val types = Array(MAX_PARAM_FILTERS) { ParametricFilterType.PEAKING }
+        val freq = FloatArray(MAX_PARAM_FILTERS)
+        val gain = FloatArray(MAX_PARAM_FILTERS)
+        val q = FloatArray(MAX_PARAM_FILTERS)
+        for (i in 0 until count) {
+            val f = parametric.filters[i].normalized()
+            enabled[i] = f.enabled
+            types[i] = f.type
+            freq[i] = ParametricFilter.effectiveFrequency(f.frequencyHz, sampleRate)
+            gain[i] = f.gainDb
+            q[i] = f.q
+        }
+        return TargetParams(
+            enabled = settings.enabled && !settings.abBypass,
+            mode = settings.activeMode,
+            abBypass = settings.abBypass,
+            bandDb = FloatArray(BAND_COUNT) { graphic.bands.getOrElse(it) { 0f } },
+            preampLinear = EqualizerSettings.preampLinearFor(graphic.preampDb),
+            bassDb = EqualizerSettings.bassBoostDbFor(graphic.bassBoost),
+            sideGain = EqualizerSettings.sideGainFor(graphic.soundstageWidth),
+            limiterEnabled = graphic.limiterEnabled,
+            paramCount = count,
+            paramEnabled = enabled,
+            paramTypes = types,
+            paramFreq = freq,
+            paramGain = gain,
+            paramQ = q,
+            paramPreampLinear = ParametricSettings.preampLinear(headroom.totalPreampDb),
+            headroom = headroom,
         )
     }
 
@@ -174,8 +246,30 @@ class EqualizerDsp {
         smoothedSideGain = snapshot.sideGain
         appliedSideGain = snapshot.sideGain
         wetMix = if (snapshot.enabled) 1f else 0f
+        modeMix = if (snapshot.mode == EqMode.PARAMETRIC) 1f else 0f
         limiterOn = snapshot.limiterEnabled
+        snapParametric(snapshot)
         if (configured) recomputeCoefficients(force = true)
+    }
+
+    private fun snapParametric(snapshot: TargetParams) {
+        paramActiveCount = snapshot.paramCount
+        for (i in 0 until MAX_PARAM_FILTERS) {
+            paramEnabled[i] = i < snapshot.paramCount && snapshot.paramEnabled[i]
+            paramTypes[i] = if (i < snapshot.paramCount) snapshot.paramTypes[i] else ParametricFilterType.PEAKING
+            val freqHz = if (i < snapshot.paramCount) snapshot.paramFreq[i] else 1000f
+            val gainDb = if (i < snapshot.paramCount) snapshot.paramGain[i] else 0f
+            val qValue = if (i < snapshot.paramCount) snapshot.paramQ[i] else ParametricFilter.DEFAULT_Q
+            smoothedParamFreq[i] = freqHz
+            appliedParamFreq[i] = freqHz
+            smoothedParamGain[i] = gainDb
+            appliedParamGain[i] = gainDb
+            smoothedParamQ[i] = qValue
+            appliedParamQ[i] = qValue
+            recomputeParamFilter(i)
+        }
+        smoothedParamPreamp = snapshot.paramPreampLinear
+        appliedParamPreamp = snapshot.paramPreampLinear
     }
 
     /** Configures the sample format. Clears all filter and limiter state. */
@@ -190,6 +284,10 @@ class EqualizerDsp {
         bandZ2 = Array(safeChannels) { FloatArray(BAND_COUNT) }
         bassZ1 = FloatArray(safeChannels)
         bassZ2 = FloatArray(safeChannels)
+        paramZ1 = Array(safeChannels) { FloatArray(MAX_PARAM_FILTERS) }
+        paramZ2 = Array(safeChannels) { FloatArray(MAX_PARAM_FILTERS) }
+        // Recompute headroom with the real stream sample rate and re-clamp frequencies.
+        target = buildTarget(currentSettings, safeRate)
 
         paramSmoothK = (1.0 - exp(-BLOCK_FRAMES / (safeRate * PARAM_SMOOTH_SEC))).toFloat()
         bypassSmoothK = (1.0 - exp(-BLOCK_FRAMES / (safeRate * BYPASS_SMOOTH_SEC))).toFloat()
@@ -217,6 +315,8 @@ class EqualizerDsp {
             bandZ2[ch].fill(0f)
             bassZ1[ch] = 0f
             bassZ2[ch] = 0f
+            paramZ1[ch].fill(0f)
+            paramZ2[ch].fill(0f)
             ringSamples[ch].fill(0f)
         }
         ringGain.fill(1f)
@@ -225,6 +325,7 @@ class EqualizerDsp {
         limiterEnvelope = 1f
         limiterOn = target.limiterEnabled
         wetMix = if (target.enabled) 1f else 0f
+        modeMix = if (target.mode == EqMode.PARAMETRIC) 1f else 0f
         for (i in 0 until BAND_COUNT) {
             smoothedBandDb[i] = target.bandDb[i]
             appliedBandDb[i] = target.bandDb[i]
@@ -235,6 +336,7 @@ class EqualizerDsp {
         appliedBassDb = target.bassDb
         smoothedSideGain = target.sideGain
         appliedSideGain = target.sideGain
+        snapParametric(target)
         recomputeCoefficients(force = true)
     }
 
@@ -268,6 +370,9 @@ class EqualizerDsp {
         val targetWet = if (snapshot.enabled) 1f else 0f
         wetMix += (targetWet - wetMix) * bypassSmoothK
         if (abs(wetMix - targetWet) < 0.0002f) wetMix = targetWet
+        val targetMode = if (snapshot.mode == EqMode.PARAMETRIC) 1f else 0f
+        modeMix += (targetMode - modeMix) * bypassSmoothK
+        if (abs(modeMix - targetMode) < 0.0002f) modeMix = targetMode
         limiterOn = snapshot.limiterEnabled
 
         if (abs(smoothedPreamp - appliedPreamp) > 0.0001f) {
@@ -284,6 +389,54 @@ class EqualizerDsp {
             }
         }
         appliedSideGain = smoothedSideGain
+        updateParametricControl(snapshot)
+    }
+
+    /**
+     * Smooths parametric filter frequency, gain and Q per control block, then
+     * recomputes RBJ coefficients only for filters whose smoothed values moved.
+     * There is no universal sample-to-sample jump limit; the one-pole smoothing
+     * time constant is shared with the graphic EQ and A/B bypass.
+     */
+    private fun updateParametricControl(snapshot: TargetParams) {
+        paramActiveCount = snapshot.paramCount
+        for (i in 0 until MAX_PARAM_FILTERS) {
+            val active = i < snapshot.paramCount && snapshot.paramEnabled[i]
+            paramEnabled[i] = active
+            if (i < snapshot.paramCount) {
+                paramTypes[i] = snapshot.paramTypes[i]
+            }
+            val targetFreq = if (i < snapshot.paramCount) snapshot.paramFreq[i] else 1000f
+            val targetGain = if (i < snapshot.paramCount) snapshot.paramGain[i] else 0f
+            val targetQ = if (i < snapshot.paramCount) snapshot.paramQ[i] else ParametricFilter.DEFAULT_Q
+            smoothedParamFreq[i] += (targetFreq - smoothedParamFreq[i]) * paramSmoothK
+            smoothedParamGain[i] += (targetGain - smoothedParamGain[i]) * paramSmoothK
+            smoothedParamQ[i] += (targetQ - smoothedParamQ[i]) * paramSmoothK
+            if (abs(smoothedParamFreq[i] - appliedParamFreq[i]) > 0.05f ||
+                abs(smoothedParamGain[i] - appliedParamGain[i]) > 0.005f ||
+                abs(smoothedParamQ[i] - appliedParamQ[i]) > 0.002f
+            ) {
+                appliedParamFreq[i] = smoothedParamFreq[i]
+                appliedParamGain[i] = smoothedParamGain[i]
+                appliedParamQ[i] = smoothedParamQ[i]
+                recomputeParamFilter(i)
+            }
+        }
+        smoothedParamPreamp += (snapshot.paramPreampLinear - smoothedParamPreamp) * paramSmoothK
+        if (abs(smoothedParamPreamp - appliedParamPreamp) > 0.0001f) {
+            appliedParamPreamp = smoothedParamPreamp
+        }
+    }
+
+    private fun recomputeParamFilter(index: Int) {
+        val filter = ParametricFilter(
+            enabled = true,
+            type = paramTypes[index],
+            frequencyHz = appliedParamFreq[index],
+            gainDb = appliedParamGain[index],
+            q = appliedParamQ[index],
+        )
+        paramCoeff[index] = BiquadCoefficients.forFilter(filter, sampleRate)
     }
 
     /**
@@ -324,6 +477,9 @@ class EqualizerDsp {
         computeLowShelf(appliedBassDb.coerceIn(0f, EqualizerSettings.BASS_MAX_DB))
         for (i in 0 until BAND_COUNT) {
             computePeaking(i, if (force) smoothedBandDb[i] else appliedBandDb[i])
+        }
+        if (force) {
+            for (i in 0 until MAX_PARAM_FILTERS) recomputeParamFilter(i)
         }
     }
 
@@ -372,29 +528,54 @@ class EqualizerDsp {
         val channelCount = channels
         val ceiling = appliedCeiling
         val preamp = appliedPreamp
+        val paramPreamp = appliedParamPreamp
         val sideGain = appliedSideGain
         val wet = wetMix
+        val mix = modeMix
+        val count = paramActiveCount
         val stereo = channelCount == 2
         var base = frameOffset
         for (frame in 0 until frames) {
-            // Wet path always runs so filter memory stays warm while bypassed;
-            // the bypass blend decides whether it reaches the output.
+            // Both filter banks always run so their state stays warm across
+            // mode switches; modeMix cross-fades between them smoothly.
             for (ch in 0 until channelCount) {
-                var value = samples[base + ch] * preamp
+                val input = samples[base + ch]
+                var graphicValue = input * preamp
                 val z1 = bandZ1[ch]
                 val z2 = bandZ2[ch]
                 for (band in 0 until BAND_COUNT) {
-                    val x = value
+                    val x = graphicValue
                     val y = bandB0[band] * x + z1[band]
                     z1[band] = bandB1[band] * x - bandA1[band] * y + z2[band]
                     z2[band] = bandB2[band] * x - bandA2[band] * y
-                    value = y
+                    graphicValue = y
                 }
-                val bx = value
+                val bx = graphicValue
                 val by = bassB0 * bx + bassZ1[ch]
                 bassZ1[ch] = bassB1 * bx - bassA1 * by + bassZ2[ch]
                 bassZ2[ch] = bassB2 * bx - bassA2 * by
-                wetScratch[ch] = by
+                graphicScratch[ch] = by
+
+                var paramValue = input * paramPreamp
+                val pz1 = paramZ1[ch]
+                val pz2 = paramZ2[ch]
+                for (p in 0 until count) {
+                    if (!paramEnabled[p]) continue
+                    val c = paramCoeff[p]
+                    val x = paramValue
+                    val y = c.b0 * x + pz1[p]
+                    pz1[p] = c.b1 * x - c.a1 * y + pz2[p]
+                    pz2[p] = c.b2 * x - c.a2 * y
+                    paramValue = y
+                }
+                parametricScratch[ch] = paramValue
+                wetScratch[ch] = if (mix <= 0f) {
+                    graphicScratch[ch]
+                } else if (mix >= 1f) {
+                    parametricScratch[ch]
+                } else {
+                    graphicScratch[ch] + (parametricScratch[ch] - graphicScratch[ch]) * mix
+                }
             }
             if (stereo) {
                 val mid = (wetScratch[0] + wetScratch[1]) * 0.5f
@@ -458,10 +639,13 @@ class EqualizerDsp {
     }
 
     private val wetScratch = FloatArray(MAX_CHANNELS)
+    private val graphicScratch = FloatArray(MAX_CHANNELS)
+    private val parametricScratch = FloatArray(MAX_CHANNELS)
     private val mixedScratch = FloatArray(MAX_CHANNELS)
 
     companion object {
         const val BAND_COUNT = 10
+        val MAX_PARAM_FILTERS: Int = ParametricSettings.MAX_FILTER_COUNT
         const val MAX_CHANNELS = 8
         const val BAND_Q = 1.41f
         const val BASS_SHELF_HZ = 100f
@@ -528,23 +712,28 @@ class EqualizerDsp {
 
             val bassDb = EqualizerSettings.bassBoostDbFor(clean.bassBoost)
             if (bassDb > 0.001f) {
-                val shelfF = min(BASS_SHELF_HZ.toDouble(), fs * NYQUIST_FRACTION)
-                val a = 10.0.pow(bassDb / 40.0)
-                val w0 = 2.0 * PI * shelfF / fs
-                val cosW0 = cos(w0)
-                val sinW0 = sin(w0)
-                val alpha = sinW0 / 2.0 * sqrt((a + 1.0 / a) * (1.0 / BASS_SHELF_SLOPE - 1.0) + 2.0)
-                val twoSqrtAAlpha = 2.0 * sqrt(a) * alpha
-                val b0 = a * ((a + 1.0) - (a - 1.0) * cosW0 + twoSqrtAAlpha)
-                val b1 = 2.0 * a * ((a - 1.0) - (a + 1.0) * cosW0)
-                val b2 = a * ((a + 1.0) - (a - 1.0) * cosW0 - twoSqrtAAlpha)
-                val a0 = (a + 1.0) + (a - 1.0) * cosW0 + twoSqrtAAlpha
-                val a1 = -2.0 * ((a - 1.0) + (a + 1.0) * cosW0)
-                val a2 = (a + 1.0) + (a - 1.0) * cosW0 - twoSqrtAAlpha
-                magnitude *= biquadMagnitude(b0, b1, b2, a0, a1, a2, cosW, sinW, cos2W, sin2W)
+                magnitude *= bassShelfLinearMagnitude(bassDb, f, fs)
             }
 
             return (20.0 * kotlin.math.log10(magnitude.coerceAtLeast(1e-9))).toFloat()
+        }
+
+        private fun bassShelfLinearMagnitude(bassDb: Float, f: Double, fs: Double): Double {
+            val shelfF = min(BASS_SHELF_HZ.toDouble(), fs * NYQUIST_FRACTION)
+            val a = 10.0.pow(bassDb / 40.0)
+            val w0 = 2.0 * PI * shelfF / fs
+            val cosW0 = cos(w0)
+            val sinW0 = sin(w0)
+            val alpha = sinW0 / 2.0 * sqrt((a + 1.0 / a) * (1.0 / BASS_SHELF_SLOPE - 1.0) + 2.0)
+            val twoSqrtAAlpha = 2.0 * sqrt(a) * alpha
+            val b0 = a * ((a + 1.0) - (a - 1.0) * cosW0 + twoSqrtAAlpha)
+            val b1 = 2.0 * a * ((a - 1.0) - (a + 1.0) * cosW0)
+            val b2 = a * ((a + 1.0) - (a - 1.0) * cosW0 - twoSqrtAAlpha)
+            val a0 = (a + 1.0) + (a - 1.0) * cosW0 + twoSqrtAAlpha
+            val a1 = -2.0 * ((a - 1.0) + (a + 1.0) * cosW0)
+            val a2 = (a + 1.0) + (a - 1.0) * cosW0 - twoSqrtAAlpha
+            val w = 2.0 * PI * f / fs
+            return biquadMagnitude(b0, b1, b2, a0, a1, a2, cos(w), sin(w), cos(2.0 * w), sin(2.0 * w))
         }
 
         private fun biquadMagnitude(
@@ -579,6 +768,67 @@ class EqualizerDsp {
                 val t = index.toFloat() / (count - 1).toFloat()
                 val frequency = minHz * (maxHz / minHz).pow(t)
                 magnitudeResponseDb(settings, frequency, sampleRate)
+            }
+        }
+
+        /**
+         * Analytic magnitude response of the active mode, including shared
+         * bass shelf and the preamps/headroom of the parametric mode. Uses the
+         * same [BiquadCoefficients] as the audio path.
+         */
+        fun soundIntelligenceResponseDb(
+            settings: SoundIntelligenceSettings,
+            frequency: Float,
+            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+        ): Float {
+            val clean = settings.normalized()
+            val graphicDb = magnitudeResponseDb(clean.graphic, frequency, sampleRate)
+            if (clean.activeMode == EqMode.GRAPHIC) return graphicDb
+            val parametric = clean.parametric
+            val headroom = computeAutoHeadroom(parametric, sampleRate)
+            val filtersDb = parametricFiltersResponseDb(parametric.filters, frequency, sampleRate)
+            val shelfDb = EqualizerSettings.bassBoostDbFor(clean.graphic.bassBoost)
+            val shelfResponse = if (shelfDb > 0.001f) {
+                val fs = sampleRate.coerceAtLeast(8_000).toDouble()
+                val f = frequency.coerceIn(1f, (fs * NYQUIST_FRACTION).toFloat()).toDouble()
+                20.0 * log10(bassShelfLinearMagnitude(shelfDb, f, fs).coerceAtLeast(1e-9))
+            } else {
+                0.0
+            }
+            return (filtersDb + shelfResponse + headroom.totalPreampDb).coerceIn(-48.0, 48.0).toFloat()
+        }
+
+        /** Log-spaced response preview of the active mode (20 Hz..20 kHz). */
+        fun soundIntelligencePreviewResponse(
+            settings: SoundIntelligenceSettings,
+            pointCount: Int = 128,
+            minHz: Float = 20f,
+            maxHz: Float = 20_000f,
+            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+        ): FloatArray {
+            val count = pointCount.coerceAtLeast(2)
+            return FloatArray(count) { index ->
+                val t = index.toFloat() / (count - 1).toFloat()
+                val frequency = minHz * (maxHz / minHz).pow(t)
+                soundIntelligenceResponseDb(settings, frequency, sampleRate)
+            }
+        }
+
+        /** Log-spaced response preview of parametric filters + preamps/headroom. */
+        fun parametricPreviewResponse(
+            settings: ParametricSettings,
+            pointCount: Int = 128,
+            minHz: Float = 20f,
+            maxHz: Float = 20_000f,
+            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+        ): FloatArray {
+            val count = pointCount.coerceAtLeast(2)
+            val headroom = computeAutoHeadroom(settings, sampleRate)
+            return FloatArray(count) { index ->
+                val t = index.toFloat() / (count - 1).toFloat()
+                val frequency = minHz * (maxHz / minHz).pow(t)
+                (parametricFiltersResponseDb(settings.filters, frequency, sampleRate) +
+                    headroom.totalPreampDb).coerceIn(-48.0, 48.0).toFloat()
             }
         }
     }

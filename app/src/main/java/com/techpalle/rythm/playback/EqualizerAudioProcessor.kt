@@ -8,6 +8,7 @@ import androidx.media3.common.audio.AudioProcessor.StreamMetadata
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import com.techpalle.rythm.domain.EqualizerSettings
+import com.techpalle.rythm.domain.SoundIntelligenceSettings
 import java.nio.ByteBuffer
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -33,8 +34,13 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
     private var basePositionUs = 0L
     private var framesRead = 0L
 
-    /** Replaces the target settings; smooth on the audio thread. */
+    /** Replaces graphic settings, keeping the current parametric state. */
     fun updateSettings(settings: EqualizerSettings) {
+        dsp.setTarget(settings)
+    }
+
+    /** Replaces the complete dual-mode sound intelligence settings. */
+    fun updateSettings(settings: SoundIntelligenceSettings) {
         dsp.setTarget(settings)
     }
 
