@@ -657,4 +657,43 @@ class ParametricDspTest {
             else copy.short / 32768f
         }
     }
+
+    @Test
+    fun `graph preview curve matches DSP response source and is deterministic`() {
+        val settings = com.techpalle.rythm.domain.SoundIntelligenceSettings(
+            activeMode = com.techpalle.rythm.domain.EqMode.PARAMETRIC,
+            parametric = com.techpalle.rythm.domain.ParametricSettings(
+                filters = listOf(
+                    com.techpalle.rythm.domain.ParametricFilter(
+                        frequencyHz = 1000f,
+                        gainDb = 6f,
+                        q = 1.0f,
+                        type = com.techpalle.rythm.domain.ParametricFilterType.PEAKING,
+                        enabled = true,
+                    ),
+                ),
+            ),
+        )
+        val curve = com.techpalle.rythm.playback.EqualizerDsp.soundIntelligencePreviewResponse(settings, pointCount = 256)
+        assertEquals(256, curve.size)
+        assertTrue(curve.all { it.isFinite() })
+        val curve2 = com.techpalle.rythm.playback.EqualizerDsp.soundIntelligencePreviewResponse(settings, pointCount = 256)
+        assertEquals(curve.toList(), curve2.toList())
+
+        // Graph uses the same DSP response function as the engine preview.
+        val minHz = 20f
+        val maxHz = 20_000f
+        val sr = 48_000
+        for (i in listOf(0, 64, 128, 192, 255)) {
+            val t = i.toFloat() / 255f
+            val hz = minHz * (maxHz / minHz).pow(t)
+            val expected = com.techpalle.rythm.playback.EqualizerDsp.soundIntelligenceResponseDb(settings, hz, sr)
+            assertEquals("i=$i hz=$hz", expected, curve[i], 1e-4f)
+        }
+        // Shape sanity: boosted band is above edges (headroom shifts absolute level down).
+        val peakIdx = curve.indices.maxBy { curve[it] }
+        val peak = curve[peakIdx]
+        val edge = curve.first()
+        assertTrue("peak=$peak edge=$edge idx=$peakIdx", peak > edge + 3.0f)
+    }
 }
