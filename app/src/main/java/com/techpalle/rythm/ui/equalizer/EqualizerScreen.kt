@@ -1,5 +1,10 @@
 package com.techpalle.rythm.ui.equalizer
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -43,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -62,6 +68,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -92,6 +99,7 @@ import com.techpalle.rythm.ui.theme.PlayfairDisplayFamily
 import com.techpalle.rythm.ui.theme.SpaceMonoFamily
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.libraryPalette
+import androidx.core.content.ContextCompat
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -116,6 +124,17 @@ fun EqualizerScreen(
     exportDeviceProfileJson: (com.techpalle.rythm.domain.DeviceProfile) -> String = { "" },
 ) {
     val palette = libraryPalette()
+    val context = LocalContext.current
+    var batteryPermissionTick by remember { mutableIntStateOf(0) }
+    val batteryPermissionGranted = remember(batteryPermissionTick) {
+        hasBluetoothConnectPermission(context)
+    }
+    val batteryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        batteryPermissionTick++
+        onEvent(EqualizerEvent.RefreshOutput)
+    }
     val bandLabels = stringArrayResource(R.array.eq_band_labels)
     val fileActions = rememberParametricFileActions(
         profileName = state.parametric.profileName,
@@ -161,6 +180,23 @@ fun EqualizerScreen(
                         .padding(horizontal = 20.dp)
                         .padding(top = 20.dp, bottom = listBottomPadding()),
                 ) {
+                    OutputDeviceSection(
+                        palette = palette,
+                        snapshot = outputSnapshot,
+                        resolution = outputResolution,
+                        settings = outputSettings,
+                        deviceProfileImport = deviceProfileImport,
+                        onEvent = onEvent,
+                        exportDeviceProfileJson = exportDeviceProfileJson,
+                        batteryPermissionGranted = batteryPermissionGranted,
+                        onRequestBattery = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !batteryPermissionGranted) {
+                                batteryLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                            } else {
+                                onEvent(EqualizerEvent.RefreshOutput)
+                            }
+                        },
+                    )
                     Column(
                         modifier = Modifier.graphicsLayer { alpha = if (state.enabled) 1f else 0.5f },
                         verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -200,16 +236,6 @@ fun EqualizerScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(28.dp))
-                    OutputDeviceSection(
-                        palette = palette,
-                        snapshot = outputSnapshot,
-                        resolution = outputResolution,
-                        settings = outputSettings,
-                        deviceProfileImport = deviceProfileImport,
-                        onEvent = onEvent,
-                        exportDeviceProfileJson = exportDeviceProfileJson,
-                    )
                 }
             }
         }
@@ -956,3 +982,7 @@ private fun presetLabelRes(preset: EqPreset): Int = when (preset) {
     EqPreset.ACOUSTIC -> R.string.eq_preset_acoustic
     EqPreset.CUSTOM -> R.string.eq_preset_custom
 }
+
+private fun hasBluetoothConnectPermission(context: android.content.Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED

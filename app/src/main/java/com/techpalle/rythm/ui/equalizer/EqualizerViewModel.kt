@@ -61,6 +61,8 @@ sealed interface EqualizerEvent {
     data class ImportDeviceProfilePreview(val profile: DeviceProfile?) : EqualizerEvent
     data object ConfirmImportDeviceProfile : EqualizerEvent
     data object DismissImportDeviceProfile : EqualizerEvent
+    /** Re-read output devices and Bluetooth battery (after permission grant). */
+    data object RefreshOutput : EqualizerEvent
     /** Live preview only (no disk save) - used during drags. */
     data class PreviewSettings(val settings: SoundIntelligenceSettings) : EqualizerEvent
     /** Commit settings (saves debounced) - used on drag end / discrete actions. */
@@ -201,6 +203,7 @@ class EqualizerViewModel(
             EqualizerEvent.DeclineFirstTimeProfile,
             is EqualizerEvent.ImportDeviceProfilePreview,
             EqualizerEvent.ConfirmImportDeviceProfile,
+            EqualizerEvent.RefreshOutput,
             EqualizerEvent.DismissImportDeviceProfile -> current
         }
         commit(next, current)
@@ -230,6 +233,10 @@ class EqualizerViewModel(
             }
             EqualizerEvent.DismissImportDeviceProfile -> {
                 _deviceProfileImport.value = null
+                return true
+            }
+            EqualizerEvent.RefreshOutput -> {
+                outputMonitor?.refresh("ui")
                 return true
             }
             EqualizerEvent.ConfirmImportDeviceProfile -> {

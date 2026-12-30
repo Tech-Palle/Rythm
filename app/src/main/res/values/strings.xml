@@ -297,7 +297,7 @@
     <string name="crossfade_done">Done</string>
     <string name="settings_section_audio">Audio &amp; Output</string>
     <string name="settings_equalizer">Equalizer</string>
-    <string name="settings_equalizer_desc">10-band graphic EQ &amp; tone controls</string>
+    <string name="settings_equalizer_desc">Graphic and parametric EQ, device profiles</string>
     <string name="settings_replaygain">ReplayGain</string>
     <string name="settings_replaygain_desc">Normalize loudness across tracks</string>
     <string name="settings_replaygain_value">Album</string>
@@ -561,6 +561,12 @@
     <string name="output_editing_global_active_profile">A device profile is applied to output. EQ changes below edit global settings (not the active device profile).</string>
     <string name="output_offload_unknown">Audio offload: not controlled by this app on API &lt; 29 (runtime state not verifiable via supported API)</string>
     <string name="output_offload_disabled">Audio offload: disabled by app DSP config (API 29+); runtime offload state not exposed by supported API</string>
+    <string name="output_battery_percent">%1$d%%</string>
+    <string name="output_battery_show">Show battery</string>
+    <string name="output_battery_unavailable">Battery level not reported by this device</string>
+    <string name="output_battery_android_11">Battery level needs Android 11 or newer</string>
+    <string name="output_battery_not_reported">Battery level: not reported for this output type</string>
+    <string name="output_settings_show">Output settings</string>
     <!-- Database safe-open gate -->
     <string name="db_opening">Opening your library safely…</string>
     <string name="db_error_title">Your library could not be opened</string>

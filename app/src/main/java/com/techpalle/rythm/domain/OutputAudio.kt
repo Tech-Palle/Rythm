@@ -113,6 +113,7 @@ fun classifyOutputDevice(info: OutputDeviceInfo): OutputCategory? {
         33 -> if (api >= 34) OutputCategory.HEARING_AID else OutputCategory.OTHER
         34, 35 -> if (api >= 36) OutputCategory.BLUETOOTH_LE_AUDIO else OutputCategory.OTHER
         1, 7, 18 -> null // Earpiece, Bluetooth SCO and telephony are call-only routes.
+        25 -> null // TYPE_REMOTE_SUBMIX: virtual capture mix, not a user-facing output.
         else -> OutputCategory.OTHER
     }
 }
@@ -128,6 +129,8 @@ data class OutputDeviceState(
     /** True when API 33+ getAudioDevicesForAttributes anticipated this device. */
     val anticipated: Boolean,
     val routeEvidence: RouteEvidence,
+    /** Battery percent (0..100) when the platform reports one (Bluetooth, API 30+). */
+    val batteryPercent: Int? = null,
 )
 
 /** Complete, polling-free snapshot of output devices and route evidence. */
@@ -139,9 +142,16 @@ data class OutputSnapshot(
     val connected: List<OutputDeviceState>
         get() = devices.filter { it.connection == OutputConnection.CONNECTED }
 
-    /** Primary device for profile selection: anticipated if known, else first connected. */
+    /**
+     * Primary device for profile selection and the output card: anticipated if
+     * known, else an external output (headphones, Bluetooth, USB...) over the
+     * built-in speaker, else the first connected device. Still not proof of the
+     * active AudioTrack route.
+     */
     val primary: OutputDeviceState?
-        get() = connected.firstOrNull { it.anticipated } ?: connected.firstOrNull()
+        get() = connected.firstOrNull { it.anticipated }
+            ?: connected.firstOrNull { it.category != OutputCategory.BUILTIN_SPEAKER }
+            ?: connected.firstOrNull()
 
     /** Honest UI label; never claims a verified active AudioTrack route. */
     val routeLabel: String
@@ -150,6 +160,16 @@ data class OutputSnapshot(
             RouteEvidence.DETECTED_ROUTE_NOT_VERIFIED -> "Detected, route not verified"
             RouteEvidence.ANTICIPATED_ROUTE_NOT_VERIFIED -> "Anticipated, route not verified"
         }
+}
+
+/** Bluetooth playback categories that can report a battery level on API 30+. */
+val OutputCategory.isBluetooth: Boolean
+    get() = this == OutputCategory.BLUETOOTH_A2DP || this == OutputCategory.BLUETOOTH_LE_AUDIO
+
+/** Battery percent (0..100) for a connected device id, or null when the platform reports none. */
+fun OutputSnapshot.batteryFor(deviceId: String?): Int? {
+    if (deviceId == null) return null
+    return connected.firstOrNull { it.device.deviceId == deviceId }?.batteryPercent
 }
 
 private fun OutputCategory.labelFallback(): String = when (this) {

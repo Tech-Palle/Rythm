@@ -75,3 +75,31 @@ Short decision log for Rythm's parametric EQ, output detection and per-device pr
 - **Advanced list:** Add/Reset above the list; Add disabled at 16 filters with a visible limit note; per-filter text fields apply on the tick only; frequencies rounded to 0.1 Hz <1 kHz and 1 Hz >=1 kHz.
 - **Drag CPU:** `OutputProfileController.previewGlobal` updates DSP only and does not republish the resolved profile (commit uses `applyGlobal`), avoiding a whole-screen recomposition per drag frame. `parametricResponsePeakDb` precomputes active biquad coefficients once per call and `magnitudeDb` uses double-angle identities. RMX3197 debug build: 1.2 s portrait drag went from 4 frames (90th 150 ms) to ~44 frames (90th ~48-69 ms).
 - **Device verification:** fullscreen enter/exit via X and Back returns to portrait; Add/Reset icons work in fullscreen (10->16, extra Add ignored, Reset ->10); floating window sliders changed only the selected filter and persisted across force-stop; 328 unit tests pass, lint 0 errors. `uiautomator dump` in forced landscape flips ColorOS `user_rotation` to 1 (test-tool artifact; reset with `wm user-rotation lock 0`).
+
+## Stage 4 — Current output card + device battery (2026-12-30, `feat/tasks-dec30`)
+
+- **Hero card:** the Current output section moved to the top of the Equalizer
+  screen and was rebuilt as a bordered gradient card: animated per-category
+  Canvas artwork (`OutputDeviceArt.kt`), name, category, live connection pill,
+  battery row, applied profile + confidence, route evidence, editing-target
+  note, library/reset actions, and an expandable "Output settings" row with the
+  detection toggles and offload note (folded by default so the Equalizer
+  controls stay near the top). Action rows wrap with `FlowRow` and the artwork
+  shrinks at large font scales. The device library and all its actions are
+  unchanged below the card.
+- **Battery honesty:** public Android APIs expose no getter for Bluetooth device
+  battery. `BLUETOOTH_CONNECT` (declared and requested only after the user taps
+  "Show battery" for a Bluetooth output) lets the monitor receive the
+  system-sent `android.bluetooth.device.action.BATTERY_LEVEL_CHANGED` broadcast
+  with extra `android.bluetooth.device.extra.BATTERY_LEVEL` (raw strings, no
+  hidden API or reflection). The level is applied only when exactly one
+  Bluetooth output is connected and is cleared when it disconnects. If no
+  report arrives, the card says the battery is not reported; wired/USB outputs
+  state that the type does not report battery. Never guesses a level.
+- **Primary output fix:** `TYPE_REMOTE_SUBMIX` (type 25, a virtual capture mix
+  seen on some phones) is no longer classified as an output and is left out of
+  the anticipated set, so it cannot become the primary card or fake
+  "anticipated" evidence. `OutputSnapshot.primary` now prefers anticipated,
+  then any external output over the built-in speaker, then the first connected
+  device. RMX3197 verification: primary is OnePlus Nord Buds 4 Pro with the
+  earbuds artwork, not remote-submix or the speaker.

@@ -1,6 +1,10 @@
 package com.techpalle.rythm.playback
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -15,6 +19,8 @@ import com.techpalle.rythm.domain.OutputDeviceState
 import com.techpalle.rythm.domain.OutputSnapshot
 import com.techpalle.rythm.domain.RouteEvidence
 import com.techpalle.rythm.domain.classifyOutputDevice
+import com.techpalle.rythm.domain.isBluetooth
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +58,31 @@ class AudioOutputMonitor(
 
     private var attached = false
 
+    /**
+     * Last battery percent reported by the system Bluetooth stack. The battery
+     * broadcast is system-sent and not part of the public SDK, so the action and
+     * extra are raw strings (no hidden APIs, no reflection). It is applied only
+     * when exactly one Bluetooth output is connected; otherwise it is unknown.
+     */
+    private var lastBluetoothBattery: Int? = null
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != BATTERY_LEVEL_CHANGED_ACTION) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                ContextCompat.checkSelfPermission(
+                    appContext,
+                    android.Manifest.permission.BLUETOOTH_CONNECT,
+                ) != PackageManager.PERMISSION_GRANTED
+            ) return
+            val level = intent.getIntExtra(BATTERY_LEVEL_EXTRA, -1)
+            if (level in 0..100) {
+                lastBluetoothBattery = level
+                refresh("battery=$level")
+            }
+        }
+    }
+
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
             refresh("added=${addedDevices.size}")
@@ -67,6 +98,14 @@ class AudioOutputMonitor(
         attached = true
         runCatching { audioManager.registerAudioDeviceCallback(deviceCallback, null) }
             .onFailure { Log.d(TAG, "registerAudioDeviceCallback failed: ${it.message}") }
+        runCatching {
+            ContextCompat.registerReceiver(
+                appContext,
+                batteryReceiver,
+                IntentFilter(BATTERY_LEVEL_CHANGED_ACTION),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.onFailure { Log.d(TAG, "battery receiver register failed: ${it.message}") }
         refresh("attach")
     }
 
@@ -74,6 +113,7 @@ class AudioOutputMonitor(
         if (!attached) return
         attached = false
         runCatching { audioManager.unregisterAudioDeviceCallback(deviceCallback) }
+        runCatching { appContext.unregisterReceiver(batteryReceiver) }
     }
 
     /** Recomputes the full snapshot so duplicate/partial callbacks cannot leave stale state. */
@@ -91,7 +131,11 @@ class AudioOutputMonitor(
         } else {
             emptyList()
         }
-        val anticipatedIds = anticipated.mapNotNull { adapter(it).deviceId }.toHashSet()
+        val anticipatedIds = anticipated.mapNotNull { info ->
+            val device = adapter(info)
+            // Ignore virtual/non-output types so they cannot fake "anticipated".
+            if (classifyOutputDevice(device) == null) null else device.deviceId
+        }.toHashSet()
         val states = ArrayList<OutputDeviceState>()
         val seenIds = HashSet<String>()
         for (info in connected) {
@@ -110,6 +154,15 @@ class AudioOutputMonitor(
                     RouteEvidence.DETECTED_ROUTE_NOT_VERIFIED
                 },
             )
+        }
+        val bluetoothIndices = states.indices.filter { states[it].category.isBluetooth }
+        if (bluetoothIndices.isEmpty()) {
+            lastBluetoothBattery = null
+        } else if (bluetoothIndices.size == 1) {
+            lastBluetoothBattery?.let { battery ->
+                val index = bluetoothIndices.single()
+                states[index] = states[index].copy(batteryPercent = battery)
+            }
         }
         val evidence = when {
             states.isEmpty() -> RouteEvidence.NO_OUTPUT
@@ -140,5 +193,7 @@ class AudioOutputMonitor(
 
     private companion object {
         const val TAG = "RythmOutput"
+        const val BATTERY_LEVEL_CHANGED_ACTION = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
+        const val BATTERY_LEVEL_EXTRA = "android.bluetooth.device.extra.BATTERY_LEVEL"
     }
 }

@@ -82,8 +82,8 @@ Stitch dial/presets/switches/Cancel-Set design; timer options live in
   SDK command-line-tools zip in WSL instead. Quote package IDs with single
   quotes: `sdkmanager 'platforms;android-36'` — otherwise PowerShell/WSL argv
   handling splits on `;`.
-- No device is connected. Verification is CI-only; never claim runtime behavior
-  was tested on a device.
+- A device is not always connected. Verification is CI-only unless a phone is
+  attached; never claim runtime behavior was tested on a device without doing it.
 - The committed `gradlew` has CRLF endings, which breaks its shebang under
   WSL (`/bin/sh^M: bad interpreter`). To build from WSL, first normalize
   `gradlew` to LF (e.g. PowerShell `-replace "`r`n","`n"`), build, then
@@ -277,3 +277,33 @@ host used JBR 21 (`~/Library/Java/JavaVirtualMachines/jbr-21.0.11`) and
 - `allowBackup=false`; version 2 / 1.1.0.
 - Home (For You) is native Compose backed by Room stats/library flows; show-all routes use `HomeListScreen`.
 - `PlayTracker` records play events with `min(30s,50%)` threshold and crash-recovery finalize; crossfade/repeat-one guarded against double count.
+
+## Current output card (2026-12-30, `feat/tasks-dec30`)
+
+- `ui/equalizer/OutputDeviceArt.kt`: palette-colored Canvas artwork per output
+  category (open earbuds charging case with orbit ring and LED pulse, over-ear
+  headphones, speaker, USB DAC, soundbar, driver). Animation is draw-phase only
+  (no layout/recomposition per frame).
+- `ui/equalizer/OutputDeviceSection.kt`: the hero "Current output" card sits at
+  the top of the Equalizer screen, above the mode selector. It shows the device
+  name, category, connected pill, battery row or prompt, applied profile +
+  identity confidence, route evidence (still never "verified"), the
+  editing-target note, Device library / Reset actions, and a folded "Output
+  settings" row (four detection toggles + offload note). Response rows use
+  `FlowRow` so they wrap at large font scales; artwork shrinks above 1.5x font
+  scale. The Device library keeps all existing profile, assignment, import and
+  export behaviour under the card.
+- **Battery:** `BLUETOOTH_CONNECT` is declared and requested only after a tap on
+  "Show battery" for a connected Bluetooth output. The public Android SDK has no
+  Bluetooth battery getter; the monitor listens for the system-sent
+  `android.bluetooth.device.action.BATTERY_LEVEL_CHANGED` broadcast (raw action
+  and extra strings, no hidden API, no reflection) and applies the level only
+  when exactly one Bluetooth output is connected. Without a report the card says
+  so; wired and USB outputs state that battery is not reported for that type.
+  `OutputDeviceState.batteryPercent` and `OutputSnapshot.batteryFor(id)` expose
+  it; `OutputDeviceBatteryTest` covers the helper.
+- Output selection: `classifyOutputDevice` ignores `TYPE_REMOTE_SUBMIX` (type
+  25, a virtual capture mix) and the monitor ignores it in the anticipated set.
+  `OutputSnapshot.primary` prefers an anticipated device, then any external
+  output (not built-in speaker), then the first connected device. Route
+  evidence is still never "verified".
