@@ -61,6 +61,10 @@ sealed interface EqualizerEvent {
     data class ImportDeviceProfilePreview(val profile: DeviceProfile?) : EqualizerEvent
     data object ConfirmImportDeviceProfile : EqualizerEvent
     data object DismissImportDeviceProfile : EqualizerEvent
+    /** Live preview only (no disk save) - used during drags. */
+    data class PreviewSettings(val settings: SoundIntelligenceSettings) : EqualizerEvent
+    /** Commit settings (saves debounced) - used on drag end / discrete actions. */
+    data class CommitSettings(val settings: SoundIntelligenceSettings) : EqualizerEvent
 }
 
 /**
@@ -134,7 +138,22 @@ class EqualizerViewModel(
 
     fun exportDeviceProfileJson(profile: DeviceProfile): String = DeviceProfileCodec.export(profile)
 
+    /** Preview audio/DSP only; does NOT update _settings (no screen recomposition). */
+    fun previewOnly(settings: SoundIntelligenceSettings) {
+        outputProfileController?.previewGlobal(settings.normalized())
+    }
+
     fun onEvent(event: EqualizerEvent) {
+        if (event is EqualizerEvent.PreviewSettings) {
+            // Live preview only: update DSP, no _settings emission, no save.
+            previewOnly(event.settings)
+            return
+        }
+        if (event is EqualizerEvent.CommitSettings) {
+            val next = event.settings.normalized()
+            commit(next, _settings.value)
+            return
+        }
         val current = _settings.value
         if (handleImportEvent(event, current)) return
         if (handleOutputEvent(event)) return
