@@ -474,3 +474,13 @@ screens; no redesign and no changes to protected screens.
 - Verification (macOS host, JBR 21 + Android SDK): `assembleDebug`,
   `testDebugUnitTest`, `lintDebug` PASS (warnings pre-existing). No device/emulator
   visual check; CI remains the visual gate.
+## 2026-12-30 — M7 Home + DB stats (feat/m7-home-stats, local)
+
+- Added DB v4 Phase A schema/migration (v1/v2/v3 -> v4): library mirror (`song/artist/album/genre/song_genre/folder/sync_state`) + stats (`song_stats/play_event/daily_stats`) + `favorite.song_id` / `playlist_item.song_id` (legacy columns kept).
+- Added safe DB open gate (`DatabaseHolder`): pre-migration backup to `files/db_backup/rythm-backup-<ts>/` (DB+WAL/SHM), `PRAGMA integrity_check` + legacy row-count verification, `verified` marker; downgrade blocked; failures show retry screen and do not delete DB.
+- Added MediaStore->Room sync (`LibrarySyncRepository`), Room-backed `MediaStoreMusicRepository`, home data (`HomeRepository`/`HomeLogic`), `PlayTracker` wired into `PlaybackEngine`.
+- Added native Home (For You) UI + show-all `HomeListScreen`, theme-token `HomePalette`, queue source `HOME`, settings for skip call recordings / do not record history / clear history.
+- `android:allowBackup=false`; version bumped to 2 / 1.1.0.
+- Verification (local, macOS): `:app:compileDebugKotlin`, `:app:compileDebugUnitTestKotlin`, `:app:compileDebugAndroidTestKotlin` PASS. `:app:testDebugUnitTest` PASS (unit suite green; includes HomeLogicTest/LibraryIdentityTest and updated FavouriteRepositoryTest). `:app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.techpalle.rythm.data.local.MigrationTest` PASS (3/3: v1->4, v2->4, v3->4 data preserved/backfill path validated).
+- Emulator upgrade smoke (Pixel 10 Pro AVD API 37, emulator-5554): installed debug 1.1.0 over v1.0.0 app data (3 favourites, playlist "Road Trip" 4 items, crossfade 8s). After upgrade DB version=4, backup+verified marker present, favorites/playlist rows/order preserved, `song_id` backfilled for matched rows, DataStore prefs preserved (crossfade 16 half-seconds, gapless false, repeat OFF, resume false, ignore 30s). Home rendered with live data; playback produced counted play_event/stats; skip recorded; force-stop during playback finalized event without double count on relaunch.
+- Not verified: release signing, physical-device audio/headset behavior, crossfade audio overlap on real device, full lint run, full connected androidTest suite, MigrationTestHelper schema-hash validation (replaced with direct Room migration test due kotlinx-serialization test-runtime mismatch), process-kill during first-launch migration (backup/verify path exercised in normal upgrade only).

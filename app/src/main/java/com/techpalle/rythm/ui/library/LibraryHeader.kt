@@ -6,12 +6,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,12 +50,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.ui.components.glassSurface
+import com.techpalle.rythm.ui.theme.HomeType
 import com.techpalle.rythm.ui.theme.OutfitFamily
+import com.techpalle.rythm.ui.theme.homePalette
 import com.techpalle.rythm.ui.theme.PlayfairDisplayFamily
 import com.techpalle.rythm.ui.theme.RythmMotion
 import com.techpalle.rythm.ui.theme.libraryPalette
@@ -315,4 +324,119 @@ fun LibraryTabStrip(
         }
     }
     HorizontalDivider(color = palette.divider, thickness = 1.dp)
+}
+
+/**
+ * Library top header styled after the Home design: 32 dp rounded logo, Playfair
+ * "Library" title, 40 dp circular search button and pill category tabs (For You,
+ * Songs, Albums, Artists, Genres, Files) with a bottom hairline divider.
+ */
+@Composable
+fun LibraryTopHeader(
+    title: String,
+    labels: List<Int>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    onSearchClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = homePalette()
+    Column(modifier.fillMaxWidth().background(palette.background)) {
+        Spacer(Modifier.height(20.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(palette.card)
+                        .border(1.dp, palette.border, RoundedCornerShape(6.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    WaveformMark(color = palette.primary)
+                }
+                Text(
+                    text = title,
+                    style = HomeType.headerTitle,
+                    color = palette.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(palette.card)
+                    .border(1.dp, palette.border, CircleShape)
+                    .clickable(role = Role.Button, onClick = onSearchClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.search),
+                    tint = palette.text,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            labels.forEachIndexed { index, labelRes ->
+                val selected = index == selectedIndex
+                val shape = RoundedCornerShape(999.dp)
+                val fill by animateColorAsState(
+                    targetValue = if (selected) palette.tabSelectedFill else palette.tabUnselectedFill,
+                    animationSpec = tween(100),
+                    label = "libraryTabFill",
+                )
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) palette.tabSelectedText else palette.tabUnselectedText,
+                    animationSpec = tween(100),
+                    label = "libraryTabText",
+                )
+                val borderColor by animateColorAsState(
+                    targetValue = if (selected) palette.tabSelectedBorder else palette.tabUnselectedBorder,
+                    animationSpec = tween(100),
+                    label = "libraryTabBorder",
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(fill)
+                        .border(1.dp, borderColor, shape)
+                        .clickable(role = Role.Tab) { onSelect(index) }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(labelRes),
+                        style = HomeType.tab,
+                        color = textColor,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = palette.headerDivider, thickness = 1.dp)
+    }
 }

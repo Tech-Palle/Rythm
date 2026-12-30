@@ -38,7 +38,7 @@ object LibraryGrouping {
                 name = items.first().artist,
                 albumCount = items.map { it.albumId }.distinct().size,
                 songCount = items.size,
-                artworkUri = items.first().artworkUri,
+                artworkUri = items.firstNotNullOfOrNull { it.artworkUri },
             )
         }.sortedBy { it.name.lowercase() }
     }

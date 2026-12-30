@@ -230,3 +230,11 @@ host used JBR 21 (`~/Library/Java/JavaVirtualMachines/jbr-21.0.11`) and
 - Verification: `testDebugUnitTest` (296 tests) and `lintDebug` on the WSL
   toolchain; device test via the connected RMX3197 over Windows adb (44.1/48 kHz
   PCM16 playback, three consecutive crossfades across both decks, persistence).
+
+
+## M7 Home + stats (local notes)
+- DB v4 adds Phase A library mirror + play stats tables; migrations 1/2/3->4 are explicit and keep legacy favorite/playlist columns.
+- DB open is gated by `DatabaseHolder`: pre-migration/downgrade backup in `files/db_backup/`, integrity+legacy-count verification, no destructive fallback.
+- `allowBackup=false`; version 2 / 1.1.0.
+- Home (For You) is native Compose backed by Room stats/library flows; show-all routes use `HomeListScreen`.
+- `PlayTracker` records play events with `min(30s,50%)` threshold and crash-recovery finalize; crossfade/repeat-one guarded against double count.

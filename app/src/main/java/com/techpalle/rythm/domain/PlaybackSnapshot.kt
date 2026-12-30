@@ -10,6 +10,12 @@ data class PlaybackSnapshot(
     val positionMs: Long = 0L,
     val repeatModeName: String = RepeatMode.OFF.name,
     val updatedAtMs: Long = 0L,
+    /**
+     * True when [queueIds] are internal Room song ids (written by DB v4+).
+     * Older snapshots stored MediaStore ids; restore resolves those against
+     * `Song.mediaStoreId` (with a fallback to internal ids).
+     */
+    val internalIds: Boolean = false,
 ) {
     fun repeatMode(): RepeatMode =
         runCatching { RepeatMode.valueOf(repeatModeName) }.getOrDefault(RepeatMode.OFF)

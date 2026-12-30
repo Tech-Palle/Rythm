@@ -58,8 +58,9 @@ private class FakeMusicRepository(songs: List<Song>) : MusicRepository {
     override fun findSong(songId: Long): Song? = songs.value.firstOrNull { it.id == songId }
 }
 
-private fun testSong(id: Long) = Song(
+private fun testSong(id: Long, mediaStoreId: Long = 1000L + id) = Song(
     id = id,
+    mediaStoreId = mediaStoreId,
     title = "t$id",
     artist = "a$id",
     artistId = id,
@@ -128,19 +129,46 @@ class FavouriteRepositoryTest {
     }
 
     @Test
-    fun `favouriteSongs resolves newest first and skips missing files`() = runBlocking<Unit> {
+    fun `legacy rows resolve by MediaStore id and unmatched rows stay untouched`() = runBlocking<Unit> {
+        // Legacy rows (song_id IS NULL) carrying MediaStore ids 1001, 1002, 1003 and one orphan.
         dao.entities.value = listOf(
-            FavoriteEntity(songId = 1, addedAt = 100),
-            FavoriteEntity(songId = 2, addedAt = 300),
-            FavoriteEntity(songId = 3, addedAt = 200),
-            FavoriteEntity(songId = 99, addedAt = 400),
+            FavoriteEntity(songId = 1001, addedAt = 100),
+            FavoriteEntity(songId = 1002, addedAt = 300),
+            FavoriteEntity(songId = 1003, addedAt = 200),
+            FavoriteEntity(songId = 9999, addedAt = 400),
         )
         val songs = withTimeout(2000) {
             repository.favouriteSongs.first { it.size == 3 }
         }
-        // Newest-first by addedAt among resolvable songs; 99 stays favourited
-        // (relinking may find it again) but is omitted from resolved songs.
+        // Newest-first by addedAt among resolvable songs; the orphan row is NOT
+        // deleted (kept for relinking) but cannot resolve to a visible song.
         assertEquals(listOf(2L, 3L, 1L), songs.map { it.id })
-        assertTrue(repository.favouriteIds.value.contains(99L) || 99L in repository.favourites.value.keys)
+        assertEquals(setOf(1L, 2L, 3L), repository.favouriteIds.value)
+        assertEquals(setOf(1L, 2L, 3L), repository.favourites.value.keys)
+        assertEquals(4, dao.entities.value.size)
+        assertTrue(dao.entities.value.any { it.songId == 9999L })
+    }
+
+    @Test
+    fun `new favourites store both legacy and internal ids`() = runBlocking<Unit> {
+        repository.add(2)
+        withTimeout(2000) { repository.favourites.first { it.containsKey(2L) } }
+        val entity = dao.entities.value.single()
+        assertEquals(1002L, entity.songId)
+        assertEquals(2L, entity.songIdNew)
+        // Removing by internal id removes the row via its legacy key.
+        repository.remove(2)
+        withTimeout(2000) { repository.favourites.first { it.isEmpty() } }
+        assertTrue(dao.entities.value.isEmpty())
+    }
+
+    @Test
+    fun `migrated row with internal id resolves even if MediaStore id changed`() = runBlocking<Unit> {
+        dao.entities.value = listOf(
+            FavoriteEntity(songId = 42, addedAt = 500, songIdNew = 3),
+        )
+        val songs = withTimeout(2000) { repository.favouriteSongs.first { it.size == 1 } }
+        assertEquals(listOf(3L), songs.map { it.id })
+        assertTrue(repository.favouriteIds.value.contains(3L))
     }
 }
