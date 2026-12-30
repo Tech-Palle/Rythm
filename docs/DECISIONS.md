@@ -619,3 +619,15 @@ see Q decision note.
   width, bypass, smoothing, deck stability and the crossfade ceiling split) and
   `EqualizerAudioProcessorTest` (real Media3 processor on PCM16/float, 44.1/48/
   96 kHz, flush reset, unsupported formats, incomplete trailing frames).
+
+## 2026-12-30 - M7 Home + DB stats / safe upgrade (feat/m7-home-stats)
+
+- **DB v4 (Phase A only):** Room stays 2.8.5. Added library mirror (`song/artist/album/genre/song_genre/folder/sync_state`) and stats (`song_stats/play_event/daily_stats`) plus nullable `favorite.song_id` / `playlist_item.song_id`; legacy `songId` columns kept. Explicit migrations for v1/v2/v3->v4. `song.id` is the internal identity; `mediaStoreId`/`volumeName` remain for content URIs/matching only.
+- **Safe upgrade:** `DatabaseHolder` is the only opener. For pre-migration (v1..3) or downgrade it copies DB+WAL/SHM to persistent `files/db_backup/rythm-backup-<ts>/` before touching the real DB; writes `verified` marker only after `PRAGMA integrity_check` + legacy row-count check. Same-version opens skip backup/verification. On failure it does not delete/recreate the DB and shows a retry screen; downgrade is blocked with backup kept.
+- **Identity backfill:** after sync, legacy favorite/playlist rows are backfilled to internal `song_id` by MediaStore id match; unmatched rows remain in DB and are counted in `sync_state` but unresolved favorites are not surfaced as visible favourites.
+- **Visibility:** `VisibleRule` = available + not hidden + not folder-excluded + "Ignore short clips" + "Skip call recordings" (new default-ON setting, heuristic detector; titles like "Call Me Maybe" not matched). Visibility recomputed on filter setting changes and during sync.
+- **Play tracking:** `PlayTracker` finalizes `play_event` rows and updates `song_stats`/`daily_stats` atomically. Counted at `min(30s, 50% duration)`; listened time checkpointed every 5s; kill recovery finalizes open events without double-counting live/counted sessions. Crossfade handoff finalizes outgoing as `CROSSFADE` and starts incoming once; repeat-one deduped.
+- **Privacy:** `Do not record history` prevents recording; `Clear history` wipes play events/stats/daily stats/counts but keeps songs/favourites/playlists.
+- **Home:** native Compose For You tab (first). Real data only. Rediscover = played before, not in last 60 days (cap 25). Most played top 30 by play count then last played. Recents last 50. Top tracks top 25 (preview 4). Top albums top 12 by summed counted plays. Recently added latest 18 (NEW within 7 days). Recent artists last 8 distinct played. Show-all routes use `HomeListScreen`; Favourites card opens Favourites tab.
+- **Misc:** `android:allowBackup=false`; versionCode/name 2/1.1.0; `QueueSource.HOME` added.
+- **Not verified:** release signing, physical-device audio/headset/crossfade, full connected androidTest suite, MigrationTestHelper schema-hash validation (replaced by direct Room migration instrumented test due kotlinx-serialization test-runtime mismatch), process-kill during first-launch migration.

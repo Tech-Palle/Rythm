@@ -35,7 +35,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.techpalle.rythm.data.local.DatabaseState
 import com.techpalle.rythm.domain.model.Song
+import com.techpalle.rythm.playback.contentUri
 import com.techpalle.rythm.ui.favourites.FavouriteEvent
 import com.techpalle.rythm.ui.favourites.FavouriteViewModel
 import com.techpalle.rythm.ui.library.LibraryEvent
@@ -49,8 +51,10 @@ import com.techpalle.rythm.ui.search.SearchViewModel
 import com.techpalle.rythm.ui.player.PlayerEvent
 import com.techpalle.rythm.ui.player.PlayerViewModel
 import com.techpalle.rythm.ui.equalizer.EqualizerViewModel
+import com.techpalle.rythm.ui.home.HomeViewModel
 import com.techpalle.rythm.ui.settings.SettingsViewModel
 import com.techpalle.rythm.ui.theme.RythmColorRevealHost
+import com.techpalle.rythm.ui.DatabaseGateScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -140,6 +144,15 @@ class MainActivity : ComponentActivity() {
             val appColorId: String? by container.sortPreferences.observeAppColor()
                 .collectAsStateWithLifecycle<String?>(initialValue = null)
             RythmColorRevealHost(appColorId = appColorId) {
+                val dbState by container.databaseHolder.state.collectAsStateWithLifecycle()
+                when (val state = dbState) {
+                    is DatabaseState.Opening -> DatabaseGateScreen()
+                    is DatabaseState.Failed -> DatabaseGateScreen(
+                        message = state.message,
+                        backupPath = state.backupPath,
+                        onRetry = container.databaseHolder::retry,
+                    )
+                    is DatabaseState.Ready -> {
                 val libraryVm: LibraryViewModel = viewModel(
                     factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
@@ -214,6 +227,7 @@ class MainActivity : ComponentActivity() {
                             return SettingsViewModel(
                                 sortPreferences = container.sortPreferences,
                                 musicRepository = container.musicRepository,
+                                clearHistory = { container.playTracker.clearHistory() },
                             ) as T
                         }
                     },
@@ -227,6 +241,14 @@ class MainActivity : ComponentActivity() {
                                 outputMonitor = container.outputMonitor,
                                 outputProfileController = container.outputProfileController,
                             ) as T
+                        }
+                    },
+                )
+                val homeVm: HomeViewModel = viewModel(
+                    factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                            return HomeViewModel(container.homeRepository) as T
                         }
                     },
                 )
@@ -254,6 +276,7 @@ class MainActivity : ComponentActivity() {
                 val outputResolution by equalizerVm.outputResolution.collectAsStateWithLifecycle()
                 val outputSettings by equalizerVm.outputSettings.collectAsStateWithLifecycle()
                 val deviceProfileImport by equalizerVm.deviceProfileImport.collectAsStateWithLifecycle()
+                val homeState by homeVm.state.collectAsStateWithLifecycle()
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
                 var songPlaylistIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
                 val addToPlaylistScope = rememberCoroutineScope()
@@ -359,6 +382,7 @@ class MainActivity : ComponentActivity() {
                     outputSettings = outputSettings,
                     deviceProfileImport = deviceProfileImport,
                     exportDeviceProfileJson = equalizerVm::exportDeviceProfileJson,
+                    homeState = homeState,
                 )
 
                 songToAdd?.let { song ->
@@ -427,6 +451,8 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
                 )
                 }
+                    }
+                }
             }
         }
     }
@@ -462,9 +488,6 @@ class MainActivity : ComponentActivity() {
             playerViewModel?.onEvent(PlayerEvent.ShuffleAll(songs))
         }
     }
-
-    private fun Song.contentUri(): Uri =
-        ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
 
     private fun shareSong(song: Song) {
         val intent = Intent(Intent.ACTION_SEND).apply {

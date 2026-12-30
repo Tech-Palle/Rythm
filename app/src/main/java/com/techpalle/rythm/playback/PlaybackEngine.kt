@@ -28,6 +28,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -38,6 +40,7 @@ import kotlinx.coroutines.launch
 class PlaybackEngine(
     context: Context,
     container: AppContainer,
+    private val playTracker: PlayTracker = PlayTracker(databaseProvider = { null }),
 ) {
     private val appContext = context.applicationContext
     private val sortPreferences: SortPreferences = container.sortPreferences
@@ -126,6 +129,11 @@ class PlaybackEngine(
                     "position=${player.currentPosition} duration=${player.duration}",
             )
             crossfadeController.onMediaItemTransition(reason)
+            playTracker.onMediaItemTransition(
+                newSongId = mediaItem?.trackerSongId(),
+                newDurationMs = mediaItem?.trackerDurationMs() ?: 0L,
+                reason = reason,
+            )
             saveSnapshot("mediaItemTransition")
         }
 
@@ -137,6 +145,7 @@ class PlaybackEngine(
                     "position=${player.currentPosition}",
             )
             crossfadeController.onPlaybackChanged(isPlaying)
+            playTracker.onPlayingChanged(isPlaying)
             snapshotHandler.removeCallbacks(periodicSnapshot)
             if (isPlaying) snapshotHandler.postDelayed(periodicSnapshot, SNAPSHOT_INTERVAL_MS)
             saveSnapshot("isPlaying=$isPlaying")
@@ -159,6 +168,9 @@ class PlaybackEngine(
                     "position=${player.currentPosition}",
             )
             crossfadeController.onPlaybackStateChanged(playbackState)
+            if (playbackState == Player.STATE_ENDED) {
+                playTracker.onPlaybackEnded()
+            }
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
@@ -243,6 +255,14 @@ class PlaybackEngine(
         // Output-profile resolution is process-wide and pushes effective
         // settings to both persistent decks without recreating processors.
         outputProfileController.applySink = ::applySoundSettings
+        // Stats heartbeat: accrues listened time only while actually playing and
+        // checkpoints every few seconds (see PlayTracker).
+        scope.launch {
+            while (isActive) {
+                delay(STATS_TICK_MS)
+                runCatching { playTracker.tick() }
+            }
+        }
     }
 
     /**
@@ -288,6 +308,14 @@ class PlaybackEngine(
         onSwapSessionPlayer?.invoke(oldPlayer, newPlayer)
         oldPlayer.removeListener(listener)
         newPlayer.addListener(listener)
+        // Crossfade handoff: close the outgoing track's event once and make the
+        // incoming track the active event from this moment (never double-count
+        // the overlap window).
+        val incoming = newPlayer.currentMediaItem
+        playTracker.onCrossfadeHandoff(
+            incomingSongId = incoming?.trackerSongId(),
+            incomingDurationMs = incoming?.trackerDurationMs() ?: 0L,
+        )
         headsetResumeController.onActivePlayerChanged()
         Log.d(
             TAG,
@@ -365,6 +393,7 @@ class PlaybackEngine(
             positionMs = position,
             repeatModeName = repeat.name,
             updatedAtMs = System.currentTimeMillis(),
+            internalIds = true,
         )
     }
 
@@ -389,6 +418,7 @@ class PlaybackEngine(
         snapshotHandler.removeCallbacks(periodicSnapshot)
         // Hand the final state to the app-wide IO writer before tearing down.
         saveSnapshot("release")
+        playTracker.onStopped()
         scope.cancel()
         outputProfileController.applySink = null
         player.removeListener(listener)
@@ -401,6 +431,7 @@ class PlaybackEngine(
     private companion object {
         const val TAG = "RythmPlayback"
         const val SNAPSHOT_INTERVAL_MS = 5_000L
+        const val STATS_TICK_MS = 1_000L
     }
 }
 

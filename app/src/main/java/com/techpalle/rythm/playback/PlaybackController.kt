@@ -403,9 +403,19 @@ class PlaybackController(context: Context) {
             return false
         }
         val byId = availableSongs.associateBy { it.id }
-        val currentId = snapshot.queueIds.getOrNull(snapshot.currentIndex.coerceIn(0, snapshot.queueIds.lastIndex))
+        val byMediaStoreId = availableSongs.groupBy { it.mediaStoreId }
+        // New snapshots carry internal song ids; v1.0.0 snapshots carry MediaStore
+        // ids. Resolve the advertised kind first, then fall back to the other so a
+        // half-migrated state still restores the right track.
+        fun resolve(id: Long): Song? = if (snapshot.internalIds) {
+            byId[id] ?: byMediaStoreId[id]?.singleOrNull()
+        } else {
+            byMediaStoreId[id]?.singleOrNull() ?: byId[id]
+        }
+        val currentRawId = snapshot.queueIds.getOrNull(snapshot.currentIndex.coerceIn(0, snapshot.queueIds.lastIndex))
+        val currentId = currentRawId?.let(::resolve)?.id
         val filtered = LibraryFilter.filter(
-            snapshot.queueIds.mapNotNull { byId[it] },
+            snapshot.queueIds.mapNotNull(::resolve),
             libraryFilterSettings,
         )
         if (filtered.isEmpty()) {

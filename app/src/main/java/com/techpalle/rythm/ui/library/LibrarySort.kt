@@ -10,8 +10,9 @@ import java.util.Locale
 /** View mode for Library categories that support grid/list layouts (Albums). */
 enum class LibraryViewMode { GRID, LIST }
 
-/** The five Library tabs, in tab-row order. Songs, Albums, Artists, Genres, Files. */
+/** Library tabs in tab-row order: For You, Songs, Albums, Artists, Genres, Files. */
 enum class LibraryTab {
+    FOR_YOU,
     SONGS,
     ALBUMS,
     ARTISTS,
@@ -31,6 +32,7 @@ data class SortChoice(
 ) {
     companion object {
         fun defaultFor(tab: LibraryTab): SortChoice = when (tab) {
+            LibraryTab.FOR_YOU -> SortChoice(LibrarySort.KEY_TITLE)
             LibraryTab.SONGS -> SortChoice(LibrarySort.KEY_TITLE)
             LibraryTab.ALBUMS -> SortChoice(LibrarySort.KEY_TITLE)
             LibraryTab.ARTISTS -> SortChoice(LibrarySort.KEY_NAME)

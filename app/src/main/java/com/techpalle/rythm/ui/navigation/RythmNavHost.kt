@@ -93,6 +93,11 @@ import com.techpalle.rythm.ui.settings.NowPlayingSkinScreen
 import com.techpalle.rythm.ui.settings.SettingsEvent
 import com.techpalle.rythm.ui.settings.SettingsScreen
 import com.techpalle.rythm.ui.settings.SettingsUiState
+import com.techpalle.rythm.domain.EqualizerSettings
+import com.techpalle.rythm.domain.HomeData
+import com.techpalle.rythm.ui.home.HomeActions
+import com.techpalle.rythm.ui.home.HomeListKind
+import com.techpalle.rythm.ui.home.HomeListScreen
 import com.techpalle.rythm.ui.search.SearchUiState
 import com.techpalle.rythm.ui.components.HideOnScrollController
 import com.techpalle.rythm.ui.components.LocalAddToQueue
@@ -114,6 +119,7 @@ import kotlinx.serialization.Serializable
 @Serializable private data class ArtistDetailRoute(val id: Long)
 @Serializable private data class GenreDetailRoute(val id: Long)
 @Serializable private data class FolderDetailRoute(val path: String)
+@Serializable private data class HomeListRoute(val kind: String)
 
 private data class TopLevel(
     val route: Any,
@@ -200,6 +206,7 @@ fun RythmNavHost(
     outputSettings: com.techpalle.rythm.domain.OutputProfileSettings = com.techpalle.rythm.domain.OutputProfileSettings.DEFAULT,
     deviceProfileImport: com.techpalle.rythm.domain.DeviceProfile? = null,
     exportDeviceProfileJson: (com.techpalle.rythm.domain.DeviceProfile) -> String = { "" },
+    homeState: HomeData = HomeData(),
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -472,6 +479,45 @@ fun RythmNavHost(
                                 onShareSong = onShareSong,
                                 onDeleteSong = onDeleteSong,
                                 onSearchClick = { navController.navigateForward(SearchRoute) },
+                                homeState = homeState,
+                                onOpenHomeList = { kind ->
+                                    navController.navigateForward(HomeListRoute(kind.name))
+                                },
+                                onOpenFavourites = { navController.navigateTopLevel(FavouritesRoute) },
+                            )
+                        }
+                        composable<HomeListRoute> { entry ->
+                            val route = entry.toRoute<HomeListRoute>()
+                            val kind = HomeListKind.entries.firstOrNull { it.name == route.kind }
+                                ?: HomeListKind.TOP_TRACKS
+                            HomeListScreen(
+                                kind = kind,
+                                home = homeState,
+                                onBack = { navController.popBackStackSafely() },
+                                actions = HomeActions(
+                                    onPlayList = { list, source -> onPlayAll(list, source) },
+                                    onPlayFrom = { song, list, source ->
+                                        val index = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+                                        onPlaySong(list, index, source)
+                                    },
+                                    onOpenList = { target ->
+                                        navController.navigateForward(HomeListRoute(target.name))
+                                    },
+                                    onOpenFavourites = {
+                                        navController.navigateTopLevel(FavouritesRoute)
+                                    },
+                                    onOpenAlbum = { id -> openAlbumDetail(id) },
+                                    onOpenArtist = { id -> openArtistDetail(id) },
+                                    onPlayNext = handlePlayNext,
+                                    onAddToPlaylist = onAddToPlaylist,
+                                    onDetails = {},
+                                    onShare = onShareSong,
+                                    onDelete = {},
+                                    onToggleFavourite = { song -> onToggleFavourite(song.id) },
+                                    favouriteIds = favouriteIds,
+                                    currentSongId = playerState.currentSong?.id,
+                                    isPlaying = playerState.isPlaying,
+                                ),
                             )
                         }
                         composable<AlbumDetailRoute> { entry ->

@@ -270,3 +270,10 @@ host used JBR 21 (`~/Library/Java/JavaVirtualMachines/jbr-21.0.11`) and
   landscape flips the ColorOS `user_rotation` lock to 1. This is a test-tool
   artifact, not app behaviour; run `adb shell wm user-rotation lock 0` before
   testing fullscreen exit (and avoid dumps between entering and exiting).
+
+## M7 Home + stats (local notes)
+- DB v4 adds Phase A library mirror + play stats tables; migrations 1/2/3->4 are explicit and keep legacy favorite/playlist columns.
+- DB open is gated by `DatabaseHolder`: pre-migration/downgrade backup in `files/db_backup/`, integrity+legacy-count verification, no destructive fallback.
+- `allowBackup=false`; version 2 / 1.1.0.
+- Home (For You) is native Compose backed by Room stats/library flows; show-all routes use `HomeListScreen`.
+- `PlayTracker` records play events with `min(30s,50%)` threshold and crash-recovery finalize; crossfade/repeat-one guarded against double count.
