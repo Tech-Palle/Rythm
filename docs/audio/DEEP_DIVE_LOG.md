@@ -186,6 +186,35 @@ when the presets are changed.)
   reading is dominated by the 31 Hz Q=10 settling time, so the isolated notch
   metric is the comparison used.
 
+### Phase 4 — no second playback engine; setting hidden (decision)
+
+- **Rule**: add a "Playback engine" setting only if a second engine measures
+  better than the current Media3/DefaultAudioSink path. Otherwise hide it
+  completely. No Oboe/AAudio/FFmpeg/USB work.
+- **Current engine evidence** (final harness, see metrics file): graphic and
+  parametric response errors <= 0.07 dB; Q=10 1 kHz notch -151.83 dB; float
+  THD+N -151.6..-152.5 dB at +6 dB boost; PCM16 active path THD+N -90.46 dB
+  (limiter on, +6 dB) and -95.03 dB (bypass); TPDF idle noise -96.38 dBFS;
+  bypass null 0/4800 mismatches PCM16 and float; named presets 0 clipped
+  samples at 0 dBFS. The DSP runs in 32-bit float internally and ends in one
+  TPDF PCM16 quantiser; AudioTrack runs at the source rate (48/44.1/96 kHz)
+  with PCM16 output, and AudioFlinger's AudioOut_15 mixer runs at 48 kHz with a
+  PCM_32_BIT HAL format.
+- **Why no second engine**: the only plausible gain would be replacing
+  AudioFlinger's 44.1/96 -> 48 kHz mixer resampling or using float AudioTrack
+  output. This build's Media3 pipeline cannot pass a custom float chain to
+  AudioTrack (Phase 3b correction), so a second engine would need a separate
+  low-level AudioTrack sink, its own resampler and duplicate gapless/crossfade/
+  session/effect handling. No measurement from the phone shows the current
+  path's measurable distortion or response is limited by the system mixer
+  (the Rythm chain itself is already at -150 dB float / -96 dBFS dithered 16-bit
+  levels). The decision rule is no measured improvement -> no change, so no
+  second engine is added and no "Playback engine" setting exists in the app.
+- **Settings check**: Audio & Output contains Equalizer, Allow system sound
+  effects and the ReplayGain placeholder; Player contains only Now Playing
+  style. There is no engine selector to hide or show. Android 14
+  `setPreferredMixerAttributes` is noted as future work only.
+
 ### Phase 3b correction — Media3 pipeline limit, phone-verified (keep)
 
 - **Phone finding**: with `setEnableAudioFloatOutput(true)` and a float

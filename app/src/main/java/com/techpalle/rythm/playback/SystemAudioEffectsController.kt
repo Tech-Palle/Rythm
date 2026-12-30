@@ -1,5 +1,9 @@
+@file:SuppressLint("UnsafeOptInUsageError")
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.techpalle.rythm.playback
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.media.audiofx.AudioEffect
