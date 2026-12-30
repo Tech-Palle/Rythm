@@ -537,6 +537,34 @@ class ParametricDspTest {
     }
 
     @Test
+    fun `device profile switch stays continuous during steady sine`() {
+        val fs = 48_000
+        val switchFrame = 14_400
+        val frameCount = (fs * 1.2).roundToInt()
+        val global = SoundIntelligenceSettings.DEFAULT
+        val deviceProfile = settings(
+            filters = listOf(
+                ParametricFilter(true, ParametricFilterType.LOW_SHELF, 120f, 4f, 0.7f),
+                ParametricFilter(true, ParametricFilterType.PEAKING, 3000f, -3f, 1.2f),
+                ParametricFilter(true, ParametricFilterType.HIGH_SHELF, 8000f, 2f, 0.7f),
+            ),
+            mode = EqMode.PARAMETRIC,
+            profilePreampDb = -4f,
+            userPreampDb = -1f,
+        )
+        val backToGlobal = SoundIntelligenceSettings.DEFAULT
+        val changes = listOf(switchFrame to deviceProfile, (switchFrame + 4_800) to backToGlobal)
+        assertContinuity(
+            label = "device profile switch",
+            initial = global,
+            changes = changes,
+            reference = perSampleReference(global, changes, frameCount, fs),
+            transitionStart = switchFrame,
+            transitionEnd = switchFrame + 7_200,
+        )
+    }
+
+    @Test
     fun `offload stays disabled whenever custom DSP is active`() {
         assertEquals(
             androidx.media3.exoplayer.audio.AudioSink.OFFLOAD_MODE_DISABLED,

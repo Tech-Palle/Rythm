@@ -539,4 +539,8 @@
     <string name="output_cat_line">Line / HDMI / dock / car</string>
     <string name="output_cat_hearing_aid">Hearing aid</string>
     <string name="output_cat_other">Other output</string>
+    <string name="output_editing_global">Editing: Global EQ settings</string>
+    <string name="output_editing_global_active_profile">A device profile is applied to output. EQ changes below edit global settings (not the active device profile).</string>
+    <string name="output_offload_unknown">Audio offload: not controlled by this app on API &lt; 29 (runtime state not verifiable via supported API)</string>
+    <string name="output_offload_disabled">Audio offload: disabled by app DSP config (API 29+); runtime offload state not exposed by supported API</string>
 </resources>

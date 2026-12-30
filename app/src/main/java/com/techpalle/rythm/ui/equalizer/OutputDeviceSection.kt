@@ -279,6 +279,30 @@ private fun CurrentOutputCard(
         if (resolution.reason.isNotBlank()) {
             Text(resolution.reason, color = palette.secondaryText, fontSize = 12.sp)
         }
+        Text(
+            text = stringResource(R.string.output_editing_global),
+            color = palette.accent,
+            fontFamily = OutfitFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+        )
+        if (resolution.applied && resolution.profile != null) {
+            Text(
+                text = stringResource(R.string.output_editing_global_active_profile),
+                color = palette.secondaryText,
+                fontSize = 12.sp,
+            )
+        }
+        Text(
+            text = if (android.os.Build.VERSION.SDK_INT >= 29) {
+                stringResource(R.string.output_offload_disabled)
+            } else {
+                stringResource(R.string.output_offload_unknown)
+            },
+            color = palette.secondaryText,
+            fontSize = 11.sp,
+            fontFamily = SpaceMonoFamily,
+        )
 
         ToggleRow(palette, stringResource(R.string.output_auto_detect), settings.autoDetect) {
             onEvent(EqualizerEvent.Output(OutputAction.AutoDetectChanged(it)))

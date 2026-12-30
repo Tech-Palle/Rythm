@@ -45,8 +45,11 @@ data class OutputDeviceInfo(
             ?: "Unknown output"
 
     /**
-     * Stable internal ID: type + normalized product name + salted hash of the
-     * address. No raw Bluetooth address is stored, logged or exported.
+     * Stable internal ID. For Bluetooth/LE routes we include a salted hash of
+     * the address (never the raw address) to disambiguate identical names.
+     * For USB routes the reported address/path can change between ports or
+     * reboots, so we identify by type + product name only (less precise, but
+     * stable). No raw address is ever stored or logged.
      */
     val deviceId: String
         get() {
@@ -54,15 +57,24 @@ data class OutputDeviceInfo(
                 ?.replace(Regex("[^a-z0-9]+"), "_")
                 ?.take(32)
                 ?: "unnamed"
-            return "${type}|$name|${saltedAddressHash(address)}"
+            val useAddress = !isUsbType(type)
+            val suffix = if (useAddress) saltedAddressHash(address) else "noaddr"
+            return "${type}|$name|$suffix"
         }
 
     /** Address fingerprint used to recognise a rename of the same hardware. */
-    val addressFingerprint: String get() = saltedAddressHash(address)
+    val addressFingerprint: String get() =
+        if (isUsbType(type)) "" else saltedAddressHash(address)
 
     companion object {
         // App-local salt; addresses are one-way hashed and never persisted raw.
         private const val ID_SALT = "rythm.output.identity.v1"
+
+        /** USB addresses/paths are not stable across ports/reboots. */
+        fun isUsbType(type: Int): Boolean = when (type) {
+            11, 12, 22 -> true // USB_DEVICE, USB_ACCESSORY, USB_HEADSET
+            else -> false
+        }
 
         fun saltedAddressHash(address: String?): String {
             val normalized = address?.trim()?.lowercase(Locale.US) ?: ""

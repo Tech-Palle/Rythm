@@ -71,6 +71,17 @@ class OutputProfileStage2Test {
     }
 
     @Test
+    fun `usb identity is stable across ports and reboots by type and name only`() {
+        val portA = OutputDeviceInfo(type = 11, productName = "USB DAC", address = "card=1;device=0", apiLevel = 34)
+        val portB = OutputDeviceInfo(type = 11, productName = "USB DAC", address = "card=2;device=0", apiLevel = 34)
+        val rebooted = OutputDeviceInfo(type = 11, productName = "USB DAC", address = "card=3;device=1", apiLevel = 34)
+        assertEquals(portA.deviceId, portB.deviceId)
+        assertEquals(portA.deviceId, rebooted.deviceId)
+        assertEquals("", portA.addressFingerprint)
+        assertFalse(portA.deviceId.contains("card="))
+    }
+
+    @Test
     fun `resolver precedence prefers exact assigned then custom then category then global`() {
         val info = OutputDeviceInfo(type = 8, productName = "Buds", address = "11:22", apiLevel = 34)
         val state = OutputDeviceState(

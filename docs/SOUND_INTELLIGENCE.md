@@ -52,6 +52,12 @@ Short decision log for Rythm's parametric EQ, output detection and per-device pr
 - Playback never waits on detection/profile lookup/file import. On resolve/import failure the last safe/effective settings remain active.
 - Device changes while paused/backgrounded/during crossfade/service restart resolve through the same controller; on service restart the new engine re-attaches its sink and receives the current effective settings.
 
+### Stage 2 follow-up fixes (same branch)
+- **Editing target (explicit):** EQ sliders continue to edit **Global EQ settings** (persisted as before). When a device profile is actively applied, the Current output card now states this explicitly ("Editing: Global EQ settings" and a note that global edits do not overwrite the active device profile). No silent overwrite of global settings by profile switching; no silent profile-edit ambiguity.
+- **Offload:** Audio offload is disabled by app DSP config on API 29+ (`OFFLOAD_MODE_DISABLED` in the gain/renderers factory; Stage 1 guard). Runtime offload active/bypass state is not exposed by supported Media3 APIs, so the UI shows an honest config/status note (not a runtime "verified off"). On API < 29 the app cannot force the same setting; UI states that runtime state is not verifiable via supported API.
+- **Profile-switch continuity test:** added `device profile switch stays continuous during steady sine` in `ParametricDspTest.kt` (same rendered-sine vs per-sample-reference method as Stage 1).
+- **USB identity:** USB device IDs use type + normalized product name only (no address) because USB address/path may change across ports/reboots. Bluetooth/other routes still use salted address hash for disambiguation; raw address never stored/logged.
+
 ### Manual checks I must do myself (not verified here)
 - Bluetooth earbuds/headphones: connect/disconnect, confirm "Current output" updates, first-time prompt appears once, accept applies profile, decline keeps global, reconnect restores expected profile.
 - Wired headset: plug/unplug while playing and while paused; confirm no playback glitch and EQ/profile remains consistent.
