@@ -23,6 +23,8 @@ import com.techpalle.rythm.domain.ProfileResolution
 import com.techpalle.rythm.domain.SoundIntelligenceSettings
 import com.techpalle.rythm.playback.AudioOutputMonitor
 import com.techpalle.rythm.playback.OutputProfileController
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,6 +97,7 @@ class EqualizerViewModel(
 
     private var loaded = false
     private var editedLocally = false
+    private var persistJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -256,7 +259,14 @@ class EqualizerViewModel(
         if (next != current) {
             editedLocally = true
             _settings.value = next
-            sortPreferences.enqueueSoundIntelligenceSettings(next)
+            // Immediate DSP preview (no DataStore wait).
+            outputProfileController?.previewGlobal(next)
+            // Debounced disk persistence; UI never waits for disk.
+            persistJob?.cancel()
+            persistJob = viewModelScope.launch {
+                delay(350)
+                sortPreferences.saveSoundIntelligenceSettings(next)
+            }
         }
     }
 }

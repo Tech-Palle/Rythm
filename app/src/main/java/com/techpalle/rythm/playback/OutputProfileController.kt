@@ -1,4 +1,4 @@
-﻿package com.techpalle.rythm.playback
+package com.techpalle.rythm.playback
 
 import com.techpalle.rythm.domain.OutputProfileResolver
 import com.techpalle.rythm.domain.OutputProfileSettings
@@ -10,14 +10,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
  * Service-scoped bridge between output detection and both DSP decks. Applies
  * resolved profiles smoothly through [onApply] without recreating processors
- * or overwriting the user's global equalizer settings. Pure Kotlin/JVM so
- * sequencing and restart behaviour are unit-testable.
+ * or overwriting the user's global equalizer settings.
+ *
+ * Performance: device reconciliation/persistence runs only when snapshot or
+ * output settings change. Global EQ edits (frequent during drags) only
+ * recompute the effective settings and push the latest value to both decks.
  */
 class OutputProfileController(
     snapshot: Flow<OutputSnapshot>,
@@ -40,28 +44,30 @@ class OutputProfileController(
 
     private var latestOutput = OutputProfileSettings.DEFAULT
     private var latestSnapshot = OutputSnapshot()
+    private var latestGlobal = SoundIntelligenceSettings.DEFAULT
     private var appliedSettings: SoundIntelligenceSettings? = null
 
     init {
         scope.launch {
-            combine(snapshot, outputSettings, globalSettings) { snap, output, global ->
-                Triple(snap, output, global)
-            }.collect { (snap, output, global) ->
-                latestSnapshot = snap
-                latestOutput = output
-                evaluate(snap, output, global)
+            combine(snapshot, outputSettings) { snap, output -> snap to output }
+                .collect { (snap, output) ->
+                    latestSnapshot = snap
+                    val reconciled = OutputProfileResolver.reconcile(snap, output, nowMs())
+                    latestOutput = reconciled
+                    if (reconciled != output) persist(reconciled)
+                    resolveAndApply()
+                }
+        }
+        scope.launch {
+            globalSettings.collect { global ->
+                latestGlobal = global
+                resolveAndApply()
             }
         }
     }
 
-    private fun evaluate(
-        snap: OutputSnapshot,
-        output: OutputProfileSettings,
-        global: SoundIntelligenceSettings,
-    ) {
-        val reconciled = OutputProfileResolver.reconcile(snap, output, nowMs())
-        if (reconciled != output) persist(reconciled)
-        val result = OutputProfileResolver.resolve(snap, reconciled, global)
+    private fun resolveAndApply() {
+        val result = OutputProfileResolver.resolve(latestSnapshot, latestOutput, latestGlobal)
         _resolution.value = result
         val effective = result.effectiveSettings.normalized()
         if (effective != appliedSettings) {
@@ -69,6 +75,15 @@ class OutputProfileController(
             onApply(effective)
             applySink?.invoke(effective)
         }
+    }
+
+    /**
+     * Live preview from UI drags: updates effective DSP immediately without
+     * waiting for DataStore persistence. Persistence remains debounced in the UI.
+     */
+    fun previewGlobal(settings: SoundIntelligenceSettings) {
+        latestGlobal = settings
+        resolveAndApply()
     }
 
     /** Called once when the user accepts the first-time profile prompt. */
