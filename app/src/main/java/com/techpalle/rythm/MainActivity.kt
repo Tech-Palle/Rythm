@@ -247,6 +247,7 @@ class MainActivity : ComponentActivity() {
                 val favouritesState by favouriteVm.uiState.collectAsStateWithLifecycle()
                 val settingsState by settingsVm.uiState.collectAsStateWithLifecycle()
                 val equalizerState by equalizerVm.settings.collectAsStateWithLifecycle()
+                val equalizerImportPreview by equalizerVm.importPreview.collectAsStateWithLifecycle()
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
                 var songPlaylistIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
                 val addToPlaylistScope = rememberCoroutineScope()
@@ -345,6 +346,8 @@ class MainActivity : ComponentActivity() {
                     onSettingsEvent = settingsVm::onEvent,
                     equalizerState = equalizerState,
                     onEqualizerEvent = equalizerVm::onEvent,
+                    equalizerImportPreview = equalizerImportPreview,
+                    exportEqualizerJson = equalizerVm::exportActiveProfileJson,
                 )
 
                 songToAdd?.let { song ->

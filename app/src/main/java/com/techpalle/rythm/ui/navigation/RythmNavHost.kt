@@ -84,6 +84,8 @@ import com.techpalle.rythm.ui.playlists.PlaylistScreen
 import com.techpalle.rythm.ui.playlists.PlaylistUiState
 import com.techpalle.rythm.ui.search.SearchEvent
 import com.techpalle.rythm.ui.search.SearchScreen
+import com.techpalle.rythm.domain.ProfileImportResult
+import com.techpalle.rythm.domain.SoundIntelligenceSettings
 import com.techpalle.rythm.ui.equalizer.EqualizerEvent
 import com.techpalle.rythm.ui.equalizer.EqualizerScreen
 import com.techpalle.rythm.ui.settings.AboutScreen
@@ -91,7 +93,6 @@ import com.techpalle.rythm.ui.settings.NowPlayingSkinScreen
 import com.techpalle.rythm.ui.settings.SettingsEvent
 import com.techpalle.rythm.ui.settings.SettingsScreen
 import com.techpalle.rythm.ui.settings.SettingsUiState
-import com.techpalle.rythm.domain.EqualizerSettings
 import com.techpalle.rythm.ui.search.SearchUiState
 import com.techpalle.rythm.ui.components.HideOnScrollController
 import com.techpalle.rythm.ui.components.LocalAddToQueue
@@ -190,8 +191,10 @@ fun RythmNavHost(
     onSetPlayerSkin: (String) -> Unit = {},
     settingsState: SettingsUiState = SettingsUiState(),
     onSettingsEvent: (SettingsEvent) -> Unit = {},
-    equalizerState: EqualizerSettings = EqualizerSettings(),
+    equalizerState: SoundIntelligenceSettings = SoundIntelligenceSettings.DEFAULT,
     onEqualizerEvent: (EqualizerEvent) -> Unit = {},
+    equalizerImportPreview: ProfileImportResult? = null,
+    exportEqualizerJson: () -> String = { "" },
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -582,6 +585,8 @@ fun RythmNavHost(
                                 state = equalizerState,
                                 onEvent = onEqualizerEvent,
                                 onBack = { navController.popBackStackSafely() },
+                                importPreview = equalizerImportPreview,
+                                exportJson = exportEqualizerJson,
                             )
                         }
                         composable<NowPlayingStyleRoute> {

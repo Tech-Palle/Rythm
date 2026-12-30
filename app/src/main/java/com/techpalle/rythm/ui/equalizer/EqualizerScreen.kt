@@ -74,8 +74,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.techpalle.rythm.R
+import com.techpalle.rythm.domain.EqMode
 import com.techpalle.rythm.domain.EqualizerSettings
 import com.techpalle.rythm.domain.EqPreset
+import com.techpalle.rythm.domain.ProfileImportResult
+import com.techpalle.rythm.domain.SoundIntelligenceSettings
 import com.techpalle.rythm.playback.EqualizerDsp
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.listBottomPadding
@@ -97,12 +100,19 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun EqualizerScreen(
-    state: EqualizerSettings = EqualizerSettings(),
+    state: SoundIntelligenceSettings = SoundIntelligenceSettings.DEFAULT,
     onEvent: (EqualizerEvent) -> Unit = {},
     onBack: () -> Unit = {},
+    importPreview: ProfileImportResult? = null,
+    exportJson: () -> String = { "" },
 ) {
     val palette = libraryPalette()
     val bandLabels = stringArrayResource(R.array.eq_band_labels)
+    val fileActions = rememberParametricFileActions(
+        profileName = state.parametric.profileName,
+        exportJson = exportJson,
+        onImportResult = { onEvent(EqualizerEvent.ImportPreview(it)) },
+    )
     Column(Modifier.fillMaxSize().background(palette.background)) {
         EqualizerHeader(
             palette = palette,
@@ -122,25 +132,46 @@ fun EqualizerScreen(
                 modifier = Modifier.graphicsLayer { alpha = if (state.enabled) 1f else 0.5f },
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                PresetsSection(
-                    palette = palette,
-                    state = state,
-                    onEvent = onEvent,
-                )
-                BandCard(
-                    palette = palette,
-                    state = state,
-                    bandLabels = bandLabels,
-                    onEvent = onEvent,
-                )
-                ToneSection(
-                    palette = palette,
-                    state = state,
-                    onEvent = onEvent,
-                )
+                SoundModeRow(palette = palette, state = state, onEvent = onEvent)
+                if (state.activeMode == EqMode.GRAPHIC) {
+                    PresetsSection(
+                        palette = palette,
+                        state = state.graphic,
+                        onEvent = onEvent,
+                    )
+                    BandCard(
+                        palette = palette,
+                        state = state.graphic,
+                        bandLabels = bandLabels,
+                        onEvent = onEvent,
+                    )
+                    ToneSection(
+                        palette = palette,
+                        state = state.graphic,
+                        onEvent = onEvent,
+                    )
+                } else {
+                    ParametricSection(
+                        palette = palette,
+                        state = state,
+                        onEvent = onEvent,
+                        onImportClick = fileActions.onImport,
+                        onExportClick = fileActions.onExport,
+                    )
+                    ToneSection(
+                        palette = palette,
+                        state = state.graphic,
+                        onEvent = onEvent,
+                    )
+                }
             }
         }
     }
+    ParametricImportDialogs(
+        state = state,
+        importPreview = importPreview,
+        onEvent = onEvent,
+    )
 }
 
 @Composable
@@ -222,7 +253,7 @@ private fun EqualizerHeader(
 }
 
 @Composable
-private fun EqualizerSwitch(
+internal fun EqualizerSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     palette: LibraryPalette,
@@ -776,7 +807,7 @@ private fun LimiterRow(
 }
 
 @Composable
-private fun EqualizerSlider(
+internal fun EqualizerSlider(
     value: Float,
     min: Float,
     max: Float,

@@ -17,6 +17,8 @@ data class SoundIntelligenceSettings(
     val abBypass: Boolean = false,
     val graphic: EqualizerSettings = EqualizerSettings(),
     val parametric: ParametricSettings = ParametricSettings(),
+    /** Saved imported profiles with attribution; never silently overwritten. */
+    val importedProfiles: List<ParametricProfile> = emptyList(),
 ) {
     fun normalized(): SoundIntelligenceSettings = SoundIntelligenceSettings(
         schemaVersion = CURRENT_SCHEMA_VERSION,
@@ -25,6 +27,13 @@ data class SoundIntelligenceSettings(
         abBypass = abBypass,
         graphic = graphic.normalized(),
         parametric = parametric.normalized(),
+        importedProfiles = importedProfiles.take(MAX_IMPORTED_PROFILES).map {
+            it.copy(
+                name = it.name.take(ParametricSettings.MAX_LABEL_CHARS),
+                source = it.source.take(ParametricSettings.MAX_LABEL_CHARS),
+                settings = it.settings.normalized(),
+            )
+        },
     )
 
     fun withMode(mode: EqMode): SoundIntelligenceSettings =
@@ -45,6 +54,7 @@ data class SoundIntelligenceSettings(
     companion object {
         /** v1 = legacy EqualizerSettings JSON; v2 = versioned dual-mode container. */
         const val CURRENT_SCHEMA_VERSION = 2
+        const val MAX_IMPORTED_PROFILES = 16
         val DEFAULT = SoundIntelligenceSettings()
     }
 }

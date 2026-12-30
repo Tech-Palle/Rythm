@@ -442,4 +442,44 @@
         <item>8k</item>
         <item>16k</item>
     </string-array>
+
+    <!-- Sound Intelligence: parametric EQ and profile import/export -->
+    <string name="si_mode_graphic">Graphic</string>
+    <string name="si_mode_parametric">Parametric</string>
+    <string name="si_ab_compare">A/B compare</string>
+    <string name="si_ab_bypassed">Bypassed for comparison</string>
+    <string name="si_parametric_title">Parametric EQ</string>
+    <string name="si_parametric_subtitle">Drag points, or open advanced controls</string>
+    <string name="si_advanced_controls">Advanced controls</string>
+    <string name="si_hide_advanced_controls">Hide advanced controls</string>
+    <string name="si_add_filter">Add filter</string>
+    <string name="si_remove_filter">Remove filter</string>
+    <string name="si_reset_parametric">Reset parametric</string>
+    <string name="si_filter_number">Filter %1$d</string>
+    <string name="si_filter_frequency">Frequency (Hz)</string>
+    <string name="si_filter_gain">Gain (dB)</string>
+    <string name="si_filter_q">Q</string>
+    <string name="si_filter_enabled">Enable filter</string>
+    <string name="si_filter_type_peaking">Peaking</string>
+    <string name="si_filter_type_low_shelf">Low shelf</string>
+    <string name="si_filter_type_high_shelf">High shelf</string>
+    <string name="si_filter_type_notch">Notch</string>
+    <string name="si_profile_preamp">Imported profile preamp</string>
+    <string name="si_user_preamp">Your preamp</string>
+    <string name="si_auto_headroom">Automatic safety headroom</string>
+    <string name="si_total_preamp">Total preamp</string>
+    <string name="si_clip_warning">Warning: result may clip on loud material; limiter remains active</string>
+    <string name="si_attribution">Profile: %1$s · Source: %2$s</string>
+    <string name="si_import">Import profile</string>
+    <string name="si_export">Export JSON</string>
+    <string name="si_import_preview">Preview imported profile</string>
+    <string name="si_import_apply">Apply profile</string>
+    <string name="si_import_cancel">Cancel</string>
+    <string name="si_import_replace">Replace existing profile \"%1$s\"?</string>
+    <string name="si_import_warnings">%1$d value(s) were clamped or ignored</string>
+    <string name="si_import_error">Could not import: %1$s</string>
+    <string name="si_saved_profiles">Saved profiles</string>
+    <string name="si_no_saved_profiles">No imported profiles yet</string>
+    <string name="si_clear_attribution">Clear profile attribution</string>
+    <string name="si_filter_limit_reached">Maximum of 16 filters reached</string>
 </resources>
