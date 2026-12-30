@@ -71,7 +71,7 @@ class EqualizerSettingsTest {
         assertEquals(EqPreset.CUSTOM, clean.preset)
         assertEquals(100f, clean.bassBoost, 0.001f)
         assertEquals(0f, clean.soundstageWidth, 0.001f)
-        assertEquals(6f, clean.preampDb, 0.001f)
+        assertEquals(9f, clean.preampDb, 0.001f)
         assertFalse(clean.limiterEnabled)
         // Invalid defaults for percentage fields fall back when not finite.
         assertEquals(35f, EqualizerSettings.normalizePercent(Float.NaN, 35f), 0.001f)
@@ -123,7 +123,11 @@ class EqualizerSettingsTest {
         assertEquals(1.9953f, EqualizerSettings.preampLinearFor(6f), 0.001f)
         assertEquals(0.5012f, EqualizerSettings.preampLinearFor(-6f), 0.001f)
         assertEquals(1.0593f, EqualizerSettings.preampLinearFor(0.5f), 0.001f)
-        assertEquals(-6f, EqualizerSettings.normalizePreamp(-20f), 0.001f)
+        assertEquals(-20f, EqualizerSettings.normalizePreamp(-20f), 0.001f)
+        assertEquals(-24f, EqualizerSettings.normalizePreamp(-99f), 0.001f)
+        assertEquals(12f, EqualizerSettings.normalizePreamp(99f), 0.001f)
+        assertEquals(3.9811f, EqualizerSettings.preampLinearFor(12f), 0.001f)
+        assertEquals(0.0631f, EqualizerSettings.preampLinearFor(-24f), 0.001f)
         assertEquals(1f, EqualizerSettings.preampLinearFor(Float.NaN), 0.0001f)
     }
 
@@ -202,7 +206,7 @@ class EqualizerSettingsTest {
         assertEquals(3.5f, wild.bands[2], 0.001f)
         assertEquals(100f, wild.bassBoost, 0.001f)
         assertEquals(0f, wild.soundstageWidth, 0.001f)
-        assertEquals(6f, wild.preampDb, 0.001f)
+        assertEquals(12f, wild.preampDb, 0.001f)
         assertEquals(EqPreset.CUSTOM, wild.preset)
     }
 }

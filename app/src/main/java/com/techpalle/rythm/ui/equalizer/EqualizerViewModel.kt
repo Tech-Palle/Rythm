@@ -48,6 +48,7 @@ sealed interface EqualizerEvent {
     data class ParametricFilterRemoved(val index: Int) : EqualizerEvent
     data object ParametricReset : EqualizerEvent
     data class UserPreampChanged(val db: Float) : EqualizerEvent
+    data class AutoHeadroomChanged(val enabled: Boolean) : EqualizerEvent
     data class ImportPreview(val result: ProfileImportResult) : EqualizerEvent
     data object ConfirmImport : EqualizerEvent
     data object DismissImport : EqualizerEvent
@@ -187,6 +188,8 @@ class EqualizerViewModel(
                 current.withParametric { it.reset() }
             is EqualizerEvent.UserPreampChanged ->
                 current.withParametric { it.withUserPreamp(event.db) }
+            is EqualizerEvent.AutoHeadroomChanged ->
+                current.withParametric { it.withAutoHeadroom(event.enabled) }
             is EqualizerEvent.ProfileSelected -> {
                 val existing = current.importedProfiles.firstOrNull { it.name == event.name }
                 if (existing == null) current else {

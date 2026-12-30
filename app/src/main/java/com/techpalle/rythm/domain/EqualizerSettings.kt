@@ -32,7 +32,7 @@ enum class EqPreset(val bands: List<Float>?) {
  * - Soundstage width 0..100 % is a mid/side side-gain: 20 % is neutral
  *   (side gain 1.0, original stereo image), 0 % narrows (side gain 0.5) and
  *   100 % widens (side gain 1.8). Mid is never changed.
- * - Preamp -6..+6 dB maps to linear amplitude 10^(dB/20).
+ * - Preamp -24..+12 dB maps to linear amplitude 10^(dB/20).
  */
 @Serializable
 data class EqualizerSettings(
@@ -43,7 +43,7 @@ data class EqualizerSettings(
     val bassBoost: Float = DEFAULT_BASS_BOOST,
     /** Soundstage width in percent, 0..100. */
     val soundstageWidth: Float = DEFAULT_SOUNDSTAGE_WIDTH,
-    /** Preamp gain in dB, -6..+6 in 0.5 dB steps. */
+    /** Preamp gain in dB, -24..+12 in 0.5 dB steps. */
     val preampDb: Float = DEFAULT_PREAMP_DB,
     val limiterEnabled: Boolean = true,
 ) {
@@ -115,8 +115,8 @@ data class EqualizerSettings(
         const val BAND_STEP_DB = 0.5f
         const val DEFAULT_BASS_BOOST = 35f
         const val DEFAULT_SOUNDSTAGE_WIDTH = 20f
-        const val PREAMP_MIN_DB = -6f
-        const val PREAMP_MAX_DB = 6f
+        const val PREAMP_MIN_DB = -24f
+        const val PREAMP_MAX_DB = 12f
         const val PREAMP_STEP_DB = 0.5f
         const val DEFAULT_PREAMP_DB = 0f
         /** Maximum low-shelf boost at 100 % bass boost. */

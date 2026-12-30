@@ -89,6 +89,7 @@ import com.techpalle.rythm.domain.EqualizerSettings
 import com.techpalle.rythm.domain.EqPreset
 import com.techpalle.rythm.domain.ProfileImportResult
 import com.techpalle.rythm.domain.SoundIntelligenceSettings
+import com.techpalle.rythm.playback.ClipMonitor
 import com.techpalle.rythm.playback.EqualizerDsp
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.listBottomPadding
@@ -143,6 +144,13 @@ fun EqualizerScreen(
     )
     val editor = rememberParametricEditor(onEvent)
     var parametricFullScreen by remember { mutableStateOf(false) }
+    var clipping by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            clipping = ClipMonitor.isClipping()
+            delay(100)
+        }
+    }
     LaunchedEffect(state.activeMode) {
         if (state.activeMode != EqMode.PARAMETRIC) parametricFullScreen = false
     }
@@ -169,6 +177,7 @@ fun EqualizerScreen(
                 EqualizerHeader(
                     palette = palette,
                     enabled = state.enabled,
+                    clipping = clipping,
                     onBack = onBack,
                     onEnabledChange = { onEvent(EqualizerEvent.EnabledChanged(it)) },
                 )
@@ -251,6 +260,7 @@ fun EqualizerScreen(
 private fun EqualizerHeader(
     palette: LibraryPalette,
     enabled: Boolean,
+    clipping: Boolean,
     onBack: () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
 ) {
@@ -304,6 +314,20 @@ private fun EqualizerHeader(
                 )
             }
             Spacer(Modifier.width(8.dp))
+            if (clipping) {
+                Text(
+                    text = stringResource(R.string.eq_clipping),
+                    color = palette.accent,
+                    fontFamily = SpaceMonoFamily,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .background(palette.accent.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
+                        .border(1.dp, palette.accent.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+            }
             Text(
                 text = stringResource(
                     if (enabled) R.string.eq_status_on else R.string.eq_status_off,

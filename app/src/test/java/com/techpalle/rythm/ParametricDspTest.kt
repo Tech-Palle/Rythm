@@ -46,6 +46,7 @@ class ParametricDspTest {
         mode: EqMode = EqMode.PARAMETRIC,
         limiter: Boolean = false,
         bassBoost: Float = 0f,
+        autoHeadroom: Boolean = false,
     ): SoundIntelligenceSettings = SoundIntelligenceSettings(
         activeMode = mode,
         enabled = true,
@@ -54,6 +55,7 @@ class ParametricDspTest {
             filters = filters,
             profilePreampDb = profilePreampDb,
             userPreampDb = userPreampDb,
+            autoHeadroomEnabled = autoHeadroom,
         ),
     )
 
@@ -244,6 +246,7 @@ class ParametricDspTest {
             profilePreampDb = -6f,
             userPreampDb = 0f,
             limiter = true,
+            autoHeadroom = true,
         )
         val headroom = computeAutoHeadroom(state.parametric, 48_000)
         assertTrue("dense grid sees overlapping boost", headroom.peakResponseDb > 20f)

@@ -143,6 +143,7 @@ class SoundIntelligenceSettingsTest {
             ),
             profilePreampDb = -6f,
             userPreampDb = 0f,
+            autoHeadroomEnabled = true,
         )
         val peak = parametricResponsePeakDb(settings, 48_000)
         assertTrue("dense grid peak should exceed single filter gain", peak > 10f)
@@ -176,10 +177,26 @@ class SoundIntelligenceSettingsTest {
         assertEquals(-1f, headroom.totalPreampDb, 0.05f)
         assertFalse(headroom.clipWarning)
 
-        val hot = settings.copy(profilePreampDb = 12f, userPreampDb = 12f)
-        val hotHeadroom = computeAutoHeadroom(hot, 48_000)
+        // Auto headroom is off by default: the user's preamp is applied as set.
+        assertFalse(ParametricSettings().autoHeadroomEnabled)
+        val hotOff = settings.copy(profilePreampDb = 12f, userPreampDb = 12f)
+        val hotOffHeadroom = computeAutoHeadroom(hotOff, 48_000)
+        assertEquals(0f, hotOffHeadroom.autoHeadroomDb, 0.001f)
+        assertEquals(24f, hotOffHeadroom.totalPreampDb, 0.001f)
+        assertTrue(hotOffHeadroom.clipWarning)
+
+        val hotOn = hotOff.copy(autoHeadroomEnabled = true)
+        val hotHeadroom = computeAutoHeadroom(hotOn, 48_000)
         assertEquals(-24f, hotHeadroom.autoHeadroomDb, 0.05f)
         assertTrue(hotHeadroom.clipWarning)
+
+        // User preamp accepts the full -24..+12 dB range when auto headroom is off.
+        val positive = ParametricSettings(userPreampDb = 12f).normalized()
+        assertEquals(12f, positive.userPreampDb, 0.001f)
+        val positiveHeadroom = computeAutoHeadroom(positive, 48_000)
+        assertEquals(0f, positiveHeadroom.autoHeadroomDb, 0.001f)
+        assertEquals(12f, positiveHeadroom.totalPreampDb, 0.001f)
+        assertEquals(-24f, ParametricSettings(userPreampDb = -99f).normalized().userPreampDb, 0.001f)
     }
 
     @Test

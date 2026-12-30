@@ -505,6 +505,36 @@ internal fun ParametricToneSection(
                 )
             }
             HorizontalDivider(thickness = 0.5.dp, color = palette.glassBorder.copy(alpha = 0.4f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.si_auto_headroom_toggle),
+                        color = palette.primaryText,
+                        fontFamily = OutfitFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp,
+                    )
+                    Text(
+                        text = stringResource(R.string.si_auto_headroom_toggle_desc),
+                        color = palette.secondaryText,
+                        fontFamily = OutfitFamily,
+                        fontSize = 12.sp,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                EqualizerSwitch(
+                    checked = parametric.autoHeadroomEnabled,
+                    onCheckedChange = { onEvent(EqualizerEvent.AutoHeadroomChanged(it)) },
+                    palette = palette,
+                    contentDescription = stringResource(R.string.si_auto_headroom_toggle),
+                )
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = palette.glassBorder.copy(alpha = 0.4f))
             LimiterRow(
                 palette = palette,
                 checked = state.graphic.limiterEnabled,
@@ -1013,6 +1043,11 @@ private fun PreampSummary(palette: LibraryPalette, headroom: AutoHeadroom) {
             palette,
             stringResource(R.string.si_profile_preamp),
             formatDb(headroom.profilePreampDb),
+        )
+        SummaryLine(
+            palette,
+            stringResource(R.string.si_user_preamp),
+            formatDb(headroom.userPreampDb),
         )
         SummaryLine(
             palette,

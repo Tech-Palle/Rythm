@@ -75,14 +75,16 @@ data class ParametricFilter(
 /**
  * Saved parametric state. The three preamp values are deliberately separate:
  * - [profilePreampDb] comes from an imported profile's `Preamp:` line,
- * - [userPreampDb] is the user's own manual preamp,
- * - automatic safety headroom is derived from the response (never stored over either).
+ * - [userPreampDb] is the user's own manual preamp (accepted as set),
+ * - automatic safety headroom is derived from the response and is applied
+ *   only when [autoHeadroomEnabled] is on (default off).
  */
 @Serializable
 data class ParametricSettings(
     val filters: List<ParametricFilter> = ParametricSettings.defaultFilters(),
     val profilePreampDb: Float = 0f,
     val userPreampDb: Float = 0f,
+    val autoHeadroomEnabled: Boolean = false,
     val profileName: String? = null,
     val profileSource: String? = null,
 ) {
@@ -93,6 +95,7 @@ data class ParametricSettings(
             filters = clean,
             profilePreampDb = normalizePreamp(profilePreampDb, PROFILE_PREAMP_MIN_DB, PROFILE_PREAMP_MAX_DB),
             userPreampDb = normalizePreamp(userPreampDb, USER_PREAMP_MIN_DB, USER_PREAMP_MAX_DB),
+            autoHeadroomEnabled = autoHeadroomEnabled,
             profileName = profileName?.take(MAX_LABEL_CHARS)?.ifBlank { null },
             profileSource = profileSource?.take(MAX_LABEL_CHARS)?.ifBlank { null },
         )
@@ -121,6 +124,9 @@ data class ParametricSettings(
     fun withUserPreamp(db: Float): ParametricSettings =
         normalized().copy(userPreampDb = normalizePreamp(db, USER_PREAMP_MIN_DB, USER_PREAMP_MAX_DB))
 
+    fun withAutoHeadroom(enabled: Boolean): ParametricSettings =
+        normalized().copy(autoHeadroomEnabled = enabled)
+
     fun withProfileAttribution(name: String?, source: String?): ParametricSettings =
         normalized().copy(
             profileName = name?.take(MAX_LABEL_CHARS)?.ifBlank { null },
@@ -136,7 +142,7 @@ data class ParametricSettings(
         const val HEADROOM_MIN_DB = -24f
         const val PROFILE_PREAMP_MIN_DB = -24f
         const val PROFILE_PREAMP_MAX_DB = 12f
-        const val USER_PREAMP_MIN_DB = -12f
+        const val USER_PREAMP_MIN_DB = -24f
         const val USER_PREAMP_MAX_DB = 12f
         const val PREAMP_STEP_DB = 0.5f
         const val MAX_LABEL_CHARS = 64

@@ -603,6 +603,7 @@ class EqualizerDsp {
                 mixedScratch[ch] = mixed
                 peak = max(peak, abs(mixed))
             }
+            if (peak > 1f) ClipMonitor.noteClip()
 
             // Look-ahead peak limiter.
             val requiredGain = if (limiterOn && peak > ceiling) ceiling / peak else 1f

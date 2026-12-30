@@ -437,6 +437,7 @@
     <string name="eq_bass_boost">Bass boost</string>
     <string name="eq_soundstage_width">Soundstage width</string>
     <string name="eq_preamp">Preamp</string>
+    <string name="eq_clipping">Clipping</string>
     <string name="eq_limiter">Output limiter</string>
     <string name="eq_limiter_desc">Prevent digital clipping on boost</string>
     <string name="eq_percent_value">%1$d%%</string>
@@ -477,8 +478,10 @@
     <string name="si_profile_preamp">Imported profile preamp</string>
     <string name="si_user_preamp">Your preamp</string>
     <string name="si_auto_headroom">Automatic safety headroom</string>
+    <string name="si_auto_headroom_toggle">Auto headroom</string>
+    <string name="si_auto_headroom_toggle_desc">On: lowers gain automatically to avoid clipping. Off: your preamp is applied as set.</string>
     <string name="si_total_preamp">Total preamp</string>
-    <string name="si_clip_warning">Warning: result may clip on loud material; limiter remains active</string>
+    <string name="si_clip_warning">Warning: result may exceed full scale on loud material</string>
     <string name="si_attribution">Profile: %1$s · Source: %2$s</string>
     <string name="si_import">Import profile</string>
     <string name="si_export">Export JSON</string>

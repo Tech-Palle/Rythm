@@ -51,6 +51,7 @@ placeholder; there is no ReplayGain/loudness code in the app.
 - `lintReportDebug`: crashed inside AGP lint (`Range [12484, 12536) out of
   bounds for length 8342`), not an app lint finding. Retried at final checkpoint.
 - Phone connected and stays awake (`stay_on_while_plugged_in=7`).
+- Checkpoint 1 (after Phase 1 commit): 355 unit tests, 0 failures.
 
 ## Phase 1 — pipeline truth table (measured on RMX3197, debug build)
 
@@ -162,4 +163,38 @@ when the presets are changed.)
 
 ## Change log (hypothesis -> before -> change -> after -> keep/revert)
 
-(Entries are appended as work proceeds.)
+### Phase 2 — preamp block removed, Auto headroom toggle, clipping flag (keep)
+
+- **Hypothesis**: positive parametric preamp was cancelled by
+  `computeAutoHeadroom` (always added negative gain when the response +
+  preamps exceeded 0 dB), and the graphic preamp range stopped at +6 dB.
+- **Before**: `parametric_user_plus12_measured_gain_db=0.000` (expected +12);
+  `parametric_imported_minus6_user_plus12=0.000`; user preamp clamped to
+  -12..+12; graphic preamp clamped to -6..+6.
+- **Project instruction**: user preamp must accept at least -24..+12 dB and
+  apply; three gain concepts stay separate (imported profile preamp, user
+  preamp, automatic headroom); Auto headroom is a separate setting, default off;
+  clipping flag in Equalizer screen with short hold.
+- **Change**:
+  - `EqualizerSettings.PREAMP_MIN_DB = -24`, `PREAMP_MAX_DB = +12` (graphic).
+  - `ParametricSettings.USER_PREAMP_MIN_DB = -24`, `USER_PREAMP_MAX_DB = +12`.
+  - New persisted `ParametricSettings.autoHeadroomEnabled = false`;
+    `computeAutoHeadroom` adds attenuation only when it is on. Imported profile
+    preamp is still added exactly once.
+  - Equalizer screen: Auto headroom toggle with description; preamp summary now
+    lists imported preamp, your preamp, automatic headroom and total preamp.
+  - New `ClipMonitor` (1.5 s hold, 20 ms timestamp throttle); `EqualizerDsp`
+    flags when the post-EQ/pre-limiter signal exceeds full scale (+/-1.0).
+    Equalizer header shows a small "Clipping" chip while held.
+- **After** (same harness + new `PreampHeadroomTest`):
+  - `parametric_user_plus12_measured_gain_db=12.000`; imported -6 + user +12 =
+    `+6.000`; imported -6 alone still `-6.000` (applied once).
+  - Auto headroom off: level unchanged (+12 dB measured). Auto headroom on:
+    user +12 + flat response = 0 dB total measured; negative preamp preserved;
+    +6 dB filter + +6 dB user is attenuated to <= 0 dB peak.
+  - Graphic +12 dB measured +12.000 dB; -24 dB measured -24.000 dB.
+  - ClipMonitor hold 1.5 s verified; DSP overs at +6 dB preamp raise the flag,
+    quiet material does not.
+- **Not verified**: UI toggle/chip appearance on device (no screenshot);
+  positive preamp audible clipping depends on file headroom and limiter state
+  (limiter still default on with -1 dBFS ceiling).
