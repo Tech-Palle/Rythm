@@ -106,7 +106,9 @@ class GainAutomationAudioProcessor : BaseAudioProcessor() {
             inputFormat.sampleRate,
             inputFormat.channelCount,
         )
-        return inputFormat
+        // Output 32-bit float so the whole Rythm DSP chain stays in float and
+        // no integer truncation happens in fades or between processors.
+        return AudioFormat(inputFormat.sampleRate, inputFormat.channelCount, C.ENCODING_PCM_FLOAT)
     }
 
     override fun onFlush(streamMetadata: StreamMetadata) {
@@ -124,56 +126,41 @@ class GainAutomationAudioProcessor : BaseAudioProcessor() {
         if (!inputBuffer.hasRemaining()) return
         val format = inputAudioFormat
         if (format == AudioFormat.NOT_SET) return
-        val bytesPerFrame = format.bytesPerFrame
-        check(inputBuffer.remaining() % bytesPerFrame == 0) { "Queued an incomplete frame." }
+        val inputIsFloat = format.encoding == C.ENCODING_PCM_FLOAT
+        val bytesPerInputFrame = (if (inputIsFloat) 4 else 2) * format.channelCount
+        check(inputBuffer.remaining() % bytesPerInputFrame == 0) { "Queued an incomplete frame." }
         val channels = format.channelCount
+        val frames = inputBuffer.remaining() / bytesPerInputFrame
         val sampleRate = format.sampleRate.toLong().coerceAtLeast(1L)
         val current = schedule
 
-        val output = replaceOutputBuffer(inputBuffer.remaining())
+        val output = replaceOutputBuffer(frames * channels * 4)
         if (current.mode == FadeSchedule.Mode.UNITY) {
-            framesRead += inputBuffer.remaining() / bytesPerFrame
-            output.put(inputBuffer)
+            if (inputIsFloat) {
+                // Copy float bytes unchanged (same little-endian layout).
+                output.put(inputBuffer)
+            } else {
+                repeat(frames * channels) {
+                    output.putFloat(inputBuffer.short / 32768f)
+                }
+            }
+            framesRead += frames
             output.flip()
             return
         }
 
-        while (inputBuffer.remaining() >= bytesPerFrame) {
+        while (inputBuffer.remaining() >= bytesPerInputFrame) {
             val positionUs =
                 basePositionUs + (framesRead * 1_000_000.0 / sampleRate).toLong()
             val gain = current.gainAtPositionUs(positionUs)
-            when (format.encoding) {
-                C.ENCODING_PCM_16BIT -> {
-                    if (gain == 1f) {
-                        for (c in 0 until channels) output.putShort(inputBuffer.short)
-                    } else if (gain == 0f) {
-                        for (c in 0 until channels) {
-                            inputBuffer.short
-                            output.putShort(0)
-                        }
-                    } else {
-                        for (c in 0 until channels) {
-                            val sample = inputBuffer.short
-                            output.putShort((sample * gain).toInt().toShort())
-                        }
-                    }
+            for (c in 0 until channels) {
+                val sample = if (inputIsFloat) inputBuffer.float else inputBuffer.short / 32768f
+                val value = when {
+                    gain == 1f -> sample
+                    gain == 0f -> 0f
+                    else -> sample * gain
                 }
-                C.ENCODING_PCM_FLOAT -> {
-                    if (gain == 1f) {
-                        for (c in 0 until channels) output.putFloat(inputBuffer.float)
-                    } else if (gain == 0f) {
-                        for (c in 0 until channels) {
-                            inputBuffer.float
-                            output.putFloat(0f)
-                        }
-                    } else {
-                        for (c in 0 until channels) {
-                            val sample = inputBuffer.float
-                            output.putFloat(sample * gain)
-                        }
-                    }
-                }
-                else -> throw IllegalStateException("Unexpected PCM encoding: ${format.encoding}")
+                output.putFloat(value)
             }
             framesRead++
         }
@@ -192,6 +179,12 @@ class GainRenderersFactory(
     private val processors: Array<AudioProcessor>,
 ) : DefaultRenderersFactory(context) {
 
+    init {
+        // Keep the DSP chain in 32-bit float through to the AudioTrack when the
+        // device supports PCM float; Media3 falls back to PCM16 otherwise.
+        setEnableAudioFloatOutput(true)
+    }
+
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
@@ -199,7 +192,7 @@ class GainRenderersFactory(
     ): AudioSink? {
         val sink = DefaultAudioSink.Builder(context)
             .setAudioProcessors(processors)
-            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableFloatOutput(true)
             .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
             .build()
         // Explicit guard: Media3 skips AudioProcessors in offload mode, so an

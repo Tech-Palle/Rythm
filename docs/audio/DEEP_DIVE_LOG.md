@@ -186,6 +186,55 @@ when the presets are changed.)
   reading is dominated by the 31 Hz Q=10 settling time, so the isolated notch
   metric is the comparison used.
 
+### Phase 3b — float chain, bit-exact bypass, single TPDF dither (keep)
+
+- **Hypothesis**: PCM16/float conversions between stages, an always-active
+  ring-delayed processor and undithered integer gain stages degrade the chain;
+  a neutral EQ with limiter off should be sample-exact.
+- **Before**: bypass null test 4800/4800 mismatches (PCM16 and float; every
+  sample shifted by the 96-frame limiter ring with zero-filled start);
+  `GainAutomationAudioProcessor` applied PCM16 fade gain with
+  `(sample * gain).toInt()` (truncation, no dither); `EqualizerAudioProcessor`
+  converted back with `clamp * 32767` round (no dither); AudioTrack created as
+  PCM16; PCM16 flat limiter-off THD+N -90.37 dB.
+- **Change**:
+  - `GainAutomationAudioProcessor` now returns `ENCODING_PCM_FLOAT` and applies
+    fades in float (PCM16 input is divided by 32768 in float; no integer gain).
+  - `GainRenderersFactory` enables float output to AudioTrack
+    (`setEnableAudioFloatOutput(true)`, sink `.setEnableFloatOutput(true)`).
+    Media3 falls back to PCM16 when a device cannot take float.
+  - `EqualizerDsp` targets dry (wet mix 0) for a neutral EQ with limiter off.
+    `EqualizerAudioProcessor` latches raw bit-for-bit copy at flush boundaries
+    when bypassed (no conversion, no filter, no dither, no look-ahead latency),
+    drops incomplete trailing bytes, and does not dither the settled dry path.
+    Active PCM16 output is quantised once with TPDF dither (two uniform
+    [-0.5, 0.5) LSB, deterministic xorshift, reset at flush).
+  - The look-ahead limiter ring stays unchanged for enabled processing and for
+    limiter-on bypass (existing limiter/continuity tests pass). Limiter on is
+    active processing, so neutral + limiter on is not claimed as raw bypass.
+- **After**:
+  - `BYPASS_NULL pcm16_disabled_limiter_off mismatches=0/4800`;
+    `pcm16_flat_enabled_limiter_off mismatches=0/4800`;
+    `float_disabled_limiter_off mismatches=0/4800`; first sample matches (no
+    latency). Limiter-on rows still differ by design (limiter active).
+  - Dither: idle noise through active PCM16 path = **0.497 LSB RMS
+    (-96.38 dBFS)** with dither on; **0.000 LSB** with dither off. Samples stay
+    within +/-2 LSB.
+  - PCM16 flat limiter-off THD+N -90.37 -> **-95.03 dB** (bit-exact bypass);
+    PCM16 +6 dB limiter-on THD+N -92.53 -> **-90.46 dB** (TPDF adds the
+    ~0.5 LSB noise floor and removes correlated quantisation distortion);
+    PCM16 +6 dB limiter-off -17.37 dB unchanged (hard clamp with limiter off is
+    expected; the clipping flag reports it).
+  - Crossfade fade test proves a 1-LSB sample scaled by ~0.7 stays a non-zero
+    float (old integer path truncated it to 0).
+  - Phone check (RMX3197, debug build, hi24_96k.flac): `RythmAudioPipeline`
+    reported `audioTrack[encoding=PCM_FLOAT (raw=4) sampleRate=96000
+    channelConfig=12 bufferSize=384000 tunneling=false offload=false]`;
+    AudioFlinger `AT::add` shows format `0x00000005` (PCM float) at 96000 Hz,
+    and no playback errors occurred. (The global diagnostics snapshot can be
+    overwritten by the second deck's processor configure, so per-deck accuracy
+    is checked again in Phase 5.)
+
 ### Phase 2 — preamp block removed, Auto headroom toggle, clipping flag (keep)
 
 - **Hypothesis**: positive parametric preamp was cancelled by

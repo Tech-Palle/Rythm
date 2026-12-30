@@ -202,8 +202,11 @@ class EqualizerDsp {
             gain[i] = f.gainDb
             q[i] = f.q
         }
+        val neutral = settings.isNeutral() && !graphic.limiterEnabled
         return TargetParams(
-            enabled = settings.enabled && !settings.abBypass,
+            // A neutral EQ with the limiter off is mathematically dry: target
+            // wet mix 0 so the processor can settle into a true raw bypass.
+            enabled = settings.enabled && !settings.abBypass && !neutral,
             mode = settings.activeMode,
             abBypass = settings.abBypass,
             bandDb = FloatArray(BAND_COUNT) { graphic.bands.getOrElse(it) { 0f } },
@@ -236,6 +239,9 @@ class EqualizerDsp {
     fun setStreamPositionUs(positionUs: Long) {
         streamPositionUs = positionUs.coerceAtLeast(0L)
     }
+
+    /** True when the processed path is currently pure dry (no EQ and no limiter). */
+    fun isDryBypassNow(): Boolean = wetMix <= 0f && !limiterOn
 
     /** Applies the current target immediately without smoothing (test/startup helper). */
     fun snapToTarget() {

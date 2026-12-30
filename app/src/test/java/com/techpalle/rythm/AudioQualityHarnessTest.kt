@@ -323,8 +323,10 @@ class AudioQualityHarnessTest {
         input: ShortArray?, // null = float input
         floatInput: FloatArray? = null,
         frames: Int,
+        dither: Boolean = true,
     ): FloatArray {
         val processor = EqualizerAudioProcessor()
+        processor.ditherEnabled = dither
         processor.updateSettings(settings)
         processor.configure(format)
         processor.flush()
@@ -482,8 +484,12 @@ class AudioQualityHarnessTest {
         val silence = ShortArray(fs) { 0 }
         val flatOutSilence = runProcessor(flatOff, mono16, silence, null, fs)
         val flatOutSilenceLim = runProcessor(graphic(limiter = true), mono16, silence, null, fs)
+        val activeDither = runProcessor(graphic(preampDb = 0.5f, limiter = false), mono16, silence, null, fs, dither = true)
+        val activeNoDither = runProcessor(graphic(preampDb = 0.5f, limiter = false), mono16, silence, null, fs, dither = false)
         line("NOISE pcm16_flat_silence_limiter_off_rms=${fmt(rms(flatOutSilence, 4800, 40000))} peak=${fmt(abs(flatOutSilence.maxOf { abs(it) }).toDouble())}")
         line("NOISE pcm16_flat_silence_limiter_on_rms=${fmt(rms(flatOutSilenceLim, 4800, 40000))} peak=${fmt(abs(flatOutSilenceLim.maxOf { abs(it) }).toDouble())}")
+        line("NOISE pcm16_active_silence_dither_on_rms=${fmt(rms(activeDither, 4800, 40000) * 32768.0)} LSB (${fmt(20 * log10(rms(activeDither, 4800, 40000).coerceAtLeast(1e-12)))} dBFS)")
+        line("NOISE pcm16_active_silence_dither_off_rms=${fmt(rms(activeNoDither, 4800, 40000) * 32768.0)} LSB")
         val floatSilence = renderDsp(flatOff, fs, 1, 4800) { _, _ -> floatArrayOf(0f) }
         line("NOISE float_flat_silence_peak=${fmt(abs(floatSilence.maxOf { abs(it) }).toDouble())}")
 
