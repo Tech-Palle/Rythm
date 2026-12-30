@@ -14,6 +14,8 @@ import com.techpalle.rythm.domain.LibraryFilterSettings
 import com.techpalle.rythm.domain.PlaybackSettings
 import com.techpalle.rythm.domain.PlaybackSnapshot
 import com.techpalle.rythm.domain.RepeatMode
+import com.techpalle.rythm.domain.OutputProfileSettings
+import com.techpalle.rythm.domain.OutputProfileSettingsCodec
 import com.techpalle.rythm.domain.SoundIntelligenceCodec
 import com.techpalle.rythm.domain.SoundIntelligenceSettings
 import com.techpalle.rythm.ui.library.LibrarySort
@@ -48,6 +50,7 @@ class SortPreferences(context: Context) {
     private val snapshotWriteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val snapshotWrites = Channel<PlaybackSnapshot>(Channel.UNLIMITED)
     private val equalizerWrites = Channel<SoundIntelligenceSettings>(Channel.UNLIMITED)
+    private val outputWrites = Channel<OutputProfileSettings>(Channel.UNLIMITED)
 
     init {
         snapshotWriteScope.launch {
@@ -66,6 +69,15 @@ class SortPreferences(context: Context) {
                     latest = equalizerWrites.tryReceive().getOrNull() ?: break
                 }
                 runCatching { saveSoundIntelligenceSettings(latest) }
+            }
+        }
+        snapshotWriteScope.launch {
+            for (settings in outputWrites) {
+                var latest = settings
+                while (true) {
+                    latest = outputWrites.tryReceive().getOrNull() ?: break
+                }
+                runCatching { saveOutputProfileSettings(latest) }
             }
         }
     }
@@ -254,6 +266,21 @@ class SortPreferences(context: Context) {
         enqueueSoundIntelligenceSettings(SoundIntelligenceSettings(graphic = settings))
     }
 
+    fun observeOutputProfileSettings(): Flow<OutputProfileSettings> =
+        dataStore.data.map { prefs ->
+            OutputProfileSettingsCodec.decode(prefs[OUTPUT_PROFILE_SETTINGS])
+        }
+
+    suspend fun saveOutputProfileSettings(settings: OutputProfileSettings) {
+        val encoded = OutputProfileSettingsCodec.encode(settings)
+        dataStore.edit { prefs -> prefs[OUTPUT_PROFILE_SETTINGS] = encoded }
+    }
+
+    /** Fire-and-forget output profile save, coalesced on the IO writer. */
+    fun enqueueOutputProfileSettings(settings: OutputProfileSettings) {
+        outputWrites.trySend(settings.normalized())
+    }
+
     /** Last known queue/current track/position for Resume on app open. */
     fun observePlaybackSnapshot(): Flow<PlaybackSnapshot> = dataStore.data.map { prefs ->
         prefs[PLAYBACK_SNAPSHOT]?.let { raw ->
@@ -300,5 +327,6 @@ class SortPreferences(context: Context) {
         val APP_COLOR_KEY = stringPreferencesKey("app_color")
         val EQUALIZER_SETTINGS = stringPreferencesKey("equalizer_settings")
         val SOUND_INTELLIGENCE_SETTINGS = stringPreferencesKey("sound_intelligence_settings_v2")
+        val OUTPUT_PROFILE_SETTINGS = stringPreferencesKey("output_profile_settings_v1")
     }
 }

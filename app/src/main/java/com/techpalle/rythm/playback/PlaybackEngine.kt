@@ -1,4 +1,4 @@
-@file:SuppressLint("UnsafeOptInUsageError")
+﻿@file:SuppressLint("UnsafeOptInUsageError")
 @file:OptIn(UnstableApi::class)
 
 package com.techpalle.rythm.playback
@@ -17,6 +17,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import com.techpalle.rythm.AppContainer
 import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.EqualizerSettings
 import com.techpalle.rythm.domain.PlaybackSettings
@@ -36,13 +37,12 @@ import kotlinx.coroutines.launch
  */
 class PlaybackEngine(
     context: Context,
-    private val sortPreferences: SortPreferences,
+    container: AppContainer,
 ) {
     private val appContext = context.applicationContext
-    val audioAttributes: AudioAttributes = AudioAttributes.Builder()
-        .setUsage(C.USAGE_MEDIA)
-        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-        .build()
+    private val sortPreferences: SortPreferences = container.sortPreferences
+    private val outputProfileController: OutputProfileController = container.outputProfileController
+    val audioAttributes: AudioAttributes = rythmAudioAttributes
 
     private class Deck(
         val player: ExoPlayer,
@@ -240,9 +240,9 @@ class PlaybackEngine(
         scope.launch {
             sortPreferences.observePlaybackSettings().collect(::applySettings)
         }
-        scope.launch {
-            sortPreferences.observeSoundIntelligenceSettings().collect(::applyEqualizerSettings)
-        }
+        // Output-profile resolution is process-wide and pushes effective
+        // settings to both persistent decks without recreating processors.
+        outputProfileController.applySink = ::applySoundSettings
     }
 
     /**
@@ -251,7 +251,7 @@ class PlaybackEngine(
      * swap) always share the same live EQ settings. Processors are never
      * rebuilt, so repeated transitions cannot accumulate processing chains.
      */
-    private fun applyEqualizerSettings(next: SoundIntelligenceSettings) {
+    private fun applySoundSettings(next: SoundIntelligenceSettings) {
         val normalized = next.normalized()
         activeDeck.equalizer.updateSettings(normalized)
         standbyDeck.equalizer.updateSettings(normalized)
@@ -390,6 +390,7 @@ class PlaybackEngine(
         // Hand the final state to the app-wide IO writer before tearing down.
         saveSnapshot("release")
         scope.cancel()
+        outputProfileController.applySink = null
         player.removeListener(listener)
         headsetResumeController.release()
         crossfadeController.release()
@@ -430,3 +431,4 @@ internal fun fadeLoadControl(): DefaultLoadControl = DefaultLoadControl.Builder(
     )
     .setPrioritizeTimeOverSizeThresholds(true)
     .build()
+

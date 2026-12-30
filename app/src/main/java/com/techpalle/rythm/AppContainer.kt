@@ -1,5 +1,8 @@
+@file:SuppressLint("UnsafeOptInUsageError")
+
 package com.techpalle.rythm
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.room.Room
 import com.techpalle.rythm.data.FavouriteRepositoryImpl
@@ -11,7 +14,13 @@ import com.techpalle.rythm.data.local.RythmDatabase
 import com.techpalle.rythm.domain.repository.FavouriteRepository
 import com.techpalle.rythm.domain.repository.MusicRepository
 import com.techpalle.rythm.domain.repository.PlaylistRepository
+import com.techpalle.rythm.playback.AudioOutputMonitor
+import com.techpalle.rythm.playback.OutputProfileController
 import com.techpalle.rythm.playback.PlaybackController
+import com.techpalle.rythm.playback.rythmAudioAttributes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Manual constructor injection. One instance lives for the process, so UI can be
@@ -44,4 +53,25 @@ class AppContainer(context: Context) {
     }
 
     val playbackController: PlaybackController by lazy { PlaybackController(appContext) }
+
+    /**
+     * One output monitor for the whole application process, registered once and
+     * never duplicated when the playback service restarts.
+     */
+    val outputMonitor: AudioOutputMonitor by lazy {
+        AudioOutputMonitor(appContext, rythmAudioAttributes).also { it.attach() }
+    }
+
+    /** One process-wide profile controller; both decks are updated via its sink. */
+    val outputProfileController: OutputProfileController by lazy {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        OutputProfileController(
+            snapshot = outputMonitor.state,
+            outputSettings = sortPreferences.observeOutputProfileSettings(),
+            globalSettings = sortPreferences.observeSoundIntelligenceSettings(),
+            scope = scope,
+            onApply = { /* deck updates are delivered through applySink */ },
+            persist = sortPreferences::enqueueOutputProfileSettings,
+        )
+    }
 }
