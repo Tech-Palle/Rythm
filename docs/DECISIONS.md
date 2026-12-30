@@ -569,3 +569,53 @@ see Q decision note.
   echo tracker. If no aligned tail exists, the session fades its own tail out and the next
   track fades in over 400 ms instead of hard-cutting. `CrossfadeLogic` holds the pure
   alignment/gap/position math with unit tests.
+
+## Audio equalizer (2026-12-29, feature/equalizer-audio-engine)
+
+- **Engine:** one persistent Media3 `AudioProcessor` (`EqualizerAudioProcessor`)
+  per ExoPlayer deck, chained after `GainAutomationAudioProcessor` in
+  `GainRenderersFactory` (`setAudioProcessors([gain, equalizer])`). No Android
+  `AudioEffect`/audio-session dependency: DSP runs on decoded PCM, so every
+  track, both crossfade decks and gapless playback get the same processing.
+  `PlaybackEngine` observes DataStore and pushes normalized settings to both decks.
+- **DSP (`EqualizerDsp`, pure Kotlin):** RBJ cookbook biquads. 10 peaking filters
+  at 31/62/125/250/500/1k/2k/4k/8k/16k Hz, constant Q 1.41 (one-octave
+  bandwidth), ±12 dB in 0.5 dB steps. Centre frequencies clamp to 0.45 × sample
+  rate. Then a 100 Hz low shelf (slope 0.8) for bass boost: 0–100% maps linearly
+  to 0–+8 dB (default 35% = +2.8 dB). Preamp −6..+6 dB maps with 10^(dB/20).
+  Mid/side width: side gain 0.5 at 0%, 1.0 (neutral) at 20%, 1.8 at 100%; mid
+  untouched, mono safe. Master bypass cross-fades wet/dry over 20 ms; limiter
+  state stays independent.
+- **Limiter:** look-ahead peak limiter, ceiling −1 dBFS (0.891), 2 ms look-ahead,
+  0.5 ms attack smoothing, 120 ms release. It is a true peak limiter (output gain
+  clamped to the per-frame required gain), not a compressor. While the limiter
+  is disabled the gain envelope only releases to unity; stale look-ahead entries
+  never pull it down.
+- **Crossfade output protection:** each ExoPlayer deck has its own
+  `DefaultAudioSink`/AudioTrack and Media3 1.12 has no multi-player mixer, so the
+  decks are summed by the platform mixer after the app pipeline. There is no
+  shared application mixing point. `CrossfadeController` therefore arms both
+  decks with the sample-clock fade window, and `EqualizerDsp` splits the limiter
+  ceiling between them in proportion to their equal-power fade gains (with a 5%
+  margin on the other deck's gain for clock skew). Each deck's output gain stays
+  clamped to its share, so the summed output cannot exceed -1 dBFS during the
+  overlap and the fade balance is kept; both decks return to the full ceiling
+  when the fade ends. Quiet material is not limited because the share stays
+  above its peak.
+- **Formats:** the processor handles PCM 16-bit and float, 1..8 channels (mono
+  and stereo tested; stereo width is applied to stereo only). Sample rates from
+  8 kHz up are accepted; band centres clamp to 0.45 × sample rate. Flush/seek
+  resets the filter state and the 2 ms limiter delay ring so each stream starts
+  clean.
+- **UI and persistence:** `ui/equalizer/EqualizerScreen.kt` follows
+  `rythm_equalizer_pro.html` using `libraryPalette()` colors (app color and
+  light/dark). `EqualizerViewModel` seeds once from DataStore and writes through
+  coalesced `SortPreferences.enqueueEqualizerSettings`. Persisted as JSON key
+  `equalizer_settings` with validation/sanitization on read; corrupt data falls
+  back to defaults. The response preview uses `EqualizerDsp.magnitudeResponseDb`
+  (graphic bands + bass shelf).
+- **Tests:** `EqualizerSettingsTest` (presets, normalization, mappings, JSON
+  fallback), `EqualizerDspTest` (rendered sine gain, osculation, limiter,
+  width, bypass, smoothing, deck stability and the crossfade ceiling split) and
+  `EqualizerAudioProcessorTest` (real Media3 processor on PCM16/float, 44.1/48/
+  96 kHz, flush reset, unsupported formats, incomplete trailing frames).

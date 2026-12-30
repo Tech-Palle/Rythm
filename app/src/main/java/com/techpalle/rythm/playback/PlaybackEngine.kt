@@ -18,6 +18,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import com.techpalle.rythm.data.SortPreferences
+import com.techpalle.rythm.domain.EqualizerSettings
 import com.techpalle.rythm.domain.PlaybackSettings
 import com.techpalle.rythm.domain.PlaybackSnapshot
 import com.techpalle.rythm.domain.RepeatMode
@@ -45,6 +46,7 @@ class PlaybackEngine(
     private class Deck(
         val player: ExoPlayer,
         val gain: GainAutomationAudioProcessor,
+        val equalizer: EqualizerAudioProcessor,
     )
 
     /**
@@ -54,8 +56,12 @@ class PlaybackEngine(
      * Both carry the whole queue as one playlist with a native sample-clock
      * gain processor, so either can become the session player instantly.
      */
-    private var activeDeck: Deck = buildDeck(handleAudioFocus = true)
-    private var standbyDeck: Deck = buildDeck(handleAudioFocus = false)
+    private var activeDeck: Deck = buildDeck(handleAudioFocus = true).also { deck ->
+        deck.equalizer.updateSettings(EqualizerSettings())
+    }
+    private var standbyDeck: Deck = buildDeck(handleAudioFocus = false).also { deck ->
+        deck.equalizer.updateSettings(EqualizerSettings())
+    }
 
     /** Authoritative MediaSession player (outgoing/current deck). */
     val player: ExoPlayer get() = activeDeck.player
@@ -65,13 +71,16 @@ class PlaybackEngine(
 
     private fun buildDeck(handleAudioFocus: Boolean): Deck {
         val gain = GainAutomationAudioProcessor()
+        val equalizer = EqualizerAudioProcessor()
         val p = ExoPlayer.Builder(appContext)
-            .setRenderersFactory(GainRenderersFactory(appContext, gain))
+            .setRenderersFactory(
+                GainRenderersFactory(appContext, arrayOf(gain, equalizer)),
+            )
             .setAudioAttributes(audioAttributes, handleAudioFocus)
             .setHandleAudioBecomingNoisy(true)
             .setLoadControl(gaplessLoadControl())
             .build()
-        return Deck(p, gain)
+        return Deck(p, gain, equalizer)
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -80,6 +89,8 @@ class PlaybackEngine(
         standbyPlayer = standbyDeck.player,
         mainGain = activeDeck.gain,
         standbyGain = standbyDeck.gain,
+        mainEqualizer = activeDeck.equalizer,
+        standbyEqualizer = standbyDeck.equalizer,
         onSwapSessionPlayer = ::handleDeckSwap,
     )
     private val headsetResumeController = HeadsetResumeController(
@@ -228,6 +239,27 @@ class PlaybackEngine(
         scope.launch {
             sortPreferences.observePlaybackSettings().collect(::applySettings)
         }
+        scope.launch {
+            sortPreferences.observeEqualizerSettings().collect(::applyEqualizerSettings)
+        }
+    }
+
+    /**
+     * Both persistent decks receive every equalizer change, so the outgoing
+     * and incoming tracks during a crossfade (and any track after a deck
+     * swap) always share the same live EQ settings. Processors are never
+     * rebuilt, so repeated transitions cannot accumulate processing chains.
+     */
+    private fun applyEqualizerSettings(next: EqualizerSettings) {
+        val normalized = next.normalized()
+        activeDeck.equalizer.updateSettings(normalized)
+        standbyDeck.equalizer.updateSettings(normalized)
+        Log.d(
+            TAG,
+            "applyEqualizerSettings enabled=${normalized.enabled} preset=${normalized.preset} " +
+                "bass=${normalized.bassBoost} width=${normalized.soundstageWidth} " +
+                "preamp=${normalized.preampDb} limiter=${normalized.limiterEnabled}",
+        )
     }
 
     /**

@@ -287,7 +287,7 @@
     <string name="crossfade_done">Done</string>
     <string name="settings_section_audio">Audio &amp; Output</string>
     <string name="settings_equalizer">Equalizer</string>
-    <string name="settings_equalizer_desc">Warm Studio · 10-band EQ</string>
+    <string name="settings_equalizer_desc">10-band graphic EQ &amp; tone controls</string>
     <string name="settings_replaygain">ReplayGain</string>
     <string name="settings_replaygain_desc">Normalize loudness across tracks</string>
     <string name="settings_replaygain_value">Album</string>
@@ -405,4 +405,41 @@
     <string name="skin_preview_pause">Pause preview</string>
     <string name="skin_preview_toggle">Toggle preview playback</string>
     <string name="skin_default_art">Rythm artwork</string>
+    <!-- Equalizer screen -->
+    <string name="eq_title">Equalizer</string>
+    <string name="eq_pro_badge">PRO</string>
+    <string name="eq_status_on">On</string>
+    <string name="eq_status_off">Off</string>
+    <string name="eq_enable">Enable equalizer</string>
+    <string name="eq_back_to_settings">Back to settings</string>
+    <string name="eq_section_presets">Presets</string>
+    <string name="eq_reset_flat">Reset flat</string>
+    <string name="eq_preset_flat">Flat</string>
+    <string name="eq_preset_warm_studio">Warm Studio</string>
+    <string name="eq_preset_bass_boost">Bass Boost</string>
+    <string name="eq_preset_vocal">Vocal</string>
+    <string name="eq_preset_acoustic">Acoustic</string>
+    <string name="eq_preset_custom">Custom</string>
+    <string name="eq_band_card_title">10-Band Graphic EQ</string>
+    <string name="eq_band_card_unlocked">Unlocked</string>
+    <string name="eq_band_card_range">±12 dB · Hz</string>
+    <string name="eq_section_tone">Tone, Spatial &amp; Preamp</string>
+    <string name="eq_bass_boost">Bass boost</string>
+    <string name="eq_soundstage_width">Soundstage width</string>
+    <string name="eq_preamp">Preamp</string>
+    <string name="eq_limiter">Output limiter</string>
+    <string name="eq_limiter_desc">Prevent digital clipping on boost</string>
+    <string name="eq_percent_value">%1$d%%</string>
+    <string-array name="eq_band_labels">
+        <item>31</item>
+        <item>62</item>
+        <item>125</item>
+        <item>250</item>
+        <item>500</item>
+        <item>1k</item>
+        <item>2k</item>
+        <item>4k</item>
+        <item>8k</item>
+        <item>16k</item>
+    </string-array>
 </resources>

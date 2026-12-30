@@ -48,6 +48,7 @@ import com.techpalle.rythm.ui.search.SearchEvent
 import com.techpalle.rythm.ui.search.SearchViewModel
 import com.techpalle.rythm.ui.player.PlayerEvent
 import com.techpalle.rythm.ui.player.PlayerViewModel
+import com.techpalle.rythm.ui.equalizer.EqualizerViewModel
 import com.techpalle.rythm.ui.settings.SettingsViewModel
 import com.techpalle.rythm.ui.theme.RythmColorRevealHost
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +72,7 @@ class MainActivity : ComponentActivity() {
     private var playlistViewModel: PlaylistViewModel? = null
     private var searchViewModel: SearchViewModel? = null
     private var settingsViewModel: SettingsViewModel? = null
+    private var equalizerViewModel: EqualizerViewModel? = null
     private var pendingPlay: (() -> Unit)? = null
     private var container: AppContainer? = null
     private val deleteScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -216,12 +218,23 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                 )
+                val equalizerVm: EqualizerViewModel = viewModel(
+                    factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                            return EqualizerViewModel(
+                                sortPreferences = container.sortPreferences,
+                            ) as T
+                        }
+                    },
+                )
                 libraryViewModel = libraryVm
                 playerViewModel = playerVm
                 favouriteViewModel = favouriteVm
                 playlistViewModel = playlistVm
                 searchViewModel = searchVm
                 settingsViewModel = settingsVm
+                equalizerViewModel = equalizerVm
 
                 val libraryState by libraryVm.uiState.collectAsStateWithLifecycle()
                 val playerState by playerVm.uiState.collectAsStateWithLifecycle()
@@ -233,6 +246,7 @@ class MainActivity : ComponentActivity() {
                 val searchState by searchVm.uiState.collectAsStateWithLifecycle()
                 val favouritesState by favouriteVm.uiState.collectAsStateWithLifecycle()
                 val settingsState by settingsVm.uiState.collectAsStateWithLifecycle()
+                val equalizerState by equalizerVm.settings.collectAsStateWithLifecycle()
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
                 var songPlaylistIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
                 val addToPlaylistScope = rememberCoroutineScope()
@@ -329,6 +343,8 @@ class MainActivity : ComponentActivity() {
                     onSetPlayerSkin = { playerVm.onEvent(com.techpalle.rythm.ui.player.PlayerEvent.SetPlayerSkin(it)) },
                     settingsState = settingsState,
                     onSettingsEvent = settingsVm::onEvent,
+                    equalizerState = equalizerState,
+                    onEqualizerEvent = equalizerVm::onEvent,
                 )
 
                 songToAdd?.let { song ->

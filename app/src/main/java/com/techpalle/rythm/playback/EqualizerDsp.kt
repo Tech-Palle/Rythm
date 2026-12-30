@@ -1,0 +1,585 @@
+package com.techpalle.rythm.playback
+
+import com.techpalle.rythm.domain.EqualizerSettings
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Real-time DSP core of the equalizer. Pure Kotlin (no Android imports) so it
+ * can be rendered and verified in JVM unit tests.
+ *
+ * Signal path (per frame):
+ *   input -> preamp -> 10 peaking biquads (31 Hz..16 kHz) -> 100 Hz low shelf
+ *         -> mid/side stereo width -> dry/wet master bypass blend
+ *         -> look-ahead peak limiter
+ *
+ * Design decisions:
+ * - Peaking filters use the RBJ Audio EQ Cookbook formulas with a constant
+ *   Q of 1.41 (one-octave bandwidth at the octave-spaced band centres), which
+ *   gives predictable overlap between adjacent bands without narrow resonances.
+ * - Every centre frequency is clamped to 0.45 * sampleRate so the 16 kHz band
+ *   never crosses Nyquist on low sample rates (e.g. 32 kHz).
+ * - Band gains, preamp, bass shelf, side gain and the bypass mix are smoothed
+ *   with a one-pole filter per 32-frame control block (~25 ms). Biquad
+ *   coefficients are recomputed only when a smoothed value moved, so no audio
+ *   graph is rebuilt and slider/preset changes never step a parameter.
+ * - Output limiter: look-ahead peak limiter with a -1 dBFS ceiling, 2 ms
+ *   look-ahead delay, ~0.5 ms attack smoothing and ~120 ms release. It is a
+ *   true peak limiter (the output sample is clamped to the ceiling gain), not
+ *   a compressor, and its enabled state is independent of the EQ master bypass.
+ * - Crossfade protection: the two playback decks are independent audio sinks
+ *   with no shared mixing point, so the limiter ceiling is split between them
+ *   while a crossfade is active. Each deck's ceiling is proportional to its
+ *   sample-clock fade gain, so the sum of both decks stays at or below the
+ *   -1 dBFS ceiling and the fade balance is preserved.
+ * - Master bypass cross-fades to the untouched dry signal; the limiter still
+ *   runs on the result when it is enabled. Re-enabling cross-fades back to the
+ *   retained wet settings.
+ */
+class EqualizerDsp {
+
+    /** Role of a deck in an active crossfade for limiter ceiling allocation. */
+    enum class FadeRole { NONE, OUTGOING, INCOMING }
+
+    /** Sample-clock description of the crossfade window for this deck. */
+    data class CrossfadeFade(
+        val role: FadeRole,
+        val startPositionUs: Long,
+        val durationUs: Long,
+    ) {
+        companion object {
+            val NONE = CrossfadeFade(FadeRole.NONE, 0L, 0L)
+        }
+    }
+
+    private class TargetParams(
+        val enabled: Boolean,
+        val bandDb: FloatArray,
+        val preampLinear: Float,
+        val bassDb: Float,
+        val sideGain: Float,
+        val limiterEnabled: Boolean,
+    )
+
+    @Volatile
+    private var target: TargetParams = TargetParams(
+        enabled = true,
+        bandDb = FloatArray(BAND_COUNT),
+        preampLinear = 1f,
+        bassDb = 0f,
+        sideGain = 1f,
+        limiterEnabled = true,
+    )
+
+    @Volatile
+    private var crossfadeFade: CrossfadeFade = CrossfadeFade.NONE
+    private var streamPositionUs: Long = 0L
+    private var appliedCeiling = LIMITER_CEILING
+
+    private var configured = false
+    private var sampleRate = 0
+    private var channels = 0
+
+    // Smoothed control values.
+    private val smoothedBandDb = FloatArray(BAND_COUNT)
+    private val appliedBandDb = FloatArray(BAND_COUNT)
+    private var smoothedPreamp = 1f
+    private var smoothedBassDb = 0f
+    private var smoothedSideGain = 1f
+    private var wetMix = 1f
+    private var appliedPreamp = 1f
+    private var appliedBassDb = 0f
+    private var appliedSideGain = 1f
+
+    // Filter coefficients (normalized a0 = 1).
+    private val bandB0 = FloatArray(BAND_COUNT)
+    private val bandB1 = FloatArray(BAND_COUNT)
+    private val bandB2 = FloatArray(BAND_COUNT)
+    private val bandA1 = FloatArray(BAND_COUNT)
+    private val bandA2 = FloatArray(BAND_COUNT)
+    private var bassB0 = 1f
+    private var bassB1 = 0f
+    private var bassB2 = 0f
+    private var bassA1 = 0f
+    private var bassA2 = 0f
+
+    // Direct Form II transposed state: [channel][band].
+    private var bandZ1 = Array(1) { FloatArray(BAND_COUNT) }
+    private var bandZ2 = Array(1) { FloatArray(BAND_COUNT) }
+    private var bassZ1 = FloatArray(1)
+    private var bassZ2 = FloatArray(1)
+
+    // Per-block smoothing coefficients.
+    private var paramSmoothK = 1f
+    private var bypassSmoothK = 1f
+    private var limiterAttackK = 1f
+    private var limiterReleaseK = 1f
+
+    // Limiter state.
+    private var ringSize = 1
+    private var ringIndex = 0
+    private var ringSamples = Array(1) { FloatArray(1) }
+    private var ringGain = FloatArray(1)
+    private var ringReductionCount = 0
+    private var limiterEnvelope = 1f
+    private var limiterOn = true
+
+    /** Replaces the target settings; smooth transitions happen on the audio thread. */
+    fun setTarget(settings: EqualizerSettings) {
+        val clean = settings.normalized()
+        val bandDb = FloatArray(BAND_COUNT) { clean.bands.getOrElse(it) { 0f } }
+        target = TargetParams(
+            enabled = clean.enabled,
+            bandDb = bandDb,
+            preampLinear = EqualizerSettings.preampLinearFor(clean.preampDb),
+            bassDb = EqualizerSettings.bassBoostDbFor(clean.bassBoost),
+            sideGain = EqualizerSettings.sideGainFor(clean.soundstageWidth),
+            limiterEnabled = clean.limiterEnabled,
+        )
+    }
+
+    /** Arms crossfade-aware limiter ceiling allocation for this deck. */
+    fun setCrossfadeFade(fade: CrossfadeFade) {
+        crossfadeFade = fade
+    }
+
+    /** Returns this deck to the full single-deck limiter ceiling. */
+    fun clearCrossfadeFade() {
+        crossfadeFade = CrossfadeFade.NONE
+    }
+
+    /** Sets the media position (microseconds) of the next processed frame. */
+    fun setStreamPositionUs(positionUs: Long) {
+        streamPositionUs = positionUs.coerceAtLeast(0L)
+    }
+
+    /** Applies the current target immediately without smoothing (test/startup helper). */
+    fun snapToTarget() {
+        val snapshot = target
+        for (i in 0 until BAND_COUNT) {
+            smoothedBandDb[i] = snapshot.bandDb[i]
+            appliedBandDb[i] = snapshot.bandDb[i]
+        }
+        smoothedPreamp = snapshot.preampLinear
+        appliedPreamp = snapshot.preampLinear
+        smoothedBassDb = snapshot.bassDb
+        appliedBassDb = snapshot.bassDb
+        smoothedSideGain = snapshot.sideGain
+        appliedSideGain = snapshot.sideGain
+        wetMix = if (snapshot.enabled) 1f else 0f
+        limiterOn = snapshot.limiterEnabled
+        if (configured) recomputeCoefficients(force = true)
+    }
+
+    /** Configures the sample format. Clears all filter and limiter state. */
+    fun configure(sampleRate: Int, channelCount: Int) {
+        val safeRate = sampleRate.coerceAtLeast(8_000)
+        val safeChannels = channelCount.coerceIn(1, MAX_CHANNELS)
+        this.sampleRate = safeRate
+        this.channels = safeChannels
+        configured = true
+
+        bandZ1 = Array(safeChannels) { FloatArray(BAND_COUNT) }
+        bandZ2 = Array(safeChannels) { FloatArray(BAND_COUNT) }
+        bassZ1 = FloatArray(safeChannels)
+        bassZ2 = FloatArray(safeChannels)
+
+        paramSmoothK = (1.0 - exp(-BLOCK_FRAMES / (safeRate * PARAM_SMOOTH_SEC))).toFloat()
+        bypassSmoothK = (1.0 - exp(-BLOCK_FRAMES / (safeRate * BYPASS_SMOOTH_SEC))).toFloat()
+        limiterAttackK = (1.0 - exp(-1.0 / (safeRate * LIMITER_ATTACK_SEC))).toFloat()
+        limiterReleaseK = (1.0 - exp(-1.0 / (safeRate * LIMITER_RELEASE_SEC))).toFloat()
+
+        ringSize = max(1, (safeRate * LIMITER_LOOKAHEAD_SEC).toInt())
+        ringIndex = 0
+        ringSamples = Array(safeChannels) { FloatArray(ringSize) }
+        ringGain = FloatArray(ringSize) { 1f }
+        ringReductionCount = 0
+        limiterEnvelope = 1f
+
+        snapToTarget()
+    }
+
+    /**
+     * Clears stream-dependent state (flush/seek/track change): filter memory,
+     * limiter delay ring and envelope. Keeps the current target and settings.
+     */
+    fun resetStream() {
+        if (!configured) return
+        for (ch in 0 until channels) {
+            bandZ1[ch].fill(0f)
+            bandZ2[ch].fill(0f)
+            bassZ1[ch] = 0f
+            bassZ2[ch] = 0f
+            ringSamples[ch].fill(0f)
+        }
+        ringGain.fill(1f)
+        ringReductionCount = 0
+        ringIndex = 0
+        limiterEnvelope = 1f
+        limiterOn = target.limiterEnabled
+        wetMix = if (target.enabled) 1f else 0f
+        for (i in 0 until BAND_COUNT) {
+            smoothedBandDb[i] = target.bandDb[i]
+            appliedBandDb[i] = target.bandDb[i]
+        }
+        smoothedPreamp = target.preampLinear
+        appliedPreamp = target.preampLinear
+        smoothedBassDb = target.bassDb
+        appliedBassDb = target.bassDb
+        smoothedSideGain = target.sideGain
+        appliedSideGain = target.sideGain
+        recomputeCoefficients(force = true)
+    }
+
+    /**
+     * Processes [frames] interleaved float frames in place.
+     * [samples] must hold frames * channels values.
+     */
+    fun process(samples: FloatArray, frames: Int) {
+        if (!configured || frames <= 0 || channels <= 0) return
+        var frameOffset = 0
+        var remaining = frames
+        while (remaining > 0) {
+            val block = min(remaining, BLOCK_FRAMES)
+            updateControlBlock()
+            processBlock(samples, frameOffset, block)
+            streamPositionUs += (block * 1_000_000.0 / sampleRate).toLong()
+            frameOffset += block * channels
+            remaining -= block
+        }
+    }
+
+    private fun updateControlBlock() {
+        updateLimiterCeiling()
+        val snapshot = target
+        for (i in 0 until BAND_COUNT) {
+            smoothedBandDb[i] += (snapshot.bandDb[i] - smoothedBandDb[i]) * paramSmoothK
+        }
+        smoothedPreamp += (snapshot.preampLinear - smoothedPreamp) * paramSmoothK
+        smoothedBassDb += (snapshot.bassDb - smoothedBassDb) * paramSmoothK
+        smoothedSideGain += (snapshot.sideGain - smoothedSideGain) * paramSmoothK
+        val targetWet = if (snapshot.enabled) 1f else 0f
+        wetMix += (targetWet - wetMix) * bypassSmoothK
+        if (abs(wetMix - targetWet) < 0.0002f) wetMix = targetWet
+        limiterOn = snapshot.limiterEnabled
+
+        if (abs(smoothedPreamp - appliedPreamp) > 0.0001f) {
+            appliedPreamp = smoothedPreamp
+        }
+        if (abs(smoothedBassDb - appliedBassDb) > 0.001f) {
+            appliedBassDb = smoothedBassDb
+            computeLowShelf(appliedBassDb.coerceIn(0f, EqualizerSettings.BASS_MAX_DB))
+        }
+        for (i in 0 until BAND_COUNT) {
+            if (abs(smoothedBandDb[i] - appliedBandDb[i]) > 0.001f) {
+                appliedBandDb[i] = smoothedBandDb[i]
+                computePeaking(i, appliedBandDb[i])
+            }
+        }
+        appliedSideGain = smoothedSideGain
+    }
+
+    /**
+     * Splits the limiter ceiling between the two crossfade decks. The two
+     * decks are independent audio sinks, so combined output protection is done
+     * by giving each deck a share of the ceiling that follows its own
+     * equal-power fade gain. The small margin on the other deck's gain keeps
+     * the sum guarantee when the two sample clocks are a few milliseconds
+     * apart. Outside a fade the full ceiling is used.
+     */
+    private fun updateLimiterCeiling() {
+        val fade = crossfadeFade
+        if (fade.role == FadeRole.NONE || fade.durationUs <= 0L) {
+            appliedCeiling = LIMITER_CEILING
+            return
+        }
+        val raw = (streamPositionUs - fade.startPositionUs).toDouble() /
+            fade.durationUs.toDouble()
+        val progress = raw.coerceIn(0.0, 1.0)
+        val eased = progress * progress * (3.0 - 2.0 * progress)
+        val theta = eased * PI / 2.0
+        val self: Double
+        val other: Double
+        if (fade.role == FadeRole.OUTGOING) {
+            self = cos(theta)
+            other = sin(theta)
+        } else {
+            self = sin(theta)
+            other = cos(theta)
+        }
+        val denom = self + CROSSFADE_OTHER_MARGIN * other
+        val share = if (denom > 1e-9) self / denom else 0.0
+        appliedCeiling = (LIMITER_CEILING * share).toFloat().coerceIn(0f, LIMITER_CEILING)
+    }
+
+    private fun recomputeCoefficients(force: Boolean) {
+        if (!configured) return
+        computeLowShelf(appliedBassDb.coerceIn(0f, EqualizerSettings.BASS_MAX_DB))
+        for (i in 0 until BAND_COUNT) {
+            computePeaking(i, if (force) smoothedBandDb[i] else appliedBandDb[i])
+        }
+    }
+
+
+    private fun computePeaking(index: Int, gainDb: Float) {
+        val frequency = BAND_FREQUENCIES[index].coerceAtMost(sampleRate * NYQUIST_FRACTION)
+        val a = 10.0.pow(gainDb / 40.0)
+        val w0 = 2.0 * PI * frequency / sampleRate
+        val cosW0 = cos(w0)
+        val alpha = sin(w0) / (2.0 * BAND_Q)
+        val b0 = 1.0 + alpha * a
+        val b1 = -2.0 * cosW0
+        val b2 = 1.0 - alpha * a
+        val a0 = 1.0 + alpha / a
+        val a1 = -2.0 * cosW0
+        val a2 = 1.0 - alpha / a
+        bandB0[index] = (b0 / a0).toFloat()
+        bandB1[index] = (b1 / a0).toFloat()
+        bandB2[index] = (b2 / a0).toFloat()
+        bandA1[index] = (a1 / a0).toFloat()
+        bandA2[index] = (a2 / a0).toFloat()
+    }
+
+    private fun computeLowShelf(gainDb: Float) {
+        val frequency = BASS_SHELF_HZ.coerceAtMost(sampleRate * NYQUIST_FRACTION)
+        val a = 10.0.pow(gainDb / 40.0)
+        val w0 = 2.0 * PI * frequency / sampleRate
+        val cosW0 = cos(w0)
+        val sinW0 = sin(w0)
+        val alpha = sinW0 / 2.0 * sqrt((a + 1.0 / a) * (1.0 / BASS_SHELF_SLOPE - 1.0) + 2.0)
+        val twoSqrtAAlpha = 2.0 * sqrt(a) * alpha
+        val b0 = a * ((a + 1.0) - (a - 1.0) * cosW0 + twoSqrtAAlpha)
+        val b1 = 2.0 * a * ((a - 1.0) - (a + 1.0) * cosW0)
+        val b2 = a * ((a + 1.0) - (a - 1.0) * cosW0 - twoSqrtAAlpha)
+        val a0 = (a + 1.0) + (a - 1.0) * cosW0 + twoSqrtAAlpha
+        val a1 = -2.0 * ((a - 1.0) + (a + 1.0) * cosW0)
+        val a2 = (a + 1.0) + (a - 1.0) * cosW0 - twoSqrtAAlpha
+        bassB0 = (b0 / a0).toFloat()
+        bassB1 = (b1 / a0).toFloat()
+        bassB2 = (b2 / a0).toFloat()
+        bassA1 = (a1 / a0).toFloat()
+        bassA2 = (a2 / a0).toFloat()
+    }
+
+    private fun processBlock(samples: FloatArray, frameOffset: Int, frames: Int) {
+        val channelCount = channels
+        val ceiling = appliedCeiling
+        val preamp = appliedPreamp
+        val sideGain = appliedSideGain
+        val wet = wetMix
+        val stereo = channelCount == 2
+        var base = frameOffset
+        for (frame in 0 until frames) {
+            // Wet path always runs so filter memory stays warm while bypassed;
+            // the bypass blend decides whether it reaches the output.
+            for (ch in 0 until channelCount) {
+                var value = samples[base + ch] * preamp
+                val z1 = bandZ1[ch]
+                val z2 = bandZ2[ch]
+                for (band in 0 until BAND_COUNT) {
+                    val x = value
+                    val y = bandB0[band] * x + z1[band]
+                    z1[band] = bandB1[band] * x - bandA1[band] * y + z2[band]
+                    z2[band] = bandB2[band] * x - bandA2[band] * y
+                    value = y
+                }
+                val bx = value
+                val by = bassB0 * bx + bassZ1[ch]
+                bassZ1[ch] = bassB1 * bx - bassA1 * by + bassZ2[ch]
+                bassZ2[ch] = bassB2 * bx - bassA2 * by
+                wetScratch[ch] = by
+            }
+            if (stereo) {
+                val mid = (wetScratch[0] + wetScratch[1]) * 0.5f
+                val side = (wetScratch[0] - wetScratch[1]) * 0.5f * sideGain
+                wetScratch[0] = mid + side
+                wetScratch[1] = mid - side
+            }
+
+            // Dry/wet bypass blend (stationary when wetMix is 0 or 1).
+            var peak = 0f
+            for (ch in 0 until channelCount) {
+                val dry = samples[base + ch]
+                val mixed = when {
+                    wet <= 0f -> dry
+                    wet >= 1f -> wetScratch[ch]
+                    else -> dry + (wetScratch[ch] - dry) * wet
+                }
+                mixedScratch[ch] = mixed
+                peak = max(peak, abs(mixed))
+            }
+
+            // Look-ahead peak limiter.
+            val requiredGain = if (limiterOn && peak > ceiling) ceiling / peak else 1f
+            var minGain = requiredGain
+            // Fast path: when no frame in the look-ahead window needs reduction,
+            // skip the window scan entirely (most playback frames).
+            // While the limiter is disabled the envelope only releases: stale
+            // window entries must not pull the gain down while bypassed.
+            if (limiterOn && (ringReductionCount > 0 || requiredGain < 1f)) {
+                for (i in 0 until ringSize) {
+                    val g = ringGain[i]
+                    if (g < minGain) minGain = g
+                }
+            }
+            if (minGain < limiterEnvelope) {
+                limiterEnvelope += (minGain - limiterEnvelope) * limiterAttackK
+            } else {
+                limiterEnvelope += (1f - limiterEnvelope) * limiterReleaseK
+            }
+            val currentlyStored = ringGain[ringIndex]
+            val outputGain = if (limiterOn) {
+                min(limiterEnvelope, currentlyStored)
+            } else {
+                min(limiterEnvelope, 1f)
+            }
+            // The delayed output frame (look-ahead) is what leaves the limiter.
+            for (ch in 0 until channelCount) {
+                val delayed = ringSamples[ch][ringIndex]
+                samples[base + ch] = delayed * outputGain
+            }
+            for (ch in 0 until channelCount) {
+                ringSamples[ch][ringIndex] = mixedScratch[ch]
+            }
+            if (currentlyStored < 1f) ringReductionCount--
+            if (requiredGain < 1f) ringReductionCount++
+            ringGain[ringIndex] = requiredGain
+            ringIndex++
+            if (ringIndex >= ringSize) ringIndex = 0
+            base += channelCount
+        }
+    }
+
+    private val wetScratch = FloatArray(MAX_CHANNELS)
+    private val mixedScratch = FloatArray(MAX_CHANNELS)
+
+    companion object {
+        const val BAND_COUNT = 10
+        const val MAX_CHANNELS = 8
+        const val BAND_Q = 1.41f
+        const val BASS_SHELF_HZ = 100f
+        const val BASS_SHELF_SLOPE = 0.8f
+        const val LIMITER_CEILING_DB = EqualizerSettings.LIMITER_CEILING_DB
+        val LIMITER_CEILING: Float = 10.0.pow(LIMITER_CEILING_DB / 20.0).toFloat()
+        const val LIMITER_LOOKAHEAD_SEC = 0.002f
+        const val LIMITER_ATTACK_SEC = 0.0005f
+        const val LIMITER_RELEASE_SEC = 0.12f
+        const val PARAM_SMOOTH_SEC = 0.025f
+        const val BYPASS_SMOOTH_SEC = 0.02f
+        /** Safety margin on the other deck's fade gain for clock skew. */
+        const val CROSSFADE_OTHER_MARGIN = 1.05f
+        const val NYQUIST_FRACTION = 0.45f
+        const val BLOCK_FRAMES = 32
+
+        val BAND_FREQUENCIES: FloatArray = EqualizerSettings.BAND_FREQUENCIES.toFloatArray()
+
+        private const val PREVIEW_SAMPLE_RATE = 48_000f
+
+        /** Clamped centre frequency of a band for a given sample rate. */
+        fun effectiveBandFrequency(band: Int, sampleRate: Int): Float {
+            val index = band.coerceIn(0, BAND_COUNT - 1)
+            val nyquistLimit = sampleRate.coerceAtLeast(8_000) * NYQUIST_FRACTION
+            return BAND_FREQUENCIES[index].coerceAtMost(nyquistLimit)
+        }
+
+        /**
+         * Magnitude response of the wet EQ path (bands + bass shelf) in dB at
+         * [frequency] for the given settings and sample rate. Used by the UI
+         * frequency-response preview and by tests.
+         */
+        fun magnitudeResponseDb(
+            settings: EqualizerSettings,
+            frequency: Float,
+            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+        ): Float {
+            val clean = settings.normalized()
+            val fs = sampleRate.coerceAtLeast(8_000).toDouble()
+            val f = frequency.coerceIn(1f, 20_000f).toDouble()
+            if (f >= fs * NYQUIST_FRACTION) return 0f
+            val w = 2.0 * PI * f / fs
+            val cosW = cos(w)
+            val sinW = sin(w)
+            val cos2W = cos(2.0 * w)
+            val sin2W = sin(2.0 * w)
+            var magnitude = 1.0
+
+            for (i in 0 until BAND_COUNT) {
+                val gainDb = clean.bands.getOrElse(i) { 0f }
+                if (abs(gainDb) < 0.001f) continue
+                val bandF = min(BAND_FREQUENCIES[i].toDouble(), fs * NYQUIST_FRACTION)
+                val a = 10.0.pow(gainDb / 40.0)
+                val w0 = 2.0 * PI * bandF / fs
+                val alpha = sin(w0) / (2.0 * BAND_Q)
+                val b0 = 1.0 + alpha * a
+                val b1 = -2.0 * cos(w0)
+                val b2 = 1.0 - alpha * a
+                val a0 = 1.0 + alpha / a
+                val a1 = -2.0 * cos(w0)
+                val a2 = 1.0 - alpha / a
+                magnitude *= biquadMagnitude(b0, b1, b2, a0, a1, a2, cosW, sinW, cos2W, sin2W)
+            }
+
+            val bassDb = EqualizerSettings.bassBoostDbFor(clean.bassBoost)
+            if (bassDb > 0.001f) {
+                val shelfF = min(BASS_SHELF_HZ.toDouble(), fs * NYQUIST_FRACTION)
+                val a = 10.0.pow(bassDb / 40.0)
+                val w0 = 2.0 * PI * shelfF / fs
+                val cosW0 = cos(w0)
+                val sinW0 = sin(w0)
+                val alpha = sinW0 / 2.0 * sqrt((a + 1.0 / a) * (1.0 / BASS_SHELF_SLOPE - 1.0) + 2.0)
+                val twoSqrtAAlpha = 2.0 * sqrt(a) * alpha
+                val b0 = a * ((a + 1.0) - (a - 1.0) * cosW0 + twoSqrtAAlpha)
+                val b1 = 2.0 * a * ((a - 1.0) - (a + 1.0) * cosW0)
+                val b2 = a * ((a + 1.0) - (a - 1.0) * cosW0 - twoSqrtAAlpha)
+                val a0 = (a + 1.0) + (a - 1.0) * cosW0 + twoSqrtAAlpha
+                val a1 = -2.0 * ((a - 1.0) + (a + 1.0) * cosW0)
+                val a2 = (a + 1.0) + (a - 1.0) * cosW0 - twoSqrtAAlpha
+                magnitude *= biquadMagnitude(b0, b1, b2, a0, a1, a2, cosW, sinW, cos2W, sin2W)
+            }
+
+            return (20.0 * kotlin.math.log10(magnitude.coerceAtLeast(1e-9))).toFloat()
+        }
+
+        private fun biquadMagnitude(
+            b0: Double,
+            b1: Double,
+            b2: Double,
+            a0: Double,
+            a1: Double,
+            a2: Double,
+            cosW: Double,
+            sinW: Double,
+            cos2W: Double,
+            sin2W: Double,
+        ): Double {
+            val numRe = b0 + b1 * cosW + b2 * cos2W
+            val numIm = -(b1 * sinW + b2 * sin2W)
+            val denRe = a0 + a1 * cosW + a2 * cos2W
+            val denIm = -(a1 * sinW + a2 * sin2W)
+            return sqrt((numRe * numRe + numIm * numIm) / (denRe * denRe + denIm * denIm))
+        }
+
+        /** Log-spaced frequency-response preview points over 20 Hz..20 kHz. */
+        fun previewResponse(
+            settings: EqualizerSettings,
+            pointCount: Int = 64,
+            minHz: Float = 20f,
+            maxHz: Float = 20_000f,
+            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+        ): FloatArray {
+            val count = pointCount.coerceAtLeast(2)
+            return FloatArray(count) { index ->
+                val t = index.toFloat() / (count - 1).toFloat()
+                val frequency = minHz * (maxHz / minHz).pow(t)
+                magnitudeResponseDb(settings, frequency, sampleRate)
+            }
+        }
+    }
+}

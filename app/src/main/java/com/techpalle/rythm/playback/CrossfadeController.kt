@@ -42,6 +42,8 @@ class CrossfadeController(
     standbyPlayer: ExoPlayer,
     mainGain: GainAutomationAudioProcessor,
     standbyGain: GainAutomationAudioProcessor,
+    mainEqualizer: EqualizerAudioProcessor,
+    standbyEqualizer: EqualizerAudioProcessor,
     private val onSwapSessionPlayer: (old: ExoPlayer, new: ExoPlayer) -> Unit,
     private val handler: Handler = Handler(Looper.getMainLooper()),
     private val idlePollMs: Long = 500L,
@@ -50,6 +52,8 @@ class CrossfadeController(
     private var standbyPlayer: ExoPlayer = standbyPlayer
     private var mainGain: GainAutomationAudioProcessor = mainGain
     private var standbyGain: GainAutomationAudioProcessor = standbyGain
+    private var mainEqualizer: EqualizerAudioProcessor = mainEqualizer
+    private var standbyEqualizer: EqualizerAudioProcessor = standbyEqualizer
 
     private data class TargetKey(
         val mainIndex: Int,
@@ -229,6 +233,7 @@ class CrossfadeController(
         if (fadeMs <= 0L) {
             if (state.isActive) abortActive("crossfade disabled", scheduleNext = false)
             mainGain.clearSchedule()
+            mainEqualizer.clearCrossfadeFade()
             clearStandbyIfIdle()
         } else {
             cancelGapWait(resume = true)
@@ -308,6 +313,8 @@ class CrossfadeController(
         runCatching {
             mainGain.clearSchedule()
             standbyGain.clearSchedule()
+            mainEqualizer.clearCrossfadeFade()
+            standbyEqualizer.clearCrossfadeFade()
             mainPlayer.pauseAtEndOfMediaItems = false
             standbyPlayer.pauseAtEndOfMediaItems = false
             mainPlayer.removeListener(mainListener)
@@ -395,6 +402,7 @@ class CrossfadeController(
             releaseStandby()
         }
         mainGain.clearSchedule()
+        mainEqualizer.clearCrossfadeFade()
         if (gapWaiting && reason == Player.DISCONTINUITY_REASON_SEEK) {
             cancelGapWait(resume = false)
         }
@@ -417,6 +425,7 @@ class CrossfadeController(
             releaseStandby()
         }
         mainGain.clearSchedule()
+        mainEqualizer.clearCrossfadeFade()
         failedKey = null
         updateGapPolicy()
         if (fadeMs > 0L) scheduleCheck(0)
@@ -432,6 +441,7 @@ class CrossfadeController(
                 abortActive("queue modified", scheduleNext = false)
             }
             mainGain.clearSchedule()
+            mainEqualizer.clearCrossfadeFade()
             failedKey = null
             if (gapWaiting && mainPlayer.mediaItemCount == 0) cancelGapWait(resume = false)
             updateGapPolicy()
@@ -686,6 +696,7 @@ class CrossfadeController(
             standbyPlayer.volume = mainPlayer.volume
             standbyPlayer.pauseAtEndOfMediaItems = false
             standbyGain.clearSchedule()
+            standbyEqualizer.clearCrossfadeFade()
             val count = mainPlayer.mediaItemCount
             val items = ArrayList<MediaItem>(count)
             for (i in 0 until count) items += mainPlayer.getMediaItemAt(i)
@@ -806,6 +817,18 @@ class CrossfadeController(
         )
         standbyGain.setSchedule(
             FadeSchedule.fadeIn(durationUs = plan.fadeDurationMs * 1000L),
+        )
+        // Split the limiter ceiling between the two decks for the fade window
+        // so their summed output cannot exceed the limiter ceiling.
+        mainEqualizer.setCrossfadeFade(
+            role = EqualizerDsp.FadeRole.OUTGOING,
+            startPositionUs = plan.fadeStartPositionMs * 1000L,
+            durationUs = plan.fadeDurationMs * 1000L,
+        )
+        standbyEqualizer.setCrossfadeFade(
+            role = EqualizerDsp.FadeRole.INCOMING,
+            startPositionUs = 0L,
+            durationUs = plan.fadeDurationMs * 1000L,
         )
         applyPauseAtEnd()
         if (!state.markScheduled(id)) {
@@ -972,6 +995,8 @@ class CrossfadeController(
         val newMain = standbyPlayer
         val oldGain = mainGain
         val newGain = standbyGain
+        val oldEqualizer = mainEqualizer
+        val newEqualizer = standbyEqualizer
         val oldWasPlayingIntent = oldMain.playWhenReady
         Log.d(
             TAG,
@@ -988,6 +1013,7 @@ class CrossfadeController(
         try {
             // Incoming ramp has reached unity; clearing to unity is seamless.
             newGain.clearSchedule()
+            newEqualizer.clearCrossfadeFade()
             newMain.pauseAtEndOfMediaItems = false
             newMain.repeatMode = oldMain.repeatMode
             newMain.shuffleModeEnabled = oldMain.shuffleModeEnabled
@@ -1007,6 +1033,7 @@ class CrossfadeController(
                 oldMain.stop()
             }
             oldGain.clearSchedule()
+            oldEqualizer.clearCrossfadeFade()
             runCatching { oldMain.clearMediaItems() }
             oldMain.pauseAtEndOfMediaItems = false
         } finally {
@@ -1017,6 +1044,8 @@ class CrossfadeController(
         standbyPlayer = oldMain
         mainGain = newGain
         standbyGain = oldGain
+        mainEqualizer = newEqualizer
+        standbyEqualizer = oldEqualizer
         preparedKey = null
         activeKey = null
         activePlan = null
@@ -1048,7 +1077,9 @@ class CrossfadeController(
         // silence, leave the fade-out schedule in place for the last few
         // milliseconds instead of blasting the tail back to unity.
         if (!reachedEnd) mainGain.clearSchedule()
+        mainEqualizer.clearCrossfadeFade()
         standbyGain.clearSchedule()
+        standbyEqualizer.clearCrossfadeFade()
         preparedKey = null
         activeKey = null
         activePlan = null
@@ -1077,6 +1108,7 @@ class CrossfadeController(
         activeKey = null
         activePlan = null
         standbyGain.clearSchedule()
+        standbyEqualizer.clearCrossfadeFade()
         standbyListenerSuppressed = true
         try {
             if (standbyPlayer.playWhenReady) standbyPlayer.pause()

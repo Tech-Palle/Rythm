@@ -206,3 +206,27 @@ host used JBR 21 (`~/Library/Java/JavaVirtualMachines/jbr-21.0.11`) and
   so it follows both light and dark system themes.
 - Files (folder) detail header in `LibraryScreen` uses `screenPalette()` text
   colors and leading-aligned title, count and path text.
+
+## Equalizer (2026-12-29, feature/equalizer-audio-engine)
+
+- `domain/EqualizerSettings.kt`: immutable 10-band + bass/width/preamp/limiter
+  state, presets (Flat, Warm Studio, Bass Boost, Vocal, Acoustic, Custom),
+  normalization/clamping and JSON codec. Persisted in `SortPreferences`
+  (`equalizer_settings`), written through a coalesced IO queue.
+- `playback/EqualizerDsp.kt` + `EqualizerAudioProcessor.kt`: pure-Kotlin RBJ
+  biquad DSP (10 peaking bands Q=1.41, 100 Hz low shelf 0–8 dB, preamp,
+  mid/side width 0.5×..1.8× with 20% neutral, 20 ms bypass blend, −1 dBFS
+  look-ahead limiter, crossfade ceiling split between the two decks).
+  Processor is chained after gain automation per deck in
+  `GainRenderersFactory`; `PlaybackEngine` pushes the same settings to both
+  decks, so crossfade and gapless inherit the EQ. `CrossfadeController` arms
+  the fade window on both decks so their summed output stays within the -1 dBFS
+  ceiling during a crossfade.
+- `ui/equalizer/EqualizerScreen.kt` + `EqualizerViewModel.kt`: Equalizer Pro
+  design screen opened from Settings > Equalizer, colored by `libraryPalette()`.
+- Tests: `EqualizerSettingsTest`, `EqualizerDspTest` and
+  `EqualizerAudioProcessorTest` cover presets/persistence, rendered DSP,
+  limiter, width, crossfade ceiling split and PCM16/float processor paths.
+- Verification: `testDebugUnitTest` (296 tests) and `lintDebug` on the WSL
+  toolchain; device test via the connected RMX3197 over Windows adb (44.1/48 kHz
+  PCM16 playback, three consecutive crossfades across both decks, persistence).
