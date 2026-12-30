@@ -84,6 +84,45 @@ class PlaybackEngine(
             .setHandleAudioBecomingNoisy(true)
             .setLoadControl(gaplessLoadControl())
             .build()
+        AudioPipelineDiagnostics.onAudioAttributes(audioAttributes)
+        p.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onAudioInputFormatChanged(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                format: androidx.media3.common.Format,
+                decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+            ) {
+                AudioPipelineDiagnostics.onDecoderOutput(format)
+            }
+
+            override fun onAudioSessionIdChanged(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                audioSessionId: Int,
+            ) {
+                AudioPipelineDiagnostics.onAudioSessionId(audioSessionId)
+            }
+
+            override fun onAudioAttributesChanged(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                audioAttributes: AudioAttributes,
+            ) {
+                AudioPipelineDiagnostics.onAudioAttributes(audioAttributes)
+            }
+
+            override fun onAudioTrackInitialized(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                audioTrackConfig: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig,
+            ) {
+                AudioPipelineDiagnostics.onAudioTrackInitialized(audioTrackConfig)
+            }
+
+            override fun onDownstreamFormatChanged(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                mediaLoadData: androidx.media3.exoplayer.source.MediaLoadData,
+            ) {
+                val format = mediaLoadData.trackFormat ?: return
+                AudioPipelineDiagnostics.onDecoderOutput(format)
+            }
+        })
         return Deck(p, gain, equalizer)
     }
 
@@ -234,6 +273,7 @@ class PlaybackEngine(
                 for (i in 0 until group.length) {
                     if (!group.isTrackSelected(i)) continue
                     val format = group.getTrackFormat(i)
+                    AudioPipelineDiagnostics.onSourceFormat(format)
                     Log.d(
                         TAG,
                         "onTracksChanged audio codec=${format.sampleMimeType} " +
@@ -275,6 +315,12 @@ class PlaybackEngine(
         val normalized = next.normalized()
         activeDeck.equalizer.updateSettings(normalized)
         standbyDeck.equalizer.updateSettings(normalized)
+        AudioPipelineDiagnostics.onProcessorActivity(
+            active = normalized.enabled && !normalized.abBypass &&
+                (!normalized.isNeutral() || normalized.graphic.limiterEnabled),
+            detail = "mode=${normalized.activeMode} enabled=${normalized.enabled} ab=${normalized.abBypass} " +
+                "limiter=${normalized.graphic.limiterEnabled}",
+        )
         Log.d(
             TAG,
             "applyEqualizerSettings mode=${normalized.activeMode} enabled=${normalized.enabled} " +

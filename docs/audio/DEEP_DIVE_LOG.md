@@ -1,0 +1,165 @@
+# Rythm audio engine deep dive — working log
+
+Session start: 2026-12-31 02:21 local (RMX3197, serial 6LVGKN75CQKBKVLV).
+Branch: `feat/tasks-dec30`. Push URL protected with `NO_PUSH`.
+Baseline HEAD after pulling 8 remote commits: `05f6fd4 feat(ui): redesign Current output card on Equalizer`.
+
+## Plan / task list
+
+- [x] Phase 0 — map the audio pipeline, confirm build/tests/lint baseline.
+- [x] Phase 1 — pipeline truth table from phone data + suspect checks.
+- [ ] Phase 2 — preamp fix (positive preamp, Auto headroom, clipping flag).
+- [ ] Phase 3 — make the chain provably clean (float chain, double biquads,
+      bit-exact bypass, preset gain, dithered final quantise, system effects).
+- [ ] Phase 4 — Playback engine setting (only if a second engine measures better).
+- [ ] Phase 5 — phone checks with final build + final measurements.
+- [ ] Final — tests, lint, signed release, summary + listening checklist, restore push URL.
+
+## Phase 0 — pipeline map
+
+```
+MediaStore file (FLAC/WAV/MP3/M4A)
+  -> platform MediaCodec decoder (PCM output decided by Media3/MediaCodec)
+  -> deck DefaultAudioSink processor chain:
+       1. GainAutomationAudioProcessor (crossfade/fade per frame)
+       2. EqualizerAudioProcessor -> EqualizerDsp
+            graphic path:  preamp (-6..+6 dB) -> 10 RBJ peaking bands (Q=1.41)
+                           -> 100 Hz low shelf (bass boost 0..+8 dB)
+            parametric:    profilePreamp + userPreamp + autoHeadroom
+                           -> up to 16 RBJ biquads (peaking/shelves/notch)
+            mid/side width (side gain 0.5..1.8, 20 % neutral)
+            dry/wet master bypass blend (20 ms)
+            look-ahead peak limiter (-1 dBFS ceiling, 2 ms lookahead)
+       3. Media3 silence/sonic/volume
+  -> AudioTrack (PCM16 48k/44.1k/96k as created by DefaultAudioSink)
+  -> AudioFlinger mixer/output thread (device native 48 kHz, PCM_32_BIT HAL)
+  -> speaker / headset / Bluetooth
+```
+
+Two persistent ExoPlayer decks (active + standby for crossfade) share the same
+`SoundIntelligenceSettings` and each has its own processor pair.
+`DefaultRenderersFactory.setEnableAudioFloatOutput` is not called, so the sink
+is built with the Media3 default (16-bit PCM output). No code broadcasts
+`ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION` or `CLOSE`. AudioAttributes:
+`USAGE_MEDIA`, `CONTENT_TYPE_MUSIC`. The Settings "ReplayGain" row is a
+placeholder; there is no ReplayGain/loudness code in the app.
+
+### Baseline check (HEAD 05f6fd4)
+
+- `testDebugUnitTest`: **328 tests, 0 failures**.
+- `assembleDebug`: passes.
+- `lintReportDebug`: crashed inside AGP lint (`Range [12484, 12536) out of
+  bounds for length 8342`), not an app lint finding. Retried at final checkpoint.
+- Phone connected and stays awake (`stay_on_while_plugged_in=7`).
+
+## Phase 1 — pipeline truth table (measured on RMX3197, debug build)
+
+Instrumentation: `AudioPipelineDiagnostics` (Log.i tag `RythmAudioPipeline`,
+release-safe) fed by Media3 `AnalyticsListener` callbacks
+(`onAudioInputFormatChanged`, `onDownstreamFormatChanged`,
+`onAudioTrackInitialized`, `onAudioSessionIdChanged`, `onAudioAttributesChanged`),
+`PlaybackEngine.onTracksChanged`, and the two Rythm processors' `onConfigure`.
+Processor input = decoder PCM reaching the first processor in the chain.
+
+| Test file | Source format | Decoder PCM into Rythm chain | Rythm chain in/out | AudioTrack created | AudioFlinger output thread |
+|---|---|---|---|---|---|
+| `hi24_96k.flac` (FLAC 24-bit/96 kHz stereo) | audio/flac, PCM24, 96000 Hz, 2 ch | **PCM16**, 96000 Hz, 2 ch | PCM16 96000 -> PCM16 96000 | PCM16, 96000 Hz, 2ch, buffer 192000, tunnel/offload false | AudioOut_15, **48000 Hz**, HAL/processing PCM_32_BIT, track session 3977 SRate 96000 PCM16 (mixer resamples 96k->48k) |
+| `cd16_44k.flac` (16-bit/44.1 kHz stereo) | audio/flac, PCM16, 44100 Hz, 2 ch | PCM16, 44100 Hz, 2 ch | PCM16 44100 -> PCM16 44100 | PCM16, 44100 Hz, 2ch, buffer 88200 | AudioOut_15, 48000 Hz, PCM_32_BIT (mixer resamples 44.1k->48k) |
+| `pcm16_48k.wav` | audio/raw, PCM16, 48000 Hz, 2 ch | PCM16, 48000 Hz, 2 ch | PCM16 48000 -> PCM16 48000 | PCM16, 48000 Hz, 2ch, buffer 96000 | AudioOut_15, 48000 Hz, PCM_32_BIT |
+| `mp3_48k.mp3` (192 kbps) | audio/mpeg, 48000 Hz, 2 ch | PCM16, 48000 Hz, 2 ch | PCM16 48000 -> PCM16 48000 | PCM16, 48000 Hz, 2ch, buffer 96000 | AudioOut_15, 48000 Hz, PCM_32_BIT |
+
+- **Audio session / system effects**: `sessionId=3985 announced=false` in
+  Media3 callbacks. `dumpsys media.audio_flinger` shows Rythm's track (client
+  30801) with session 3977 and **no per-session effect chain**; the only chain
+  on AudioOut_15 is `2 effects for session 0`: **Dirac Shared Controller** and
+  **Dirac [music]** (registered, not enabled). Rythm does not announce its
+  session, so session-scoped system/OEM effects cannot attach.
+- **AudioAttributes**: `USAGE_MEDIA`, `CONTENT_TYPE_MUSIC` (confirmed in
+  `dumpsys audio` focus stack entry for `com.techpalle.rythm`).
+- **High-res**: the platform decoder already outputs PCM16 at 96 kHz, so the
+  24-bit samples are lost before Rythm's chain. Rythm never receives 24-bit PCM.
+- **Sample rates**: AudioTrack keeps the track's rate (44.1/48/96 kHz), then
+  AudioFlinger's output thread runs at 48 kHz and its mixer resamples any other
+  rate. 48 kHz avoids the mixer resampler.
+
+### Suspect checks (baseline measurements)
+
+Harness: `app/src/test/java/com/techpalle/rythm/AudioQualityHarnessTest.kt`
+(generated signals only; writes `app/build/audio-quality-metrics.txt`).
+
+1. **PCM16/float handling / truncation**
+   - EqualizerAudioProcessor accepts PCM16 and float and runs DSP in float, but
+     converts back to PCM16 after the EQ: `clamp(-1..1) * 32767` with
+     `roundToInt`, **no dither**.
+   - GainAutomationAudioProcessor in PCM16 applies `(sample * gain).toInt()` —
+     **integer truncation without dither** for every non-unity fade sample.
+   - PCM16 +6 dB preamp, limiter off, -3 dBFS 1 kHz: output clipped at 1.000,
+     **THD+N = -17.37 dB** (hard clipping). Float path at same settings:
+     THD+N = -151.6 dB, peak 1.413 (no clipping in float).
+   - Flat PCM16 limiter off: THD+N -90.4 dB (16-bit quantisation dominated).
+2. **Biquad precision**
+   - Coefficients (`BiquadCoefficients`, band arrays) and state (DF2T z1/z2)
+     are 32-bit float; coefficient smoothing exists.
+   - Response error vs double reference: graphic/parametric curves <= 0.065 dB
+     up to 18 kHz except high-Q/notch: at 1 kHz Q=10 notch the float path only
+     reaches **-74.7 dB** attenuation instead of deep null (ideal -240 dB),
+     i.e. float coefficient/state noise floors high-Q notches. High-Q low-band
+     error is measured after switching the reference to a true double cascade.
+3. **Bit-exact bypass**
+   - `pcm16_disabled_limiter_off`: **4800/4800 samples differ**, max 64954 LSB.
+     Cause: processor always converts + runs filters + limiter ring, and the
+     limiter ring delays every sample by 96 frames (2 ms) with zero-filled start,
+     even when the limiter is disabled. `float_disabled_limiter_off`: also
+     4800/4800 differ (delayed by ring). Flat enabled: same failure.
+4. **Gain staging / presets** (19-tone multisine, limiter off vs on)
+   - `-3 dBFS` input: Warm Studio +0.22 dBFS peak / 6 clipped samples / +3.04 dB
+     RMS vs flat; Bass Boost **+3.94 dBFS / 1204 clipped samples / +6.98 dB**;
+     Vocal -1.85 dBFS / 0 clips / +1.18 dB; Acoustic -0.72 dBFS / 0 clips /
+     +2.31 dB.
+   - `0 dBFS` input: Warm Studio +3.22 dBFS / 842 clips; Bass Boost
+     **+6.94 dBFS / 6315 clips**; Vocal +1.16 dBFS / 70 clips; Acoustic
+     +2.28 dBFS / 431 clips. With limiter on peaks are held to -1 dBFS, but
+     Bass Boost is still +3.86 dB louder than flat at -3 dBFS input (level
+     bias) and the limiter is working hard on loud material.
+5. **System-effect hook**: not announced (see truth table). Confirmed.
+6. **Sample-rate handling**: platform mixer resamples 44.1k/96k to 48k on this
+   device (AudioFlinger output thread 48000 Hz). 48 kHz tracks are not
+   resampled by AudioFlinger.
+7. **24-bit FLAC**: platform FLAC decoder outputs PCM16 before Rythm's chain.
+
+## Baseline objective numbers (before any DSP change)
+
+```
+RESPONSE_ERROR graphic_bass_boost_preset max_abs_db=0.047 worst_hz=31
+RESPONSE_ERROR graphic_all_plus6 max_abs_db=0.061 worst_hz=31
+RESPONSE_ERROR graphic_all_minus9 max_abs_db=0.044 worst_hz=31
+RESPONSE_ERROR graphic_bass_shelf_8db max_abs_db=0.065 worst_hz=25
+RESPONSE_ERROR parametric_default_curve max_abs_db=0.063 worst_hz=25
+RESPONSE_ERROR parametric_low_q10_stress max_abs_db=165.292 (notch ideal -240 dB, measured -74.7 dB)
+THDN float_flat_limiter_off=-153.451 dB
+THDN float_graphic_preamp_plus6_limiter_off=-151.642 dB (out peak=1.413)
+THDN float_graphic_preamp_plus6_limiter_on=-129.654 dB
+THDN float_parametric_peak_plus6_limiter_off=-134.702 dB
+THDN float_parametric_peak_plus6_userpreamp_plus6=-134.702 dB
+THDN pcm16_flat_limiter_off=-90.368 dB
+THDN pcm16_graphic_preamp_plus6_limiter_off=-17.370 dB out_peak=1.000
+THDN pcm16_graphic_preamp_plus6_limiter_on=-92.533 dB out_peak=0.891
+NOISE pcm16 flat silence limiter off/on rms=0.000 peak=0.000 (no dither)
+NOISE float flat silence peak=0.000
+BYPASS_NULL pcm16_disabled_limiter_off mismatches=4800/4800 max_diff_lsb=64954 first=0
+BYPASS_NULL pcm16_flat_enabled_limiter_off mismatches=4800/4800 max_diff_lsb=64954 first=0
+BYPASS_NULL pcm16_disabled_limiter_on mismatches=4800/4800 max_diff_lsb=61533 first=0
+BYPASS_NULL pcm16_flat_enabled_limiter_on mismatches=4800/4800 max_diff_lsb=61533 first=0
+BYPASS_NULL float_disabled_limiter_off mismatches=4800/4800 first=0
+PREAMP graphic_plus6_measured_gain_db=6.000
+PREAMP parametric_user_plus12_measured_gain_db=0.000 (expected +12)
+PREAMP parametric_imported_minus6_measured_gain_db=-6.000
+PREAMP parametric_imported_minus6_user_plus12_measured_gain_db=0.000 (expected +6)
+```
+
+(Full preset lines are in the harness output; copied into the Phase 3 entry
+when the presets are changed.)
+
+## Change log (hypothesis -> before -> change -> after -> keep/revert)
+
+(Entries are appended as work proceeds.)

@@ -86,6 +86,12 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
                 TAG,
                 "configured sampleRate=${inputFormat.sampleRate} channels=$channels encoding=${inputFormat.encoding}",
             )
+            AudioPipelineDiagnostics.onProcessorConfigured(
+                "equalizer",
+                inputFormat.encoding,
+                inputFormat.sampleRate,
+                channels,
+            )
         }
         return inputFormat
     }

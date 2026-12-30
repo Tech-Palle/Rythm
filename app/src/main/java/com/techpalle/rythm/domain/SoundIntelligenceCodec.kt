@@ -45,6 +45,24 @@ data class SoundIntelligenceSettings(
     fun withAbBypass(value: Boolean): SoundIntelligenceSettings =
         normalized().copy(abBypass = value)
 
+    /**
+     * True when the active mode makes no audible change to the signal: flat
+     * bands/filters, zero preamps, neutral width and no bass boost. The output
+     * limiter is tracked separately by callers.
+     */
+    fun isNeutral(): Boolean = if (activeMode == EqMode.GRAPHIC) {
+        graphic.bands.all { kotlin.math.abs(it) < 0.001f } &&
+            kotlin.math.abs(graphic.preampDb) < 0.001f &&
+            graphic.bassBoost <= 0.001f &&
+            kotlin.math.abs(graphic.soundstageWidth - EqualizerSettings.NEUTRAL_SOUNDSTAGE_WIDTH) < 0.001f
+    } else {
+        parametric.filters.none {
+            it.enabled && (it.type == ParametricFilterType.NOTCH || kotlin.math.abs(it.gainDb) >= 0.001f)
+        } &&
+            kotlin.math.abs(parametric.profilePreampDb) < 0.001f &&
+            kotlin.math.abs(parametric.userPreampDb) < 0.001f
+    }
+
     fun withGraphic(update: (EqualizerSettings) -> EqualizerSettings): SoundIntelligenceSettings =
         normalized().copy(graphic = update(graphic).normalized())
 

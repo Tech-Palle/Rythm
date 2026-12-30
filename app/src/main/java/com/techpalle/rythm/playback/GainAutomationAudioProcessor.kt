@@ -100,6 +100,12 @@ class GainAutomationAudioProcessor : BaseAudioProcessor() {
                 inputFormat,
             )
         }
+        AudioPipelineDiagnostics.onProcessorConfigured(
+            "gainAutomation",
+            inputFormat.encoding,
+            inputFormat.sampleRate,
+            inputFormat.channelCount,
+        )
         return inputFormat
     }
 
