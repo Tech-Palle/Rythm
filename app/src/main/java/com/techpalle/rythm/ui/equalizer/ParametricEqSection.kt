@@ -40,6 +40,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -719,12 +721,30 @@ private fun ParametricResponseGraph(
     val response = remember { FloatArray(GRAPH_POINTS) }
     val curvePath = remember { Path() }
     val fillPath = remember { Path() }
-    val selectedPath = remember { Path() }
 
     // Local drag state read in draw phase (draw invalidation only).
     val dragInfo = remember { mutableStateOf<DragInfo?>(null) }
     val liveFiltersState = remember { mutableStateOf(filters) }
     LaunchedEffect(filters) { if (dragInfo.value == null) liveFiltersState.value = filters }
+
+    // Compute curve off UI thread (latest-value-wins). Draw only reads cached buffer.
+    val curveVersion = remember { mutableIntStateOf(0) }
+    LaunchedEffect(liveFiltersState.value, state.activeMode, state.graphic, state.enabled, state.abBypass) {
+        val fList = liveFiltersState.value
+        val display = if (fList === state.parametric.filters) state else state.copy(parametric = state.parametric.copy(filters = fList))
+        val out = FloatArray(GRAPH_POINTS)
+        withContext(Dispatchers.Default) {
+            val n = GRAPH_POINTS
+            val last = (n - 1).toFloat()
+            for (i in 0 until n) {
+                val t = i.toFloat() / last
+                val hz = minHz * (maxHz / minHz).pow(t)
+                out[i] = EqualizerDsp.soundIntelligenceResponseDb(display, hz, 48_000)
+            }
+        }
+        out.copyInto(response)
+        curveVersion.intValue += 1
+    }
 
     // Tap-selection pulse only (not during drag)
     val pulse = remember { androidx.compose.animation.core.Animatable(1f) }
@@ -881,14 +901,15 @@ private fun ParametricResponseGraph(
                 drawContext.canvas.nativeCanvas.drawText(txt, 4.dp.toPx(), (y - 2.dp.toPx()).coerceAtLeast(10.sp.toPx()), paint)
             }
 
+            // Read curveVersion so Canvas invalidates when async curve updates.
+            curveVersion.intValue
             val fList = liveFiltersState.value
-            val display = if (fList === state.parametric.filters) state else state.copy(parametric = state.parametric.copy(filters = fList))
-            // Response curve (reuse existing DSP response function)
-            val resp = EqualizerDsp.soundIntelligencePreviewResponse(display, pointCount = GRAPH_POINTS)
+            val n = GRAPH_POINTS
+            val last = (n - 1).toFloat()
             curvePath.reset(); fillPath.reset()
-            for (i in 0 until GRAPH_POINTS) {
-                val x = w * i.toFloat() / (GRAPH_POINTS - 1).toFloat()
-                val y = yForDb(h, (resp.getOrNull(i) ?: 0f).coerceIn(-dbRange, dbRange))
+            for (i in 0 until n) {
+                val x = w * i.toFloat() / last
+                val y = yForDb(h, response[i].coerceIn(-dbRange, dbRange))
                 if (i == 0) { curvePath.moveTo(x, y); fillPath.moveTo(x, y) } else { curvePath.lineTo(x, y); fillPath.lineTo(x, y) }
             }
             val zeroY = yForDb(h, 0f)
