@@ -163,6 +163,29 @@ when the presets are changed.)
 
 ## Change log (hypothesis -> before -> change -> after -> keep/revert)
 
+### Phase 3a — double-precision biquads (keep)
+
+- **Hypothesis**: RBJ biquad coefficients and DF2T state stored in 32-bit
+  float limit high-Q/notch accuracy and add rounding noise.
+- **Before**: coefficients and state `FloatArray` (`EqualizerDsp`,
+  `BiquadCoefficients`); Q=10 1 kHz notch reached about -75 dB in the phone-era
+  float path (first harness run, 0.7 s window) and the standalone float-coeff
+  reference reaches -102.67 dB; `parametric_default_curve` response error 0.063 dB;
+  float +6 dB parametric peak THD+N -134.70 dB.
+- **Change**: all DSP filter coefficients (10 graphic peaking bands, 100 Hz low
+  shelf, 16 parametric banks) and all filter/limiter ring state are now
+  `Double`; per-frame signal math runs in double; output samples are still
+  32-bit float. Coeffs are recomputed in double with the same RBJ formulas and
+  smoothing parameters.
+- **After**: Q=10 1 kHz notch steady-state (2 s, Q=10) **-151.83 dB** with the
+  double DSP vs **-102.67 dB** float-coefficient reference (49 dB deeper null);
+  `parametric_default_curve` max error 0.063 -> **0.025 dB**; float parametric
+  +6 dB THD+N -134.70 -> **-152.54 dB**; graphic response errors unchanged
+  (0.045..0.067 dB, limited by the 0.35 s measurement window at 25/31 Hz).
+  Existing continuity and limiter tests pass. Note: the combined `low_q10_stress`
+  reading is dominated by the 31 Hz Q=10 settling time, so the isolated notch
+  metric is the comparison used.
+
 ### Phase 2 — preamp block removed, Auto headroom toggle, clipping flag (keep)
 
 - **Hypothesis**: positive parametric preamp was cancelled by

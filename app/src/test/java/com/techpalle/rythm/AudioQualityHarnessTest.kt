@@ -254,10 +254,17 @@ class AudioQualityHarnessTest {
         var worstFreq = 0.0
         var worstMeasured = 0.0
         var worstIdeal = 0.0
+        var deepestMeasured = 0.0
         for (f in freqs) {
             if (f >= fs * 0.45) continue
             val ideal = idealGainDb(settings, f, fs)
             val measured = measuredToneDb(settings, f, fs, 0.0005)
+            // Deep-null points are dominated by numerical noise floor; report
+            // the achieved attenuation separately instead of a dB error.
+            if (ideal < -60.0) {
+                if (measured < deepestMeasured) deepestMeasured = measured
+                continue
+            }
             val err = abs(measured - ideal)
             if (err > maxErr) {
                 maxErr = err
@@ -266,7 +273,7 @@ class AudioQualityHarnessTest {
                 worstIdeal = ideal
             }
         }
-        line("RESPONSE_ERROR $label max_abs_db=${fmt(maxErr)} worst_hz=${fmt(worstFreq)} measured_db=${fmt(worstMeasured)} ideal_db=${fmt(worstIdeal)}")
+        line("RESPONSE_ERROR $label max_abs_db=${fmt(maxErr)} worst_hz=${fmt(worstFreq)} measured_db=${fmt(worstMeasured)} ideal_db=${fmt(worstIdeal)} deepest_null_db=${fmt(deepestMeasured)}")
     }
 
     private fun thdPlusN(samples: FloatArray, fs: Int, freq: Double, channels: Int = 1): Double {
@@ -363,6 +370,39 @@ class AudioQualityHarnessTest {
         return result
     }
 
+    private fun notchSteadyStateDb(amp: Double = 0.01, fs: Int = 48_000): Double {
+        val settings = parametric(listOf(ParametricFilter(true, ParametricFilterType.NOTCH, 1000f, 0f, 10f)))
+        val frames = fs * 2
+        val out = renderDsp(settings, fs, 1, frames) { f, t -> floatArrayOf((amp * sin(2 * PI * 1000.0 * t)).toFloat()) }
+        val from = fs
+        val to = fs * 2 - fs / 10
+        return 20.0 * log10(rms(out, from, to).coerceAtLeast(1e-12) / (amp / sqrt(2.0)))
+    }
+
+    /** Same RBJ notch stored and run in 32-bit float coefficients/state (the old DSP). */
+    private fun floatNotchReferenceDb(amp: Double = 0.01, fs: Int = 48_000): Double {
+        val w0 = 2 * PI * 1000.0 / fs
+        val alpha = sin(w0) / (2.0 * 10.0)
+        val a0 = 1 + alpha
+        val b0 = (1.0 / a0).toFloat()
+        val b1 = (-2 * cos(w0) / a0).toFloat()
+        val b2 = (1.0 / a0).toFloat()
+        val a1 = (-2 * cos(w0) / a0).toFloat()
+        val a2 = ((1 - alpha) / a0).toFloat()
+        var z1 = 0f
+        var z2 = 0f
+        val frames = fs * 2
+        val out = FloatArray(frames)
+        for (i in 0 until frames) {
+            val x = (amp * sin(2 * PI * 1000.0 * i / fs)).toFloat()
+            val y = b0 * x + z1
+            z1 = b1 * x - a1 * y + z2
+            z2 = b2 * x - a2 * y
+            out[i] = y
+        }
+        return 20.0 * log10(rms(out, fs, frames - fs / 10).coerceAtLeast(1e-12) / (amp / sqrt(2.0)))
+    }
+
     @Test
     fun collectAllMetrics() {
         val stereo = AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT)
@@ -396,6 +436,8 @@ class AudioQualityHarnessTest {
                 ParametricFilter(true, ParametricFilterType.NOTCH, 1000f, 0f, 10f),
             )),
         )
+
+        line("NOTCH_DEPTH q10_1khz double_dsp_db=${fmt(notchSteadyStateDb())} float_coeff_reference_db=${fmt(floatNotchReferenceDb())}")
 
         // ---------------------------------------------------------------
         // 2. THD+N, 1 kHz sine at -3 dBFS

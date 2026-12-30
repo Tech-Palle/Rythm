@@ -128,30 +128,34 @@ class EqualizerDsp {
     private val paramEnabled = BooleanArray(MAX_PARAM_FILTERS)
     private val paramBlend = FloatArray(MAX_PARAM_FILTERS)
     private var paramActiveCount = 0
-    private val paramCoeff: Array<BiquadCoefficients> =
-        Array(MAX_PARAM_FILTERS) { BiquadCoefficients.IDENTITY }
+    private val paramB0 = DoubleArray(MAX_PARAM_FILTERS) { 1.0 }
+    private val paramB1 = DoubleArray(MAX_PARAM_FILTERS)
+    private val paramB2 = DoubleArray(MAX_PARAM_FILTERS)
+    private val paramA1 = DoubleArray(MAX_PARAM_FILTERS)
+    private val paramA2 = DoubleArray(MAX_PARAM_FILTERS)
     private var smoothedParamPreamp = 1f
     private var appliedParamPreamp = 1f
 
-    // Filter coefficients (normalized a0 = 1).
-    private val bandB0 = FloatArray(BAND_COUNT)
-    private val bandB1 = FloatArray(BAND_COUNT)
-    private val bandB2 = FloatArray(BAND_COUNT)
-    private val bandA1 = FloatArray(BAND_COUNT)
-    private val bandA2 = FloatArray(BAND_COUNT)
-    private var bassB0 = 1f
-    private var bassB1 = 0f
-    private var bassB2 = 0f
-    private var bassA1 = 0f
-    private var bassA2 = 0f
+    // Filter coefficients (normalized a0 = 1), double precision. Low-frequency
+    // high-Q filters lose accuracy and notch depth in 32-bit float coefficients.
+    private val bandB0 = DoubleArray(BAND_COUNT)
+    private val bandB1 = DoubleArray(BAND_COUNT)
+    private val bandB2 = DoubleArray(BAND_COUNT)
+    private val bandA1 = DoubleArray(BAND_COUNT)
+    private val bandA2 = DoubleArray(BAND_COUNT)
+    private var bassB0 = 1.0
+    private var bassB1 = 0.0
+    private var bassB2 = 0.0
+    private var bassA1 = 0.0
+    private var bassA2 = 0.0
 
-    // Direct Form II transposed state: [channel][band].
-    private var bandZ1 = Array(1) { FloatArray(BAND_COUNT) }
-    private var bandZ2 = Array(1) { FloatArray(BAND_COUNT) }
-    private var bassZ1 = FloatArray(1)
-    private var bassZ2 = FloatArray(1)
-    private var paramZ1 = Array(1) { FloatArray(MAX_PARAM_FILTERS) }
-    private var paramZ2 = Array(1) { FloatArray(MAX_PARAM_FILTERS) }
+    // Direct Form II transposed state: [channel][band], double precision.
+    private var bandZ1 = Array(1) { DoubleArray(BAND_COUNT) }
+    private var bandZ2 = Array(1) { DoubleArray(BAND_COUNT) }
+    private var bassZ1 = DoubleArray(1)
+    private var bassZ2 = DoubleArray(1)
+    private var paramZ1 = Array(1) { DoubleArray(MAX_PARAM_FILTERS) }
+    private var paramZ2 = Array(1) { DoubleArray(MAX_PARAM_FILTERS) }
 
     // Per-block smoothing coefficients.
     private var paramSmoothK = 1f
@@ -162,7 +166,7 @@ class EqualizerDsp {
     // Limiter state.
     private var ringSize = 1
     private var ringIndex = 0
-    private var ringSamples = Array(1) { FloatArray(1) }
+    private var ringSamples = Array(1) { DoubleArray(1) }
     private var ringGain = FloatArray(1)
     private var ringReductionCount = 0
     private var limiterEnvelope = 1f
@@ -282,12 +286,12 @@ class EqualizerDsp {
         this.channels = safeChannels
         configured = true
 
-        bandZ1 = Array(safeChannels) { FloatArray(BAND_COUNT) }
-        bandZ2 = Array(safeChannels) { FloatArray(BAND_COUNT) }
-        bassZ1 = FloatArray(safeChannels)
-        bassZ2 = FloatArray(safeChannels)
-        paramZ1 = Array(safeChannels) { FloatArray(MAX_PARAM_FILTERS) }
-        paramZ2 = Array(safeChannels) { FloatArray(MAX_PARAM_FILTERS) }
+        bandZ1 = Array(safeChannels) { DoubleArray(BAND_COUNT) }
+        bandZ2 = Array(safeChannels) { DoubleArray(BAND_COUNT) }
+        bassZ1 = DoubleArray(safeChannels)
+        bassZ2 = DoubleArray(safeChannels)
+        paramZ1 = Array(safeChannels) { DoubleArray(MAX_PARAM_FILTERS) }
+        paramZ2 = Array(safeChannels) { DoubleArray(MAX_PARAM_FILTERS) }
         // Recompute headroom with the real stream sample rate and re-clamp frequencies.
         target = buildTarget(currentSettings, safeRate)
 
@@ -298,7 +302,7 @@ class EqualizerDsp {
 
         ringSize = max(1, (safeRate * LIMITER_LOOKAHEAD_SEC).toInt())
         ringIndex = 0
-        ringSamples = Array(safeChannels) { FloatArray(ringSize) }
+        ringSamples = Array(safeChannels) { DoubleArray(ringSize) }
         ringGain = FloatArray(ringSize) { 1f }
         ringReductionCount = 0
         limiterEnvelope = 1f
@@ -313,13 +317,13 @@ class EqualizerDsp {
     fun resetStream() {
         if (!configured) return
         for (ch in 0 until channels) {
-            bandZ1[ch].fill(0f)
-            bandZ2[ch].fill(0f)
-            bassZ1[ch] = 0f
-            bassZ2[ch] = 0f
-            paramZ1[ch].fill(0f)
-            paramZ2[ch].fill(0f)
-            ringSamples[ch].fill(0f)
+            bandZ1[ch].fill(0.0)
+            bandZ2[ch].fill(0.0)
+            bassZ1[ch] = 0.0
+            bassZ2[ch] = 0.0
+            paramZ1[ch].fill(0.0)
+            paramZ2[ch].fill(0.0)
+            ringSamples[ch].fill(0.0)
         }
         ringGain.fill(1f)
         ringReductionCount = 0
@@ -440,8 +444,86 @@ class EqualizerDsp {
             frequencyHz = appliedParamFreq[index],
             gainDb = appliedParamGain[index],
             q = appliedParamQ[index],
+        ).normalized()
+        val fs = sampleRate.coerceAtLeast(8_000).toDouble()
+        val f = ParametricFilter.effectiveFrequency(filter.frequencyHz, sampleRate).toDouble()
+        val q = filter.q.toDouble().coerceIn(
+            ParametricFilter.MIN_Q.toDouble(),
+            ParametricFilter.MAX_Q.toDouble(),
         )
-        paramCoeff[index] = BiquadCoefficients.forFilter(filter, sampleRate)
+        val gainDb = if (filter.type == ParametricFilterType.NOTCH) {
+            0.0
+        } else {
+            filter.gainDb.toDouble().coerceIn(
+                ParametricFilter.MIN_GAIN_DB.toDouble(),
+                ParametricFilter.MAX_GAIN_DB.toDouble(),
+            )
+        }
+        val w0 = 2.0 * PI * f / fs
+        if (w0 <= 0.0 || w0 >= PI) {
+            paramB0[index] = 1.0; paramB1[index] = 0.0; paramB2[index] = 0.0
+            paramA1[index] = 0.0; paramA2[index] = 0.0
+            return
+        }
+        val cosW0 = cos(w0)
+        val sinW0 = sin(w0)
+        val a = 10.0.pow(gainDb / 40.0)
+        val alpha = sinW0 / (2.0 * q)
+        val twoSqrtAAlpha = 2.0 * sqrt(a) * alpha
+        var b0 = 1.0
+        var b1 = 0.0
+        var b2 = 0.0
+        var a0 = 1.0
+        var a1 = 0.0
+        var a2 = 0.0
+        when (filter.type) {
+            ParametricFilterType.PEAKING -> {
+                b0 = 1.0 + alpha * a
+                b1 = -2.0 * cosW0
+                b2 = 1.0 - alpha * a
+                a0 = 1.0 + alpha / a
+                a1 = -2.0 * cosW0
+                a2 = 1.0 - alpha / a
+            }
+            ParametricFilterType.LOW_SHELF -> {
+                val shelfAlpha = sinW0 / 2.0 * sqrt((a + 1.0 / a) * 1.0 + 2.0)
+                val t = 2.0 * sqrt(a) * shelfAlpha
+                b0 = a * ((a + 1.0) - (a - 1.0) * cosW0 + t)
+                b1 = 2.0 * a * ((a - 1.0) - (a + 1.0) * cosW0)
+                b2 = a * ((a + 1.0) - (a - 1.0) * cosW0 - t)
+                a0 = (a + 1.0) + (a - 1.0) * cosW0 + t
+                a1 = -2.0 * ((a - 1.0) + (a + 1.0) * cosW0)
+                a2 = (a + 1.0) + (a - 1.0) * cosW0 - t
+            }
+            ParametricFilterType.HIGH_SHELF -> {
+                val shelfAlpha = sinW0 / 2.0 * sqrt((a + 1.0 / a) * 1.0 + 2.0)
+                val t = 2.0 * sqrt(a) * shelfAlpha
+                b0 = a * ((a + 1.0) + (a - 1.0) * cosW0 + t)
+                b1 = -2.0 * a * ((a - 1.0) + (a + 1.0) * cosW0)
+                b2 = a * ((a + 1.0) + (a - 1.0) * cosW0 - t)
+                a0 = (a + 1.0) - (a - 1.0) * cosW0 + t
+                a1 = 2.0 * ((a - 1.0) - (a + 1.0) * cosW0)
+                a2 = (a + 1.0) - (a - 1.0) * cosW0 - t
+            }
+            ParametricFilterType.NOTCH -> {
+                b0 = 1.0
+                b1 = -2.0 * cosW0
+                b2 = 1.0
+                a0 = 1.0 + alpha
+                a1 = -2.0 * cosW0
+                a2 = 1.0 - alpha
+            }
+        }
+        if (a0 <= 1e-9 || !a0.isFinite() || abs(a2 / a0) >= 1.0) {
+            paramB0[index] = 1.0; paramB1[index] = 0.0; paramB2[index] = 0.0
+            paramA1[index] = 0.0; paramA2[index] = 0.0
+            return
+        }
+        paramB0[index] = b0 / a0
+        paramB1[index] = b1 / a0
+        paramB2[index] = b2 / a0
+        paramA1[index] = a1 / a0
+        paramA2[index] = a2 / a0
     }
 
     /**
@@ -490,9 +572,10 @@ class EqualizerDsp {
 
 
     private fun computePeaking(index: Int, gainDb: Float) {
-        val frequency = BAND_FREQUENCIES[index].coerceAtMost(sampleRate * NYQUIST_FRACTION)
+        val fs = sampleRate.coerceAtLeast(8_000).toDouble()
+        val frequency = BAND_FREQUENCIES[index].toDouble().coerceAtMost(fs * NYQUIST_FRACTION)
         val a = 10.0.pow(gainDb / 40.0)
-        val w0 = 2.0 * PI * frequency / sampleRate
+        val w0 = 2.0 * PI * frequency / fs
         val cosW0 = cos(w0)
         val alpha = sin(w0) / (2.0 * BAND_Q)
         val b0 = 1.0 + alpha * a
@@ -501,17 +584,18 @@ class EqualizerDsp {
         val a0 = 1.0 + alpha / a
         val a1 = -2.0 * cosW0
         val a2 = 1.0 - alpha / a
-        bandB0[index] = (b0 / a0).toFloat()
-        bandB1[index] = (b1 / a0).toFloat()
-        bandB2[index] = (b2 / a0).toFloat()
-        bandA1[index] = (a1 / a0).toFloat()
-        bandA2[index] = (a2 / a0).toFloat()
+        bandB0[index] = b0 / a0
+        bandB1[index] = b1 / a0
+        bandB2[index] = b2 / a0
+        bandA1[index] = a1 / a0
+        bandA2[index] = a2 / a0
     }
 
     private fun computeLowShelf(gainDb: Float) {
-        val frequency = BASS_SHELF_HZ.coerceAtMost(sampleRate * NYQUIST_FRACTION)
+        val fs = sampleRate.coerceAtLeast(8_000).toDouble()
+        val frequency = BASS_SHELF_HZ.toDouble().coerceAtMost(fs * NYQUIST_FRACTION)
         val a = 10.0.pow(gainDb / 40.0)
-        val w0 = 2.0 * PI * frequency / sampleRate
+        val w0 = 2.0 * PI * frequency / fs
         val cosW0 = cos(w0)
         val sinW0 = sin(w0)
         val alpha = sinW0 / 2.0 * sqrt((a + 1.0 / a) * (1.0 / BASS_SHELF_SLOPE - 1.0) + 2.0)
@@ -522,21 +606,21 @@ class EqualizerDsp {
         val a0 = (a + 1.0) + (a - 1.0) * cosW0 + twoSqrtAAlpha
         val a1 = -2.0 * ((a - 1.0) + (a + 1.0) * cosW0)
         val a2 = (a + 1.0) + (a - 1.0) * cosW0 - twoSqrtAAlpha
-        bassB0 = (b0 / a0).toFloat()
-        bassB1 = (b1 / a0).toFloat()
-        bassB2 = (b2 / a0).toFloat()
-        bassA1 = (a1 / a0).toFloat()
-        bassA2 = (a2 / a0).toFloat()
+        bassB0 = b0 / a0
+        bassB1 = b1 / a0
+        bassB2 = b2 / a0
+        bassA1 = a1 / a0
+        bassA2 = a2 / a0
     }
 
     private fun processBlock(samples: FloatArray, frameOffset: Int, frames: Int) {
         val channelCount = channels
-        val ceiling = appliedCeiling
-        val preamp = appliedPreamp
-        val paramPreamp = appliedParamPreamp
-        val sideGain = appliedSideGain
-        val wet = wetMix
-        val mix = modeMix
+        val ceiling = appliedCeiling.toDouble()
+        val preamp = appliedPreamp.toDouble()
+        val paramPreamp = appliedParamPreamp.toDouble()
+        val sideGain = appliedSideGain.toDouble()
+        val wet = wetMix.toDouble()
+        val mix = modeMix.toDouble()
         val count = paramActiveCount
         val stereo = channelCount == 2
         var base = frameOffset
@@ -544,7 +628,7 @@ class EqualizerDsp {
             // Both filter banks always run so their state stays warm across
             // mode switches; modeMix cross-fades between them smoothly.
             for (ch in 0 until channelCount) {
-                val input = samples[base + ch]
+                val input = samples[base + ch].toDouble()
                 var graphicValue = input * preamp
                 val z1 = bandZ1[ch]
                 val z2 = bandZ2[ch]
@@ -565,48 +649,46 @@ class EqualizerDsp {
                 val pz1 = paramZ1[ch]
                 val pz2 = paramZ2[ch]
                 for (p in 0 until count) {
-                    val c = paramCoeff[p]
                     val x = paramValue
-                    val y = c.b0 * x + pz1[p]
-                    pz1[p] = c.b1 * x - c.a1 * y + pz2[p]
-                    pz2[p] = c.b2 * x - c.a2 * y
+                    val y = paramB0[p] * x + pz1[p]
+                    pz1[p] = paramB1[p] * x - paramA1[p] * y + pz2[p]
+                    pz2[p] = paramB2[p] * x - paramA2[p] * y
                     // Filter state always runs (warm bypass); blend decides how
                     // much of this filter reaches the signal, so enable/disable
                     // is as smooth as mode and master bypass.
-                    paramValue = if (paramBlend[p] >= 1f) y else x + (y - x) * paramBlend[p]
+                    val blend = paramBlend[p].toDouble()
+                    paramValue = if (blend >= 1.0) y else x + (y - x) * blend
                 }
                 parametricScratch[ch] = paramValue
-                wetScratch[ch] = if (mix <= 0f) {
-                    graphicScratch[ch]
-                } else if (mix >= 1f) {
-                    parametricScratch[ch]
-                } else {
-                    graphicScratch[ch] + (parametricScratch[ch] - graphicScratch[ch]) * mix
+                wetScratch[ch] = when {
+                    mix <= 0.0 -> graphicScratch[ch]
+                    mix >= 1.0 -> parametricScratch[ch]
+                    else -> graphicScratch[ch] + (parametricScratch[ch] - graphicScratch[ch]) * mix
                 }
             }
             if (stereo) {
-                val mid = (wetScratch[0] + wetScratch[1]) * 0.5f
-                val side = (wetScratch[0] - wetScratch[1]) * 0.5f * sideGain
+                val mid = (wetScratch[0] + wetScratch[1]) * 0.5
+                val side = (wetScratch[0] - wetScratch[1]) * 0.5 * sideGain
                 wetScratch[0] = mid + side
                 wetScratch[1] = mid - side
             }
 
             // Dry/wet bypass blend (stationary when wetMix is 0 or 1).
-            var peak = 0f
+            var peak = 0.0
             for (ch in 0 until channelCount) {
-                val dry = samples[base + ch]
+                val dry = samples[base + ch].toDouble()
                 val mixed = when {
-                    wet <= 0f -> dry
-                    wet >= 1f -> wetScratch[ch]
+                    wet <= 0.0 -> dry
+                    wet >= 1.0 -> wetScratch[ch]
                     else -> dry + (wetScratch[ch] - dry) * wet
                 }
                 mixedScratch[ch] = mixed
                 peak = max(peak, abs(mixed))
             }
-            if (peak > 1f) ClipMonitor.noteClip()
+            if (peak > 1.0) ClipMonitor.noteClip()
 
             // Look-ahead peak limiter.
-            val requiredGain = if (limiterOn && peak > ceiling) ceiling / peak else 1f
+            val requiredGain = if (limiterOn && peak > ceiling) (ceiling / peak).toFloat() else 1f
             var minGain = requiredGain
             // Fast path: when no frame in the look-ahead window needs reduction,
             // skip the window scan entirely (most playback frames).
@@ -632,7 +714,7 @@ class EqualizerDsp {
             // The delayed output frame (look-ahead) is what leaves the limiter.
             for (ch in 0 until channelCount) {
                 val delayed = ringSamples[ch][ringIndex]
-                samples[base + ch] = delayed * outputGain
+                samples[base + ch] = (delayed * outputGain).toFloat()
             }
             for (ch in 0 until channelCount) {
                 ringSamples[ch][ringIndex] = mixedScratch[ch]
@@ -646,10 +728,10 @@ class EqualizerDsp {
         }
     }
 
-    private val wetScratch = FloatArray(MAX_CHANNELS)
-    private val graphicScratch = FloatArray(MAX_CHANNELS)
-    private val parametricScratch = FloatArray(MAX_CHANNELS)
-    private val mixedScratch = FloatArray(MAX_CHANNELS)
+    private val wetScratch = DoubleArray(MAX_CHANNELS)
+    private val graphicScratch = DoubleArray(MAX_CHANNELS)
+    private val parametricScratch = DoubleArray(MAX_CHANNELS)
+    private val mixedScratch = DoubleArray(MAX_CHANNELS)
 
     companion object {
         const val BAND_COUNT = 10
