@@ -20,3 +20,43 @@ Short decision log for Rythm's parametric EQ, output detection and per-device pr
 - Import a real `ParametricEQ.txt` via the system file picker, check the preview/warnings, confirm overwrite behaviour, and export/re-import JSON.
 - Check clipping behaviour with a loud track and +15 dB overlapping boosts with the limiter on/off; verify the UI warning.
 - Battery/thermal check during long playback with parametric EQ active (offload disabled).
+
+
+## Stage 2 — Output detection + per-device profiles (Dec 2026)
+
+### What Android/Media3 actually expose (route evidence)
+- `AudioManager.registerAudioDeviceCallback` / `getDevices(GET_DEVICES_OUTPUTS)` reports output devices that are **connected/disconnected**. It does **not** report which device is actively receiving Rythm's media audio. This is treated as *detected/available* only.
+- On API 33+, `AudioManager.getAudioDevicesForAttributes(AudioAttributes)` returns devices **anticipated** for the given `AudioAttributes`. Rythm passes the exact Media3 attributes it uses for playback (`USAGE_MEDIA` / `CONTENT_TYPE_MUSIC`). This is labeled **"Detected, route not verified (anticipated for Rythm media attributes)"**. It is not proof the active `AudioTrack` is routed there.
+- Media3 `DefaultAudioSink` keeps the `AudioTrack` routing listener internal (`AudioTrackAudioOutput` / `OnRoutingChangedListener` are not exposed by supported app APIs in the current integration). No supported Media3 API in this app can prove the active AudioTrack route.
+- Therefore the UI never labels a route "verified" unless supported evidence exists. Current builds report only "detected/anticipated, route not verified".
+- No reflection, no second `AudioTrack`, no `getCommunicationDevice()` (voice-call API) used for music routing.
+
+### Detector / lifecycle
+- One process-wide `AudioOutputMonitor` (`playback/AudioOutputMonitor.kt`) owns the `AudioDeviceCallback`, is attached once from `AppContainer` (lazy process scope), and exposes a `StateFlow<OutputSnapshot>`. No polling.
+- Duplicate callback events are de-duplicated by device id; snapshot is refreshed on add/remove and initial attach.
+- Call-only routes (SCO/telephony) are ignored for music. Unknown/new type constants are guarded by API level and mapped to "Other output".
+
+### Identity and privacy
+- Stable internal device id = type + normalized product name + salted SHA-256 of the raw device address when Android exposes one. The raw Bluetooth address is never stored or logged; only a short fingerprint is stored.
+- Confidence levels shown in UI: user-assigned, name match, category only, unknown. Name collisions (same visible name, no/empty address) get distinct internal ids.
+- No `BLUETOOTH_CONNECT` permission and no location permission added. Import/export uses system file picker only.
+
+### Profile model and precedence
+- `DeviceProfile` bundles full `SoundIntelligenceSettings` (EQ mode, graphic/parametric settings, preamp, bass/width/limiter as stored), name/category/source/version/user-customised.
+- Selection order (first match wins): exact device-assigned profile > user-customised profile for that exact device record > user-chosen category profile > global settings.
+- A profile from a different device is never applied just because category matches.
+- Per-device settings (auto-detect, auto-switch, ask-before-first-apply default on, restore last profile, manual category override, alias, favourites, assignments) are stored in DataStore `output_profile_settings_v1` (schema versioned, corrupt/future -> safe defaults). Global EQ settings are never overwritten by profile switching.
+
+### Playback application
+- `OutputProfileController` (process scope) combines output snapshot + output settings + global sound settings, resolves one effective `SoundIntelligenceSettings`, and applies it to both deck DSP processors through `PlaybackEngine.applySoundSettings`. No processor recreation, no crossfade restart, no duplicate callbacks.
+- Playback never waits on detection/profile lookup/file import. On resolve/import failure the last safe/effective settings remain active.
+- Device changes while paused/backgrounded/during crossfade/service restart resolve through the same controller; on service restart the new engine re-attaches its sink and receives the current effective settings.
+
+### Manual checks I must do myself (not verified here)
+- Bluetooth earbuds/headphones: connect/disconnect, confirm "Current output" updates, first-time prompt appears once, accept applies profile, decline keeps global, reconnect restores expected profile.
+- Wired headset: plug/unplug while playing and while paused; confirm no playback glitch and EQ/profile remains consistent.
+- USB DAC / USB headset (if available): confirm category mapping and that route stays labeled "Detected, route not verified" (not falsely verified).
+- Built-in speaker fallback after disconnect; confirm global settings return when no device profile applies.
+- Device switch during crossfade: start crossfade, switch route, confirm no restart/click and both decks keep same effective settings.
+- Service/process restart while a device profile is active: force-stop/reopen app, confirm profile/global resolution is restored safely.
+- Import/export device profile JSON via picker; confirm invalid/corrupt file is rejected safely and does not change active settings.
