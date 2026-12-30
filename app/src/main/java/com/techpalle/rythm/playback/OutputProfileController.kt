@@ -66,9 +66,9 @@ class OutputProfileController(
         }
     }
 
-    private fun resolveAndApply() {
+    private fun resolveAndApply(publishResolution: Boolean = true) {
         val result = OutputProfileResolver.resolve(latestSnapshot, latestOutput, latestGlobal)
-        _resolution.value = result
+        if (publishResolution) _resolution.value = result
         val effective = result.effectiveSettings.normalized()
         if (effective != appliedSettings) {
             appliedSettings = effective
@@ -79,11 +79,18 @@ class OutputProfileController(
 
     /**
      * Live preview from UI drags: updates effective DSP immediately without
-     * waiting for DataStore persistence. Persistence remains debounced in the UI.
+     * waiting for DataStore persistence or republishing the resolved profile,
+     * so the Equalizer screen does not recompose on every drag frame.
      */
     fun previewGlobal(settings: SoundIntelligenceSettings) {
         latestGlobal = settings
-        resolveAndApply()
+        resolveAndApply(publishResolution = false)
+    }
+
+    /** Committed global edit: applies DSP and refreshes the resolved profile UI once. */
+    fun applyGlobal(settings: SoundIntelligenceSettings) {
+        latestGlobal = settings
+        resolveAndApply(publishResolution = true)
     }
 
     /** Called once when the user accepts the first-time profile prompt. */

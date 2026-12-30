@@ -482,6 +482,14 @@
     <string name="si_no_saved_profiles">No imported profiles yet</string>
     <string name="si_clear_attribution">Clear profile attribution</string>
     <string name="si_filter_limit_reached">Maximum of 16 filters reached</string>
+    <string name="si_fullscreen">Open full screen parametric EQ</string>
+    <string name="si_exit_fullscreen">Exit full screen</string>
+    <string name="si_apply_filter">Apply Hz, dB and Q values</string>
+    <string name="si_filter_invalid_values">Enter valid numbers for Hz, dB and Q</string>
+    <string name="si_apply_filter_hint">Changes apply only when you tap the tick</string>
+    <string name="si_close_filter_controls">Close filter controls</string>
+    <string name="si_section_preamp">Preamp &amp; Limiter</string>
+    <string name="si_graph_description">Parametric EQ graph. Drag points to adjust frequency and gain. Tap a point to open sliders for Hz, dB and Q.</string>
 
     <!-- Sound Intelligence Stage 2 -->
     <string name="output_section_title">Current output</string>

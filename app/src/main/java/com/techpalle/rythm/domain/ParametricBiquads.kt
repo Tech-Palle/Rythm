@@ -112,8 +112,9 @@ data class BiquadCoefficients(
             val w = 2.0 * PI * f / fs
             val cosW = cos(w)
             val sinW = sin(w)
-            val cos2W = cos(2.0 * w)
-            val sin2W = sin(2.0 * w)
+            // Double-angle identities avoid two extra trig calls per point.
+            val cos2W = 2.0 * cosW * cosW - 1.0
+            val sin2W = 2.0 * sinW * cosW
             val numRe = coeff.b0 + coeff.b1 * cosW + coeff.b2 * cos2W
             val numIm = -(coeff.b1 * sinW + coeff.b2 * sin2W)
             val denRe = 1.0 + coeff.a1 * cosW + coeff.a2 * cos2W
@@ -157,12 +158,24 @@ fun parametricResponsePeakDb(settings: ParametricSettings, sampleRate: Int): Flo
     val fs = sampleRate.coerceAtLeast(8_000)
     val maxHz = minOf(ParametricFilter.MAX_FREQUENCY_HZ, fs * ParametricFilter.NYQUIST_FRACTION)
     if (maxHz <= ParametricFilter.MIN_FREQUENCY_HZ) return 0f
+    // Coefficients do not depend on the evaluation frequency: build them once
+    // instead of on every grid point.
+    val active = ArrayList<BiquadCoefficients>(clean.filters.size)
+    for (filter in clean.filters) {
+        if (!filter.enabled) continue
+        if (filter.type == ParametricFilterType.PEAKING && kotlin.math.abs(filter.gainDb) < 0.001f) continue
+        active += BiquadCoefficients.forFilter(filter, sampleRate)
+    }
+    if (active.isEmpty()) return 0f
     val ratio = maxHz.toDouble() / ParametricFilter.MIN_FREQUENCY_HZ.toDouble()
     var peak = Double.NEGATIVE_INFINITY
     for (i in 0 until ParametricSettings.HEADROOM_GRID_POINTS) {
         val t = i.toDouble() / (ParametricSettings.HEADROOM_GRID_POINTS - 1).toDouble()
         val hz = (ParametricFilter.MIN_FREQUENCY_HZ.toDouble() * ratio.pow(t)).toFloat()
-        val db = parametricFiltersResponseDb(clean.filters, hz, fs)
+        var db = 0.0
+        for (coeff in active) {
+            db += BiquadCoefficients.magnitudeDb(coeff, hz, fs)
+        }
         if (db.isFinite() && db > peak) peak = db
     }
     return if (peak.isFinite()) peak.coerceIn(-48.0, 48.0).toFloat() else 0f

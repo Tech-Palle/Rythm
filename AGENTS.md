@@ -230,3 +230,43 @@ host used JBR 21 (`~/Library/Java/JavaVirtualMachines/jbr-21.0.11`) and
 - Verification: `testDebugUnitTest` (296 tests) and `lintDebug` on the WSL
   toolchain; device test via the connected RMX3197 over Windows adb (44.1/48 kHz
   PCM16 playback, three consecutive crossfades across both decks, persistence).
+
+## Parametric EQ UI rework (2026-12-30, `feat/tasks-dec30`)
+
+- `ui/equalizer/ParametricEqSection.kt`: one hoisted `ParametricEditorState`
+  (`rememberParametricEditor`) owns selection, live drag filters and the
+  pending commit; `EqualizerScreen` holds the fullscreen overlay. In parametric
+  mode `ParametricToneSection` (User preamp + shared limiter) replaces the
+  graphic tone section, and `OutputDeviceSection` sits below the EQ card.
+- Graph (`ParametricResponseGraph`): filter-only response via
+  `parametricFiltersResponseDb` (no preamp/headroom, no 2048-grid per point),
+  axis labels outside the plot, 20 dp hit radius, grab offset preserved, touch
+  slop separates taps from drags, live curve computed off-thread, static curve
+  computed synchronously when idle, `try/finally` commits cancelled drags, and
+  `roundedFrequency` keeps 0.1 Hz below 1 kHz / 1 Hz at and above it.
+- Advanced controls: Add/Reset buttons sit above the filter list (Add disabled
+  at 16 with a "Maximum of 16 filters reached" note); per-filter fields apply
+  only on the tick button.
+- Fullscreen landscape (`ParametricFullScreen`): graph-only overlay with
+  `SCREEN_ORIENTATION_SENSOR_LANDSCAPE` and hidden system bars; Add + Reset icon
+  buttons top-left, X top-right; tapping a dot opens the anchored
+  `FloatingFilterWindow` (Hz/dB/Q sliders, live preview), dragging never opens
+  it, tapping empty graph or Back closes the panel first and a second Back
+  exits; leaving restores the previous orientation and system bars.
+- Performance: live drag previews call `OutputProfileController.previewGlobal`
+  which no longer republishes `resolution` (the commit uses `applyGlobal`), so
+  the Equalizer screen does not recompose per drag frame.
+  `parametricResponsePeakDb` now builds active biquad coefficients once per
+  call (instead of per grid point) and `magnitudeDb` uses double-angle
+  identities. On the RMX3197 debug build a 1.2 s portrait drag improved from
+  4 frames / 90th 150 ms to ~44 frames / 90th ~48-69 ms (~28-36 fps; debug
+  Compose build, still not a locked 60 fps).
+- Verification on RMX3197 (Android 13, 720x1600, via Windows adb, debug APK
+  re-signed with the release key): fullscreen enter/exit via X and Back returns
+  to portrait; Add icon 10->16 with extra taps ignored, Reset ->10; floating
+  window slider drags changed only filter 5 (6360 Hz, +5.4 dB, Q 0.48) and
+  persisted after force-stop; 328 unit tests pass, lint 0 errors.
+- Testing gotcha: `adb shell uiautomator dump` while the app is forced
+  landscape flips the ColorOS `user_rotation` lock to 1. This is a test-tool
+  artifact, not app behaviour; run `adb shell wm user-rotation lock 0` before
+  testing fullscreen exit (and avoid dumps between entering and exiting).

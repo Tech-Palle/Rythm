@@ -41,9 +41,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,6 +94,7 @@ import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.libraryPalette
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /**
  * Equalizer screen following the Rythm Equalizer Pro design: master switch,
@@ -118,65 +122,93 @@ fun EqualizerScreen(
         exportJson = exportJson,
         onImportResult = { onEvent(EqualizerEvent.ImportPreview(it)) },
     )
-    Column(Modifier.fillMaxSize().background(palette.background)) {
-        EqualizerHeader(
-            palette = palette,
-            enabled = state.enabled,
-            onBack = onBack,
-            onEnabledChange = { onEvent(EqualizerEvent.EnabledChanged(it)) },
-        )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .bottomOverscrollStretch()
-                .padding(horizontal = 20.dp)
-                .padding(top = 20.dp, bottom = listBottomPadding()),
-        ) {
-            OutputDeviceSection(
+    val editor = rememberParametricEditor(onEvent)
+    var parametricFullScreen by remember { mutableStateOf(false) }
+    LaunchedEffect(state.activeMode) {
+        if (state.activeMode != EqMode.PARAMETRIC) parametricFullScreen = false
+    }
+    LaunchedEffect(state.parametric.filters, editor.pendingCommit) {
+        editor.syncCommitted(state.parametric.filters)
+    }
+    LaunchedEffect(editor.pendingCommit) {
+        if (editor.pendingCommit != null) {
+            delay(700)
+            editor.expirePending()
+        }
+    }
+    Box(Modifier.fillMaxSize().background(palette.background)) {
+        if (parametricFullScreen && state.activeMode == EqMode.PARAMETRIC) {
+            ParametricFullScreen(
                 palette = palette,
-                snapshot = outputSnapshot,
-                resolution = outputResolution,
-                settings = outputSettings,
-                deviceProfileImport = deviceProfileImport,
+                state = state,
+                editor = editor,
                 onEvent = onEvent,
-                exportDeviceProfileJson = exportDeviceProfileJson,
+                onExit = { parametricFullScreen = false },
             )
-            Spacer(Modifier.height(24.dp))
-            Column(
-                modifier = Modifier.graphicsLayer { alpha = if (state.enabled) 1f else 0.5f },
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                SoundModeRow(palette = palette, state = state, onEvent = onEvent)
-                if (state.activeMode == EqMode.GRAPHIC) {
-                    PresetsSection(
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                EqualizerHeader(
+                    palette = palette,
+                    enabled = state.enabled,
+                    onBack = onBack,
+                    onEnabledChange = { onEvent(EqualizerEvent.EnabledChanged(it)) },
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .bottomOverscrollStretch()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 20.dp, bottom = listBottomPadding()),
+                ) {
+                    Column(
+                        modifier = Modifier.graphicsLayer { alpha = if (state.enabled) 1f else 0.5f },
+                        verticalArrangement = Arrangement.spacedBy(24.dp),
+                    ) {
+                        SoundModeRow(palette = palette, state = state, onEvent = onEvent)
+                        if (state.activeMode == EqMode.GRAPHIC) {
+                            PresetsSection(
+                                palette = palette,
+                                state = state.graphic,
+                                onEvent = onEvent,
+                            )
+                            BandCard(
+                                palette = palette,
+                                state = state.graphic,
+                                bandLabels = bandLabels,
+                                onEvent = onEvent,
+                            )
+                            ToneSection(
+                                palette = palette,
+                                state = state.graphic,
+                                onEvent = onEvent,
+                            )
+                        } else {
+                            ParametricSection(
+                                palette = palette,
+                                state = state,
+                                editor = editor,
+                                onEvent = onEvent,
+                                onImportClick = fileActions.onImport,
+                                onExportClick = fileActions.onExport,
+                                onFullScreenClick = { parametricFullScreen = true },
+                            )
+                            ParametricToneSection(
+                                palette = palette,
+                                state = state,
+                                onEvent = onEvent,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(28.dp))
+                    OutputDeviceSection(
                         palette = palette,
-                        state = state.graphic,
+                        snapshot = outputSnapshot,
+                        resolution = outputResolution,
+                        settings = outputSettings,
+                        deviceProfileImport = deviceProfileImport,
                         onEvent = onEvent,
-                    )
-                    BandCard(
-                        palette = palette,
-                        state = state.graphic,
-                        bandLabels = bandLabels,
-                        onEvent = onEvent,
-                    )
-                    ToneSection(
-                        palette = palette,
-                        state = state.graphic,
-                        onEvent = onEvent,
-                    )
-                } else {
-                    ParametricSection(
-                        palette = palette,
-                        state = state,
-                        onEvent = onEvent,
-                        onImportClick = fileActions.onImport,
-                        onExportClick = fileActions.onExport,
-                    )
-                    ToneSection(
-                        palette = palette,
-                        state = state.graphic,
-                        onEvent = onEvent,
+                        exportDeviceProfileJson = exportDeviceProfileJson,
                     )
                 }
             }
@@ -780,7 +812,7 @@ private fun ToneSliderRow(
 }
 
 @Composable
-private fun LimiterRow(
+internal fun LimiterRow(
     palette: LibraryPalette,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,

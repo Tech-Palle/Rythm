@@ -278,8 +278,8 @@ class EqualizerViewModel(
         if (next != current) {
             editedLocally = true
             _settings.value = next
-            // Immediate DSP preview (no DataStore wait).
-            outputProfileController?.previewGlobal(next)
+            // Immediate DSP apply (no DataStore wait); refreshes resolved profile UI.
+            outputProfileController?.applyGlobal(next)
             // Debounced disk persistence; UI never waits for disk.
             persistJob?.cancel()
             persistJob = viewModelScope.launch {

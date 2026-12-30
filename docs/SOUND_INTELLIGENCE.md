@@ -66,3 +66,12 @@ Short decision log for Rythm's parametric EQ, output detection and per-device pr
 - Device switch during crossfade: start crossfade, switch route, confirm no restart/click and both decks keep same effective settings.
 - Service/process restart while a device profile is active: force-stop/reopen app, confirm profile/global resolution is restored safely.
 - Import/export device profile JSON via picker; confirm invalid/corrupt file is rejected safely and does not change active settings.
+
+## Stage 3 — Parametric EQ UI rework (2026-12-30, `feat/tasks-dec30`)
+
+- **State ownership:** `ParametricEditorState` (hoisted in `EqualizerScreen`) is the single owner of selection, live drag filters, drag flag and pending commit, shared by the portrait graph and fullscreen landscape overlay.
+- **Graph:** plots filter-only `parametricFiltersResponseDb` (preamp/headroom excluded) at 256 log points; labels outside the plot; 20 dp hit radius; grab offset preserved; touch slop splits tap from drag; live curve computed on `Dispatchers.Default` into a separate buffer, static curve computed when idle; `finally` commits cancelled drags.
+- **Fullscreen landscape:** `SCREEN_ORIENTATION_SENSOR_LANDSCAPE`, hidden system bars, graph-only overlay with Add/Reset icons top-left and X top-right; tapping a dot opens an anchored floating Hz/dB/Q slider window (live preview, commit on release); drag never opens it; empty tap or Back closes the window first, second Back exits; exit restores orientation and bars.
+- **Advanced list:** Add/Reset above the list; Add disabled at 16 filters with a visible limit note; per-filter text fields apply on the tick only; frequencies rounded to 0.1 Hz <1 kHz and 1 Hz >=1 kHz.
+- **Drag CPU:** `OutputProfileController.previewGlobal` updates DSP only and does not republish the resolved profile (commit uses `applyGlobal`), avoiding a whole-screen recomposition per drag frame. `parametricResponsePeakDb` precomputes active biquad coefficients once per call and `magnitudeDb` uses double-angle identities. RMX3197 debug build: 1.2 s portrait drag went from 4 frames (90th 150 ms) to ~44 frames (90th ~48-69 ms).
+- **Device verification:** fullscreen enter/exit via X and Back returns to portrait; Add/Reset icons work in fullscreen (10->16, extra Add ignored, Reset ->10); floating window sliders changed only the selected filter and persisted across force-stop; 328 unit tests pass, lint 0 errors. `uiautomator dump` in forced landscape flips ColorOS `user_rotation` to 1 (test-tool artifact; reset with `wm user-rotation lock 0`).
