@@ -186,6 +186,45 @@ when the presets are changed.)
   reading is dominated by the 31 Hz Q=10 settling time, so the isolated notch
   metric is the comparison used.
 
+### Phase 3c — automatic peak-normalisation trim for named presets (keep)
+
+- **Hypothesis**: the named graphic presets boost overlapping bands (plus the
+  default 35 % bass shelf when selected in the app), so their response peaks
+  well above 0 dBFS and clips full-scale material when the limiter is off.
+- **Before** (Phase 0 harness, preset bands as custom curves, bass boost 0):
+  at -3 dBFS input with limiter off: Warm Studio peak +0.21 dBFS (6 clipped
+  samples), Bass Boost +3.93 dBFS (1196), Acoustic -0.72; at 0 dBFS input:
+  Warm Studio +3.21 dBFS (843 clips), Bass Boost +6.93 dBFS (6285 clips),
+  Vocal +1.15 dBFS (70), Acoustic +2.28 dBFS (431); RMS +1.18..+6.97 dB vs
+  flat.
+- **Change**: new `EqualizerDsp.presetTrimDb(settings, sampleRate)` evaluates
+  the wet graphic response (bands + current bass-boost low shelf) on a
+  1024-point log grid 20 Hz..min(20 kHz, 0.449*fs). For named non-FLAT presets
+  (Warm Studio, Bass Boost, Vocal, Acoustic) it returns a negative trim
+  `-(grid_peak_db + 0.02 dB)` when the peak is above 0 dB; FLAT and CUSTOM
+  return 0 dB (manual curves keep exact user gain). The trim is applied as
+  linear gain in the graphic preamp target (user preamp still adds on top) and
+  included in `magnitudeResponseDb` / preview responses so the curve matches
+  the audio path. The preview composable now also keys on `state.preset`.
+  Trim is linear gain only, so the preset's relative tone balance is unchanged.
+- **After** (harness mirrors a real selection: named preset + default 35 % bass
+  boost, multisine input):
+  - Trim with default bass: Warm Studio -7.38 dB, Bass Boost -12.33 dB,
+    Vocal -5.96 dB, Acoustic -5.65 dB.
+  - At 0 dBFS input, limiter off: Warm Studio peak **-2.53 dBFS, 0 clips**;
+    Bass Boost **-3.61 dBFS, 0 clips**; Vocal **-3.87 dBFS, 0 clips**;
+    Acoustic **-1.88 dBFS, 0 clips**. At -3 dBFS input: all 0 clips too.
+  - RMS delta vs flat is now **-1.78..-3.92 dB** (was +1.18..+6.97 dB):
+    presets are slightly quieter than flat instead of much louder/clipped.
+  - `RESPONSE_ERROR graphic_bass_boost_preset` max error 0.053 dB vs ideal
+    (now includes the trim). Limiter-on peaks follow the trimmed signal
+    (ceiling not reached on this signal).
+  - `PresetGainTest` added (named presets peak <= 0 dB at 48 kHz and 44.1 kHz;
+    trim grows with bass boost; FLAT/CUSTOM untrimmed; band edit switches to
+    CUSTOM and drops trim; full-scale multisine passes with 0 clips and
+    RMS delta within bounds). Existing DSP/continuity/preview tests pass.
+  - UI preview change not viewed on device.
+
 ### Phase 3b — float chain, bit-exact bypass, single TPDF dither (keep)
 
 - **Hypothesis**: PCM16/float conversions between stages, an always-active

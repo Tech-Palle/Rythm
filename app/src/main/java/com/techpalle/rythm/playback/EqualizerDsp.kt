@@ -3,6 +3,7 @@ package com.techpalle.rythm.playback
 import com.techpalle.rythm.domain.AutoHeadroom
 import com.techpalle.rythm.domain.BiquadCoefficients
 import com.techpalle.rythm.domain.EqMode
+import com.techpalle.rythm.domain.EqPreset
 import com.techpalle.rythm.domain.EqualizerSettings
 import com.techpalle.rythm.domain.ParametricFilter
 import com.techpalle.rythm.domain.ParametricFilterType
@@ -203,6 +204,7 @@ class EqualizerDsp {
             q[i] = f.q
         }
         val neutral = settings.isNeutral() && !graphic.limiterEnabled
+        val presetTrim = presetTrimDb(graphic, sampleRate)
         return TargetParams(
             // A neutral EQ with the limiter off is mathematically dry: target
             // wet mix 0 so the processor can settle into a true raw bypass.
@@ -210,7 +212,11 @@ class EqualizerDsp {
             mode = settings.activeMode,
             abBypass = settings.abBypass,
             bandDb = FloatArray(BAND_COUNT) { graphic.bands.getOrElse(it) { 0f } },
-            preampLinear = EqualizerSettings.preampLinearFor(graphic.preampDb),
+            // Named presets carry an automatic peak-normalisation trim so
+            // their shaped response cannot exceed 0 dBFS at unity input. The
+            // trim is linear gain, so it does not change the preset's tone
+            // balance; the user preamp is added on top unchanged.
+            preampLinear = 10.0.pow((graphic.preampDb + presetTrim) / 20.0).toFloat(),
             bassDb = EqualizerSettings.bassBoostDbFor(graphic.bassBoost),
             sideGain = EqualizerSettings.sideGainFor(graphic.soundstageWidth),
             limiterEnabled = graphic.limiterEnabled,
@@ -774,15 +780,39 @@ class EqualizerDsp {
          * [frequency] for the given settings and sample rate. Used by the UI
          * frequency-response preview and by tests.
          */
-        fun magnitudeResponseDb(
+        /**
+         * Automatic peak-normalisation trim in dB for named non-flat presets.
+         * The trim includes the preset bands and the current bass-boost low
+         * shelf, and is never positive (it only attenuates so the shaped
+         * response peaks at 0 dBFS). FLAT and CUSTOM return 0 dB so user-made
+         * curves keep their exact requested gain; the clipping flag and
+         * optional limiter cover those.
+         */
+        fun presetTrimDb(
             settings: EqualizerSettings,
-            frequency: Float,
             sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
         ): Float {
             val clean = settings.normalized()
+            if (clean.preset == EqPreset.FLAT || clean.preset == EqPreset.CUSTOM) return 0f
             val fs = sampleRate.coerceAtLeast(8_000).toDouble()
-            val f = frequency.coerceIn(1f, 20_000f).toDouble()
-            if (f >= fs * NYQUIST_FRACTION) return 0f
+            val maxF = min(20_000.0, fs * NYQUIST_FRACTION * 0.998)
+            if (maxF <= 21.0) return 0f
+            var maxDb = 0.0
+            val points = 1024
+            for (i in 0..points) {
+                val t = i.toDouble() / points.toDouble()
+                val f = 20.0 * (maxF / 20.0).pow(t)
+                val db = rawGraphicMagnitudeDb(clean, f, fs)
+                if (db > maxDb) maxDb = db
+            }
+            if (maxDb <= 0.001) return 0f
+            // Small margin keeps the grid peak below 0 dBFS on real signals.
+            return (-(maxDb + 0.02)).toFloat()
+        }
+
+        /** Wet graphic response (bands + bass shelf) in dB, excluding any preset trim. */
+        private fun rawGraphicMagnitudeDb(clean: EqualizerSettings, frequency: Double, fs: Double): Double {
+            val f = frequency.coerceIn(1.0, 20_000.0)
             val w = 2.0 * PI * f / fs
             val cosW = cos(w)
             val sinW = sin(w)
@@ -810,8 +840,29 @@ class EqualizerDsp {
             if (bassDb > 0.001f) {
                 magnitude *= bassShelfLinearMagnitude(bassDb, f, fs)
             }
+            return 20.0 * kotlin.math.log10(magnitude.coerceAtLeast(1e-9))
+        }
 
-            return (20.0 * kotlin.math.log10(magnitude.coerceAtLeast(1e-9))).toFloat()
+        private fun graphicMagnitudeDb(
+            clean: EqualizerSettings,
+            frequency: Float,
+            sampleRate: Int,
+            trimDb: Float,
+        ): Float {
+            val fs = sampleRate.coerceAtLeast(8_000).toDouble()
+            val f = frequency.coerceIn(1f, 20_000f).toDouble()
+            if (f >= fs * NYQUIST_FRACTION) return 0f
+            return (rawGraphicMagnitudeDb(clean, f, fs) + trimDb).toFloat()
+        }
+
+        fun magnitudeResponseDb(
+            settings: EqualizerSettings,
+            frequency: Float,
+            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+        ): Float {
+            val clean = settings.normalized()
+            val trim = presetTrimDb(clean, sampleRate)
+            return graphicMagnitudeDb(clean, frequency, sampleRate, trim)
         }
 
         private fun bassShelfLinearMagnitude(bassDb: Float, f: Double, fs: Double): Double {
@@ -860,10 +911,12 @@ class EqualizerDsp {
             sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
         ): FloatArray {
             val count = pointCount.coerceAtLeast(2)
+            val clean = settings.normalized()
+            val trim = presetTrimDb(clean, sampleRate)
             return FloatArray(count) { index ->
                 val t = index.toFloat() / (count - 1).toFloat()
                 val frequency = minHz * (maxHz / minHz).pow(t)
-                magnitudeResponseDb(settings, frequency, sampleRate)
+                graphicMagnitudeDb(clean, frequency, sampleRate, trim)
             }
         }
 
@@ -903,10 +956,20 @@ class EqualizerDsp {
             sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
         ): FloatArray {
             val count = pointCount.coerceAtLeast(2)
+            val clean = settings.normalized()
+            if (clean.activeMode == EqMode.GRAPHIC) {
+                val g = clean.graphic.normalized()
+                val trim = presetTrimDb(g, sampleRate)
+                return FloatArray(count) { index ->
+                    val t = index.toFloat() / (count - 1).toFloat()
+                    val frequency = minHz * (maxHz / minHz).pow(t)
+                    graphicMagnitudeDb(g, frequency, sampleRate, trim)
+                }
+            }
             return FloatArray(count) { index ->
                 val t = index.toFloat() / (count - 1).toFloat()
                 val frequency = minHz * (maxHz / minHz).pow(t)
-                soundIntelligenceResponseDb(settings, frequency, sampleRate)
+                soundIntelligenceResponseDb(clean, frequency, sampleRate)
             }
         }
 

@@ -564,7 +564,7 @@ private fun FrequencyCurvePreview(
     palette: LibraryPalette,
     modifier: Modifier = Modifier,
 ) {
-    val response = remember(state.bands, state.bassBoost) {
+    val response = remember(state.bands, state.preset, state.bassBoost) {
         EqualizerDsp.previewResponse(state, pointCount = 72)
     }
     val lineColor = palette.accent

@@ -77,12 +77,14 @@ class AudioQualityHarnessTest {
         bassBoost: Float = 0f,
         limiter: Boolean = false,
         enabled: Boolean = true,
+        preset: EqPreset = EqPreset.FLAT,
     ): SoundIntelligenceSettings = SoundIntelligenceSettings(
         activeMode = EqMode.GRAPHIC,
         enabled = enabled,
         graphic = EqualizerSettings(
             enabled = true,
             bands = bands,
+            preset = preset,
             preampDb = preampDb,
             bassBoost = bassBoost,
             soundstageWidth = EqualizerSettings.NEUTRAL_SOUNDSTAGE_WIDTH,
@@ -140,7 +142,8 @@ class AudioQualityHarnessTest {
         var mag = 1.0
         if (settings.activeMode == EqMode.GRAPHIC) {
             val g = settings.graphic
-            val preamp = 10.0.pow(EqualizerSettings.normalizePreamp(g.preampDb) / 20.0)
+            val trim = EqualizerDsp.presetTrimDb(g, fs)
+            val preamp = 10.0.pow((EqualizerSettings.normalizePreamp(g.preampDb) + trim) / 20.0)
             mag *= preamp
             for (i in 0 until EqualizerSettings.BAND_COUNT) {
                 val gain = g.bands.getOrElse(i) { 0f }.toDouble()
@@ -414,7 +417,10 @@ class AudioQualityHarnessTest {
         // ---------------------------------------------------------------
         // 1. Frequency response error vs ideal double reference
         // ---------------------------------------------------------------
-        frequencyResponseError("graphic_bass_boost_preset", graphic(EqPreset.BASS_BOOST.bands!!))
+        frequencyResponseError(
+            "graphic_bass_boost_preset",
+            graphic(EqPreset.BASS_BOOST.bands!!, preset = EqPreset.BASS_BOOST, bassBoost = EqualizerSettings.DEFAULT_BASS_BOOST),
+        )
         frequencyResponseError("graphic_all_plus6", graphic(List(10) { 6f }))
         frequencyResponseError("graphic_all_minus9", graphic(List(10) { -9f }))
         frequencyResponseError("graphic_bass_shelf_8db", graphic(bassBoost = 100f))
@@ -558,23 +564,35 @@ class AudioQualityHarnessTest {
             val flatRms = rms(flatOut, 4800, 40000)
             line("PRESET_SIGNAL $name input_peak=${fmt(20 * log10(flatPeak))} dBFS flat_rms=${fmt(20 * log10(flatRms))} dBFS")
             val presets = listOf(
-                "Warm Studio" to EqPreset.WARM_STUDIO.bands!!,
-                "Bass Boost" to EqPreset.BASS_BOOST.bands!!,
-                "Vocal" to EqPreset.VOCAL.bands!!,
-                "Acoustic" to EqPreset.ACOUSTIC.bands!!,
+                "Warm Studio" to EqPreset.WARM_STUDIO,
+                "Bass Boost" to EqPreset.BASS_BOOST,
+                "Vocal" to EqPreset.VOCAL,
+                "Acoustic" to EqPreset.ACOUSTIC,
             )
-            for ((pname, bands) in presets) {
-                val offSettings = graphic(bands = bands, limiter = false)
+            for ((pname, preset) in presets) {
+                // Mirror a real user selection: named preset + default 35 % bass boost.
+                val offSettings = graphic(
+                    bands = preset.bands!!,
+                    preset = preset,
+                    bassBoost = EqualizerSettings.DEFAULT_BASS_BOOST,
+                    limiter = false,
+                )
                 val offOut = renderDsp(offSettings, fs, 1, framesP) { f, _ -> floatArrayOf(signal[f]) }
                 val offPeak = offOut.maxOf { abs(it) }.toDouble()
+                val settledPeak = offOut.copyOfRange(4800, framesP).maxOf { abs(it) }.toDouble()
                 val offRms = rms(offOut, 4800, 40000)
                 val clipCount = offOut.count { abs(it) > 1.0f }
-                val onOut = renderDsp(graphic(bands = bands, limiter = true), fs, 1, framesP) { f, _ -> floatArrayOf(signal[f]) }
+                val trim = EqualizerDsp.presetTrimDb(offSettings.graphic, fs)
+                val onOut = renderDsp(
+                    graphic(bands = preset.bands!!, preset = preset, bassBoost = EqualizerSettings.DEFAULT_BASS_BOOST, limiter = true),
+                    fs, 1, framesP,
+                ) { f, _ -> floatArrayOf(signal[f]) }
                 val onPeak = onOut.maxOf { abs(it) }.toDouble()
                 val onRms = rms(onOut, 4800, 40000)
                 val onClip = onOut.count { abs(it) > 1.0f }
                 line(
-                    "PRESET $name $pname limiter_off_peak=${fmt(20 * log10(offPeak))}dBFS limiter_off_clip_samples=$clipCount " +
+                    "PRESET $name $pname trim_db=${fmt(trim.toDouble())} limiter_off_peak=${fmt(20 * log10(offPeak))}dBFS " +
+                        "limiter_off_settled_peak=${fmt(20 * log10(settledPeak))}dBFS limiter_off_clip_samples=$clipCount " +
                         "rms_delta_vs_flat=${fmt(20 * log10(offRms / flatRms))}dB " +
                         "limiter_on_peak=${fmt(20 * log10(onPeak))}dBFS limiter_on_clip_samples=$onClip " +
                         "limiter_on_rms_delta_vs_flat=${fmt(20 * log10(onRms / flatRms))}dB",
