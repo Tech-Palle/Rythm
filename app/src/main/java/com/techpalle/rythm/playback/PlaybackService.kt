@@ -39,7 +39,12 @@ class PlaybackService : MediaSessionService() {
             setMediaNotificationProvider(notificationProvider)
         }
 
-        val createdEngine = PlaybackEngine(this, (application as RythmApp).container.sortPreferences)
+        val container = (application as RythmApp).container
+        val createdEngine = PlaybackEngine(
+            context = this,
+            sortPreferences = container.sortPreferences,
+            playTracker = container.playTracker,
+        )
         engine = createdEngine
 
         val openApp = PendingIntent.getActivity(

@@ -25,6 +25,16 @@ import kotlin.math.abs
 
 private const val DURATION_TOLERANCE_MS = 1_000L
 
+/**
+ * Playlists on top of DB v4's dual identity.
+ *
+ * `PlaylistItemEntity.songId` keeps the legacy MediaStore id; the nullable
+ * `songIdNew` (`song_id`) holds the internal `song.id`. Items are resolved to
+ * the internal id first (by `song_id`, then by matching the legacy id against
+ * the library's current MediaStore ids) and only then by the historical
+ * snapshot fallbacks (display name, title + artist + duration). Missing songs
+ * are never deleted; they are surfaced as unavailable.
+ */
 class PlaylistRepositoryImpl(
     private val dao: PlaylistDao,
     private val musicRepository: MusicRepository,
@@ -46,8 +56,9 @@ class PlaylistRepositoryImpl(
                 dao.observeAllItems(),
                 musicRepository.songs,
             ) { entities, items, songs ->
+                val index = SongIndex(songs)
                 val resolved = items.groupBy { it.playlistId }
-                    .mapValues { (_, list) -> list.map { it.toPlaylistSong(songs) } }
+                    .mapValues { (_, list) -> list.map { it.toPlaylistSong(index) } }
                 _itemsByPlaylist.value = resolved
 
                 entities.map { entity ->
@@ -78,10 +89,21 @@ class PlaylistRepositoryImpl(
             )
 
     override suspend fun playlistIdsContaining(songId: Long): Set<Long> =
-        withContext(Dispatchers.IO) { dao.playlistIdsForSong(songId).toSet() }
+        withContext(Dispatchers.IO) {
+            val index = SongIndex(musicRepository.songs.value)
+            dao.allItems()
+                .filter { it.resolvedSongId(index) == songId }
+                .map { it.playlistId }
+                .toSet()
+        }
 
     override suspend fun itemIdInPlaylist(playlistId: Long, songId: Long): Long? =
-        withContext(Dispatchers.IO) { dao.itemIdInPlaylist(playlistId, songId) }
+        withContext(Dispatchers.IO) {
+            val index = SongIndex(musicRepository.songs.value)
+            dao.items(playlistId)
+                .firstOrNull { it.resolvedSongId(index) == songId }
+                ?.id
+        }
 
     override suspend fun create(name: String): Long = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
@@ -133,19 +155,25 @@ class PlaylistRepositoryImpl(
 
     override suspend fun addSongs(playlistId: Long, songs: List<Song>): AddSongsResult =
         withContext(Dispatchers.IO) {
+            val index = SongIndex(musicRepository.songs.value)
             val existingItems = dao.items(playlistId)
-            val existingIds = existingItems.map { it.songId }.toSet()
-            val unique = songs.distinctBy { it.id }.filter { it.id !in existingIds }
+            // Internal ids and legacy MediaStore ids live in different number
+            // spaces, so compare each against its own set.
+            val existingInternalIds = existingItems.mapNotNull { it.resolvedSongId(index) }.toSet()
+            val existingLegacyIds = existingItems.map { it.songId }.toSet()
+            val unique = songs.distinctBy { it.id }
+                .filter { it.id !in existingInternalIds && it.mediaStoreId !in existingLegacyIds }
 
             if (unique.isNotEmpty()) {
                 val nextPosition = (existingItems.maxOfOrNull { it.position } ?: -1) + 1
                 val now = System.currentTimeMillis()
                 dao.insertItems(
-                    unique.mapIndexed { index, song ->
+                    unique.mapIndexed { indexInBatch, song ->
                         PlaylistItemEntity(
                             playlistId = playlistId,
-                            songId = song.id,
-                            position = nextPosition + index,
+                            songId = song.mediaStoreId,
+                            songIdNew = song.id,
+                            position = nextPosition + indexInBatch,
                             addedAt = now,
                             snapshotTitle = song.title,
                             snapshotArtist = song.artist,
@@ -173,9 +201,12 @@ class PlaylistRepositoryImpl(
 
     /** Used after a song file is deleted: drop it from every playlist and reindex. */
     override suspend fun removeSongEverywhere(songId: Long) = withContext(Dispatchers.IO) {
-        val playlistIds = dao.playlistIdsContaining(songId)
-        dao.deleteItemsBySong(songId)
-        playlistIds.forEach { playlistId ->
+        val index = SongIndex(musicRepository.songs.value)
+        val matching = dao.allItems().filter { it.resolvedSongId(index) == songId }
+        if (matching.isEmpty()) return@withContext
+        val affectedPlaylistIds = matching.map { it.playlistId }.distinct()
+        matching.chunked(400).forEach { chunk -> dao.deleteItems(chunk.map { it.id }) }
+        affectedPlaylistIds.forEach { playlistId ->
             dao.reorder(playlistId, dao.items(playlistId).map { it.id })
             dao.getById(playlistId)?.let {
                 dao.update(it.copy(updatedAt = System.currentTimeMillis()))
@@ -203,14 +234,18 @@ class PlaylistRepositoryImpl(
 
     override suspend fun replaceItems(playlistId: Long, items: List<PlaylistSong>) =
         withContext(Dispatchers.IO) {
+            val index = SongIndex(musicRepository.songs.value)
             val now = System.currentTimeMillis()
             dao.replaceItems(
                 playlistId,
-                items.mapIndexed { index, item ->
+                items.mapIndexed { position, item ->
+                    val song = index.byInternalId[item.songId]
+                        ?: index.byMediaStoreId[item.songId]?.firstOrNull()
                     PlaylistItemEntity(
                         playlistId = playlistId,
-                        songId = item.songId,
-                        position = index,
+                        songId = song?.mediaStoreId ?: item.songId,
+                        songIdNew = song?.id,
+                        position = position,
                         addedAt = now,
                         snapshotTitle = item.title,
                         snapshotArtist = item.artist,
@@ -225,15 +260,30 @@ class PlaylistRepositoryImpl(
             Unit
         }
 
+    private class SongIndex(songs: List<Song>) {
+        val byInternalId: Map<Long, Song> = songs.associateBy { it.id }
+        val byMediaStoreId: Map<Long, List<Song>> = songs.groupBy { it.mediaStoreId }
+    }
+
+    private fun PlaylistItemEntity.resolveIndex(index: SongIndex): Song? =
+        songIdNew?.let { index.byInternalId[it] }
+            ?: index.byMediaStoreId[songId]?.firstOrNull()
+
+    private fun PlaylistItemEntity.resolvedSongId(index: SongIndex): Long? =
+        resolveIndex(index)?.id ?: songIdNew
+
     /**
-     * Missing songs are never deleted. Try to relink by display name, then by
+     * Missing songs are never deleted. Order of resolution: internal song id
+     * (`song_id`), legacy MediaStore id, snapshot display name, then
      * title + artist + duration within a one-second tolerance. Otherwise the
      * item is surfaced as unavailable so the UI can dim it and playback skips it.
      */
-    private fun PlaylistItemEntity.toPlaylistSong(songs: List<Song>): PlaylistSong {
-        val match = songs.firstOrNull { it.id == songId }
-            ?: songs.firstOrNull { it.displayName.equals(snapshotDisplayName, ignoreCase = true) }
-            ?: songs.firstOrNull {
+    private fun PlaylistItemEntity.toPlaylistSong(index: SongIndex): PlaylistSong {
+        val match = resolveIndex(index)
+            ?: index.byInternalId.values.firstOrNull {
+                it.displayName.equals(snapshotDisplayName, ignoreCase = true)
+            }
+            ?: index.byInternalId.values.firstOrNull {
                 it.title.equals(snapshotTitle, ignoreCase = true) &&
                     it.artist.equals(snapshotArtist, ignoreCase = true) &&
                     abs(it.durationMs - snapshotDurationMs) <= DURATION_TOLERANCE_MS
@@ -241,7 +291,7 @@ class PlaylistRepositoryImpl(
 
         return PlaylistSong(
             itemId = id,
-            songId = match?.id ?: songId,
+            songId = match?.id ?: (songIdNew ?: songId),
             position = position,
             title = match?.title ?: snapshotTitle,
             artist = match?.artist ?: snapshotArtist,

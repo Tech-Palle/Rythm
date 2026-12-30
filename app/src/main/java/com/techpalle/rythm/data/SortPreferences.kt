@@ -176,6 +176,8 @@ class SortPreferences(context: Context) {
         LibraryFilterSettings(
             ignoreShortClipsSeconds = prefs[IGNORE_SHORT_CLIPS_SECONDS]
                 ?: LibraryFilterSettings.DEFAULT_IGNORE_SHORT_CLIPS_SECONDS,
+            skipCallRecordings = prefs[SKIP_CALL_RECORDINGS]
+                ?: LibraryFilterSettings.DEFAULT_SKIP_CALL_RECORDINGS,
         ).normalized()
     }
 
@@ -183,6 +185,19 @@ class SortPreferences(context: Context) {
         dataStore.edit { prefs ->
             prefs[IGNORE_SHORT_CLIPS_SECONDS] = LibraryFilterSettings.normalizeSeconds(seconds)
         }
+    }
+
+    suspend fun saveSkipCallRecordings(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[SKIP_CALL_RECORDINGS] = enabled }
+    }
+
+    /** Privacy: when true the player writes no play events or statistics. */
+    fun observeDoNotRecordHistory(): Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[DO_NOT_RECORD_HISTORY] ?: false
+    }
+
+    suspend fun saveDoNotRecordHistory(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[DO_NOT_RECORD_HISTORY] = enabled }
     }
 
     /** Settings > Playback, observed directly by PlaybackService. */
@@ -271,6 +286,8 @@ class SortPreferences(context: Context) {
         val REPEAT_KEY = stringPreferencesKey("repeat_mode")
         val PLAYER_SKIN_KEY = stringPreferencesKey("player_skin")
         val IGNORE_SHORT_CLIPS_SECONDS = intPreferencesKey("ignore_short_clips_seconds")
+        val SKIP_CALL_RECORDINGS = booleanPreferencesKey("skip_call_recordings")
+        val DO_NOT_RECORD_HISTORY = booleanPreferencesKey("do_not_record_history")
         val GAPLESS = booleanPreferencesKey("playback_gapless")
         val CROSSFADE_HALF_SECONDS = intPreferencesKey("playback_crossfade_half_seconds")
         val RESUME_ON_HEADSET_CONNECT = booleanPreferencesKey("playback_resume_headset_connect")

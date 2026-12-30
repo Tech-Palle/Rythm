@@ -13,4 +13,5 @@ enum class QueueSource {
     GENRE,
     FAVOURITES,
     SEARCH,
+    HOME,
 }

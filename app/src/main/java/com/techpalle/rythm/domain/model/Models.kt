@@ -23,6 +23,10 @@ data class Song(
     val bitrateKbps: Int = 0,
     val sizeBytes: Long = 0,
     val folder: String = "",
+    /** MediaStore `_ID` used only to build playable content URIs. */
+    val mediaStoreId: Long = id,
+    /** MediaStore volume name (`external_primary` or a removable volume). */
+    val volumeName: String = "external_primary",
 ) {
     val isAvailable: Boolean get() = id >= 0
 }

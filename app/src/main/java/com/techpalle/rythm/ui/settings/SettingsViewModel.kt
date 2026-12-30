@@ -15,6 +15,8 @@ import kotlinx.coroutines.launch
 
 data class SettingsUiState(
     val ignoreShortClipsSeconds: Int = LibraryFilterSettings.DEFAULT_IGNORE_SHORT_CLIPS_SECONDS,
+    val skipCallRecordings: Boolean = LibraryFilterSettings.DEFAULT_SKIP_CALL_RECORDINGS,
+    val doNotRecordHistory: Boolean = false,
     val isRescanning: Boolean = false,
     val gapless: Boolean = PlaybackSettings.DEFAULT_GAPLESS,
     val crossfadeSeconds: Float = PlaybackSettings.DEFAULT_CROSSFADE_SECONDS,
@@ -26,6 +28,9 @@ data class SettingsUiState(
 sealed interface SettingsEvent {
     /** Committed on slider release; persisted and picked up live by every screen. */
     data class IgnoreShortClipsChanged(val seconds: Int) : SettingsEvent
+    data class SkipCallRecordingsChanged(val enabled: Boolean) : SettingsEvent
+    data class DoNotRecordHistoryChanged(val enabled: Boolean) : SettingsEvent
+    data object ClearHistory : SettingsEvent
     data object Rescan : SettingsEvent
     data class GaplessChanged(val enabled: Boolean) : SettingsEvent
     data class CrossfadeChanged(val seconds: Float) : SettingsEvent
@@ -38,6 +43,7 @@ sealed interface SettingsEvent {
 class SettingsViewModel(
     private val sortPreferences: SortPreferences,
     private val musicRepository: MusicRepository,
+    private val clearHistory: suspend () -> Unit = {},
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -47,8 +53,16 @@ class SettingsViewModel(
         viewModelScope.launch {
             sortPreferences.observeLibraryFilter().collect { filterSettings ->
                 _uiState.update {
-                    it.copy(ignoreShortClipsSeconds = filterSettings.ignoreShortClipsSeconds)
+                    it.copy(
+                        ignoreShortClipsSeconds = filterSettings.ignoreShortClipsSeconds,
+                        skipCallRecordings = filterSettings.skipCallRecordings,
+                    )
                 }
+            }
+        }
+        viewModelScope.launch {
+            sortPreferences.observeDoNotRecordHistory().collect { doNotRecord ->
+                _uiState.update { it.copy(doNotRecordHistory = doNotRecord) }
             }
         }
         viewModelScope.launch {
@@ -81,6 +95,17 @@ class SettingsViewModel(
                 val seconds = LibraryFilterSettings.normalizeSeconds(event.seconds)
                 _uiState.update { it.copy(ignoreShortClipsSeconds = seconds) }
                 viewModelScope.launch { sortPreferences.saveIgnoreShortClipsSeconds(seconds) }
+            }
+            is SettingsEvent.SkipCallRecordingsChanged -> {
+                _uiState.update { it.copy(skipCallRecordings = event.enabled) }
+                viewModelScope.launch { sortPreferences.saveSkipCallRecordings(event.enabled) }
+            }
+            is SettingsEvent.DoNotRecordHistoryChanged -> {
+                _uiState.update { it.copy(doNotRecordHistory = event.enabled) }
+                viewModelScope.launch { sortPreferences.saveDoNotRecordHistory(event.enabled) }
+            }
+            SettingsEvent.ClearHistory -> {
+                viewModelScope.launch { runCatching { clearHistory() } }
             }
             SettingsEvent.Rescan -> {
                 viewModelScope.launch { musicRepository.refresh() }

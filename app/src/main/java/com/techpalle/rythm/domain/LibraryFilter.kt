@@ -11,6 +11,7 @@ import com.techpalle.rythm.domain.model.Song
  */
 data class LibraryFilterSettings(
     val ignoreShortClipsSeconds: Int = DEFAULT_IGNORE_SHORT_CLIPS_SECONDS,
+    val skipCallRecordings: Boolean = DEFAULT_SKIP_CALL_RECORDINGS,
 ) {
     /** Clamps the slider value to 0..120 and rounds it to the nearest 5-second step. */
     fun normalized(): LibraryFilterSettings = copy(
@@ -19,6 +20,7 @@ data class LibraryFilterSettings(
 
     companion object {
         const val DEFAULT_IGNORE_SHORT_CLIPS_SECONDS = 30
+        const val DEFAULT_SKIP_CALL_RECORDINGS = true
         const val MIN_IGNORE_SHORT_CLIPS_SECONDS = 0
         const val MAX_IGNORE_SHORT_CLIPS_SECONDS = 120
         const val STEP_SECONDS = 5
@@ -76,12 +78,24 @@ data class FilteredLibrary(
  * files are never deleted and saved playlist/favourite entries are preserved.
  */
 object LibraryFilter {
-    fun isIncluded(song: Song, settings: LibraryFilterSettings): Boolean =
-        DurationRule.isIncluded(song.durationMs, settings.ignoreShortClipsSeconds)
+    fun isIncluded(song: Song, settings: LibraryFilterSettings): Boolean {
+        if (!DurationRule.isIncluded(song.durationMs, settings.ignoreShortClipsSeconds)) return false
+        if (settings.skipCallRecordings &&
+            com.techpalle.rythm.domain.library.CallRecordingDetector.isCallRecording(
+                song.folder,
+                song.displayName,
+            )
+        ) {
+            return false
+        }
+        return true
+    }
 
     fun filter(songs: List<Song>, settings: LibraryFilterSettings): List<Song> {
-        if (songs.isEmpty() || settings.ignoreShortClipsSeconds <= 0) return songs
-        return songs.filter { isIncluded(it, settings) }
+        if (songs.isEmpty()) return songs
+        val normalized = settings.normalized()
+        if (normalized.ignoreShortClipsSeconds <= 0 && !normalized.skipCallRecordings) return songs
+        return songs.filter { isIncluded(it, normalized) }
     }
 
     /** Applies the duration filter and derives albums/artists/genres from the surviving songs. */

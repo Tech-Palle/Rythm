@@ -10,6 +10,13 @@ import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Legacy key (`songId`) stays the MediaStore id the row was saved with; the
+ * nullable `song_id` column carries the internal `song.id` (DB v4). Repository
+ * code resolves `song_id` first and falls back to matching `songId` against the
+ * current MediaStore ids, so rows written by older versions keep working even
+ * before the background backfill has run.
+ */
 @Dao
 interface FavoriteDao {
     @Query("SELECT * FROM favorite ORDER BY addedAt DESC")
@@ -48,17 +55,14 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlist_item ORDER BY playlistId ASC, position ASC")
     fun observeAllItems(): Flow<List<PlaylistItemEntity>>
 
+    @Query("SELECT * FROM playlist_item")
+    suspend fun allItems(): List<PlaylistItemEntity>
+
     @Query("SELECT * FROM playlist_item WHERE playlistId = :playlistId ORDER BY position ASC")
     fun observeItems(playlistId: Long): Flow<List<PlaylistItemEntity>>
 
     @Query("SELECT * FROM playlist_item WHERE playlistId = :playlistId ORDER BY position ASC")
     suspend fun items(playlistId: Long): List<PlaylistItemEntity>
-
-    @Query("SELECT DISTINCT playlistId FROM playlist_item WHERE songId = :songId")
-    suspend fun playlistIdsForSong(songId: Long): List<Long>
-
-    @Query("SELECT id FROM playlist_item WHERE playlistId = :playlistId AND songId = :songId LIMIT 1")
-    suspend fun itemIdInPlaylist(playlistId: Long, songId: Long): Long?
 
     @Insert
     suspend fun insertItems(items: List<PlaylistItemEntity>)
@@ -69,11 +73,8 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_item WHERE id = :itemId")
     suspend fun deleteItem(itemId: Long)
 
-    @Query("SELECT DISTINCT playlistId FROM playlist_item WHERE songId = :songId")
-    suspend fun playlistIdsContaining(songId: Long): List<Long>
-
-    @Query("DELETE FROM playlist_item WHERE songId = :songId")
-    suspend fun deleteItemsBySong(songId: Long)
+    @Query("DELETE FROM playlist_item WHERE id IN (:itemIds)")
+    suspend fun deleteItems(itemIds: List<Long>)
 
     @Query("DELETE FROM playlist_item WHERE playlistId = :playlistId")
     suspend fun clearItems(playlistId: Long)

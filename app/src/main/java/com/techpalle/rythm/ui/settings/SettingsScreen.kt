@@ -34,6 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FilterAlt
@@ -44,11 +46,13 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -118,6 +122,25 @@ fun SettingsScreen(
 ) {
     val palette = libraryPalette()
     var showCrossfadeSheet by remember { mutableStateOf(false) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
+    if (showClearHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            title = { Text(stringResource(R.string.settings_clear_history_confirm_title)) },
+            text = { Text(stringResource(R.string.settings_clear_history_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearHistoryDialog = false
+                    onEvent(SettingsEvent.ClearHistory)
+                }) { Text(stringResource(R.string.settings_clear_history)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
     val crossfadeValue = if (state.crossfadeSeconds <= 0f) {
         stringResource(R.string.settings_slider_off)
     } else {
@@ -159,6 +182,37 @@ fun SettingsScreen(
                         palette = palette,
                         seconds = state.ignoreShortClipsSeconds,
                         onCommit = { onEvent(SettingsEvent.IgnoreShortClipsChanged(it)) },
+                    )
+                    SettingsDivider(palette)
+                    SettingsToggleRow(
+                        palette = palette,
+                        icon = Icons.Filled.Call,
+                        title = stringResource(R.string.settings_skip_call_recordings),
+                        description = stringResource(R.string.settings_skip_call_recordings_desc),
+                        checked = state.skipCallRecordings,
+                        onCheckedChange = { onEvent(SettingsEvent.SkipCallRecordingsChanged(it)) },
+                    )
+                }
+            }
+
+            item {
+                SettingsSection(palette, stringResource(R.string.settings_section_privacy)) {
+                    SettingsToggleRow(
+                        palette = palette,
+                        icon = Icons.Filled.History,
+                        title = stringResource(R.string.settings_do_not_record_history),
+                        description = stringResource(R.string.settings_do_not_record_history_desc),
+                        checked = state.doNotRecordHistory,
+                        onCheckedChange = { onEvent(SettingsEvent.DoNotRecordHistoryChanged(it)) },
+                    )
+                    SettingsDivider(palette)
+                    SettingsValueRow(
+                        palette = palette,
+                        icon = Icons.Filled.DeleteSweep,
+                        title = stringResource(R.string.settings_clear_history),
+                        description = stringResource(R.string.settings_clear_history_desc),
+                        value = stringResource(R.string.settings_clear),
+                        onClick = { showClearHistoryDialog = true },
                     )
                 }
             }
