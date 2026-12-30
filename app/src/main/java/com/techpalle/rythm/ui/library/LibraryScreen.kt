@@ -143,8 +143,13 @@ import com.techpalle.rythm.ui.library.LibrarySortSheet
 import com.techpalle.rythm.ui.library.LibrarySortUiOption
 import com.techpalle.rythm.ui.library.librarySortIcon
 import com.techpalle.rythm.ui.components.StitchSongOptionsSheet
+import com.techpalle.rythm.domain.HomeData
+import com.techpalle.rythm.ui.home.HomeActions
+import com.techpalle.rythm.ui.home.HomeForYou
+import com.techpalle.rythm.ui.home.HomeListKind
 
 private val TAB_LABELS = listOf(
+    R.string.tab_for_you,
     R.string.tab_songs,
     R.string.tab_albums,
     R.string.tab_artists,
@@ -184,6 +189,9 @@ fun LibraryScreen(
     onShareSong: (Song) -> Unit = {},
     onDeleteSong: (Song) -> Unit = {},
     onSearchClick: () -> Unit = {},
+    homeState: HomeData = HomeData(),
+    onOpenHomeList: (HomeListKind) -> Unit = {},
+    onOpenFavourites: () -> Unit = {},
 ) {
     var detailsSong by remember { mutableStateOf<Song?>(null) }
     var deleteCandidate by remember { mutableStateOf<Song?>(null) }
@@ -197,6 +205,23 @@ fun LibraryScreen(
         onDelete = { deleteCandidate = it },
         favouriteIds = favouriteIds,
         onToggleFavourite = { song -> onToggleFavourite(song.id) },
+    )
+    val homeActions = HomeActions(
+        onPlayList = { list, source -> onPlayAll(list, source) },
+        onPlayFrom = { song, list, source -> onSongClick(song, list, source) },
+        onOpenList = onOpenHomeList,
+        onOpenFavourites = onOpenFavourites,
+        onOpenAlbum = { id -> onEvent(LibraryEvent.OpenAlbum(id)) },
+        onOpenArtist = { id -> onEvent(LibraryEvent.OpenArtist(id)) },
+        onPlayNext = { onPlayNext(it) },
+        onAddToPlaylist = { onAddToPlaylist(it) },
+        onDetails = { detailsSong = it },
+        onShare = { onShareSong(it) },
+        onDelete = { deleteCandidate = it },
+        onToggleFavourite = { onToggleFavourite(it.id) },
+        favouriteIds = favouriteIds,
+        currentSongId = currentSongId,
+        isPlaying = isPlaying,
     )
 
     LibraryHome(
@@ -212,6 +237,8 @@ fun LibraryScreen(
         currentSongId = currentSongId,
         isPlaying = isPlaying,
         onSearchClick = onSearchClick,
+        homeState = homeState,
+        homeActions = homeActions,
     )
 
     SongActionDialogs(
@@ -241,6 +268,8 @@ private fun LibraryHome(
     currentSongId: Long?,
     isPlaying: Boolean,
     onSearchClick: () -> Unit,
+    homeState: HomeData,
+    homeActions: HomeActions,
 ) {
     val songs = state.songs
     val albums = state.albums
@@ -253,6 +282,7 @@ private fun LibraryHome(
     val artistsListState = rememberLazyListState()
     val genresListState = rememberLazyListState()
     val foldersListState = rememberLazyListState()
+    val homeListState = rememberLazyListState()
 
     val tab = LibraryTab.fromIndex(state.tab)
     val filteredCounts = intArrayOf(
@@ -263,6 +293,7 @@ private fun LibraryHome(
         state.folders.size,
     )
     val countText = when (tab) {
+        LibraryTab.FOR_YOU -> ""
         LibraryTab.SONGS -> countLabel(filteredCounts[0], R.string.song_count_one, R.string.song_count_other)
         LibraryTab.ALBUMS -> countLabel(filteredCounts[1], R.string.album_count_one, R.string.album_count_other)
         LibraryTab.ARTISTS -> countLabel(filteredCounts[2], R.string.artist_count_one, R.string.artist_count_other)
@@ -285,19 +316,6 @@ private fun LibraryHome(
     )
     val pageScope = rememberCoroutineScope()
     val animationsEnabled = rememberAnimationsEnabled()
-    val activeListState = when (pagerState.currentPage) {
-        0 -> songsListState
-        1 -> albumsListState
-        2 -> artistsListState
-        3 -> genresListState
-        else -> foldersListState
-    }
-    val headerProgress by remember {
-        androidx.compose.runtime.derivedStateOf {
-            if (activeListState.firstVisibleItemIndex > 0) 1f
-            else (activeListState.firstVisibleItemScrollOffset / 220f).coerceIn(0f, 1f)
-        }
-    }
 
     // Action bar hide-on-scroll: same non-consuming state machine as the host bottom nav.
     // The bar overlays the pager and only slides/fades; the list viewport never resizes.
@@ -319,18 +337,20 @@ private fun LibraryHome(
     val actionBarAtTopState = remember {
         derivedStateOf {
             when (pagerState.currentPage) {
-                0 -> songsListState.firstVisibleItemIndex == 0 &&
+                0 -> homeListState.firstVisibleItemIndex == 0 &&
+                    homeListState.firstVisibleItemScrollOffset == 0
+                1 -> songsListState.firstVisibleItemIndex == 0 &&
                     songsListState.firstVisibleItemScrollOffset == 0
-                1 -> if (albumViewModeState.value == LibraryViewMode.GRID) {
+                2 -> if (albumViewModeState.value == LibraryViewMode.GRID) {
                     albumsGridState.firstVisibleItemIndex == 0 &&
                         albumsGridState.firstVisibleItemScrollOffset == 0
                 } else {
                     albumsListState.firstVisibleItemIndex == 0 &&
                         albumsListState.firstVisibleItemScrollOffset == 0
                 }
-                2 -> artistsListState.firstVisibleItemIndex == 0 &&
+                3 -> artistsListState.firstVisibleItemIndex == 0 &&
                     artistsListState.firstVisibleItemScrollOffset == 0
-                3 -> genresGridState.firstVisibleItemIndex == 0 &&
+                4 -> genresGridState.firstVisibleItemIndex == 0 &&
                     genresGridState.firstVisibleItemScrollOffset == 0
                 else -> foldersListState.firstVisibleItemIndex == 0 &&
                     foldersListState.firstVisibleItemScrollOffset == 0
@@ -366,27 +386,11 @@ private fun LibraryHome(
     }
 
     Column(Modifier.fillMaxSize().background(palette.background)) {
-        LargeTitleHeader(
+        LibraryTopHeader(
             title = stringResource(R.string.library_title),
-            progress = { headerProgress },
-            onSearchClick = onSearchClick,
-            reducedMotion = !animationsEnabled,
-            leading = {
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .background(palette.tabUnselectedFill, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                        .border(1.dp, palette.glassBorder, androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    WaveformMark(color = palette.accent)
-                }
-            },
-        )
-        LibraryTabStrip(
             labels = TAB_LABELS,
             selectedIndex = pagerState.currentPage,
-            position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+            onSearchClick = onSearchClick,
             onSelect = { page ->
                 pageScope.launch {
                     pagerState.animateScrollToPage(
@@ -429,7 +433,12 @@ private fun LibraryHome(
                             },
                     ) {
                         when (page) {
-                            0 -> SongList(
+                            0 -> HomeForYou(
+                                home = homeState,
+                                listState = homeListState,
+                                actions = homeActions,
+                            )
+                            1 -> SongList(
                                 songs,
                                 onSongClick,
                                 handlers,
@@ -438,7 +447,7 @@ private fun LibraryHome(
                                 songsListState,
                                 topContentPadding = actionBarHeight,
                             )
-                            1 -> Crossfade(targetState = state.albumViewMode, label = "albumsView") { mode ->
+                            2 -> Crossfade(targetState = state.albumViewMode, label = "albumsView") { mode ->
                                 when (mode) {
                                     LibraryViewMode.GRID -> AlbumGrid(
                                         albums = albums,
@@ -466,17 +475,17 @@ private fun LibraryHome(
                                     ) { onEvent(LibraryEvent.OpenAlbum(it)) }
                                 }
                             }
-                            2 -> ArtistList(
+                            3 -> ArtistList(
                                 artists,
                                 artistsListState,
                                 topContentPadding = actionBarHeight,
                             ) { onEvent(LibraryEvent.OpenArtist(it)) }
-                            3 -> GenreList(
+                            4 -> GenreList(
                                 genres,
                                 genresGridState,
                                 topContentPadding = actionBarHeight,
                             ) { onEvent(LibraryEvent.OpenGenre(it)) }
-                            4 -> FolderList(
+                            5 -> FolderList(
                                 state.folders,
                                 foldersListState,
                                 topContentPadding = actionBarHeight,
@@ -488,6 +497,7 @@ private fun LibraryHome(
                         val jump: (Int) -> Unit = { target ->
                             pageScope.launch {
                                 when (tab) {
+                                    LibraryTab.FOR_YOU -> Unit
                                     LibraryTab.SONGS -> songsListState.scrollToItem(target)
                                     LibraryTab.ALBUMS -> if (state.albumViewMode == LibraryViewMode.GRID) {
                                         albumsGridState.scrollToItem(target)
@@ -502,6 +512,7 @@ private fun LibraryHome(
                             Unit
                         }
                         when (tab) {
+                            LibraryTab.FOR_YOU -> Unit
                             LibraryTab.SONGS -> NameFastScrollerRail(songs, { it.title }, choice.key, choice.ascending, actionBarHeight, jump)
                             LibraryTab.ALBUMS -> NameFastScrollerRail(albums, { it.title }, choice.key, choice.ascending, actionBarHeight, jump)
                             LibraryTab.ARTISTS -> NameFastScrollerRail(artists, { it.name }, choice.key, choice.ascending, actionBarHeight, jump)
@@ -515,40 +526,43 @@ private fun LibraryHome(
             // Overlay action bar: slides/fades away on swipe-up (see HideOnScrollController).
             // The list keeps its viewport and only pads the first item, so hiding never
             // relayouts content or leaves blank space.
-            LibraryActionHeader(
-                countText = countText,
-                onOpenSort = { showSortSheet = true },
-                onPlayAll = if (tab == LibraryTab.SONGS) {
-                    { onPlayAll(songs, QueueSource.LIBRARY) }
-                } else {
-                    null
-                },
-                onShuffle = if (tab == LibraryTab.SONGS) {
-                    { onShuffleAllLibrary(songs) }
-                } else {
-                    null
-                },
-                viewMode = if (tab == LibraryTab.ALBUMS) state.albumViewMode else null,
-                onToggleView = if (tab == LibraryTab.ALBUMS) {
-                    { onEvent(LibraryEvent.ToggleAlbumView) }
-                } else {
-                    null
-                },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .onSizeChanged { actionBarHeightPx = it.height }
-                    .graphicsLayer {
-                        translationY = -size.height * (1f - actionBarFraction)
-                        alpha = actionBarFraction
-                    }
-                    // Swallow taps on the bar's blank area so rows behind it stay untouched.
-                    .pointerInput(Unit) { detectTapGestures(onTap = {}) },
-            )
+            if (tab != LibraryTab.FOR_YOU) {
+                LibraryActionHeader(
+                    countText = countText,
+                    onOpenSort = { showSortSheet = true },
+                    onPlayAll = if (tab == LibraryTab.SONGS) {
+                        { onPlayAll(songs, QueueSource.LIBRARY) }
+                    } else {
+                        null
+                    },
+                    onShuffle = if (tab == LibraryTab.SONGS) {
+                        { onShuffleAllLibrary(songs) }
+                    } else {
+                        null
+                    },
+                    viewMode = if (tab == LibraryTab.ALBUMS) state.albumViewMode else null,
+                    onToggleView = if (tab == LibraryTab.ALBUMS) {
+                        { onEvent(LibraryEvent.ToggleAlbumView) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .onSizeChanged { actionBarHeightPx = it.height }
+                        .graphicsLayer {
+                            translationY = -size.height * (1f - actionBarFraction)
+                            alpha = actionBarFraction
+                        }
+                        // Swallow taps on the bar's blank area so rows behind it stay untouched.
+                        .pointerInput(Unit) { detectTapGestures(onTap = {}) },
+                )
+            }
         }
 
         if (showSortSheet) {
             LibrarySortSheet(
                 title = when (tab) {
+                    LibraryTab.FOR_YOU -> stringResource(R.string.library_title)
                     LibraryTab.SONGS -> stringResource(R.string.sort_songs)
                     LibraryTab.ALBUMS -> stringResource(R.string.sort_albums)
                     LibraryTab.ARTISTS -> stringResource(R.string.sort_artists)
@@ -605,6 +619,7 @@ private fun countLabel(count: Int, oneRes: Int, otherRes: Int): String =
     stringResource(if (count == 1) oneRes else otherRes, count)
 
 private fun sortOptionsFor(tab: LibraryTab): List<SortOption> = when (tab) {
+    LibraryTab.FOR_YOU -> emptyList()
     LibraryTab.SONGS -> listOf(
         SortOption(LibrarySort.KEY_TITLE, R.string.sort_by_title),
         SortOption(LibrarySort.KEY_ARTIST, R.string.sort_by_artist),

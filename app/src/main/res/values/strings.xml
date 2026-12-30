@@ -214,6 +214,7 @@
     <string name="queue_source_genre">Genre</string>
     <string name="queue_source_favourites">Favourites</string>
     <string name="queue_source_search">Search</string>
+    <string name="queue_source_home">For You</string>
     <string name="playing_from">Playing from %1$s</string>
     <string name="up_next">Up next</string>
         <string name="up_next_badge">Rythm · Offline Queue</string>
@@ -259,7 +260,7 @@
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
-    <string name="settings_version">v1.0.0</string>
+    <string name="settings_version">v1.1.0</string>
     <string name="settings_offline_library">Offline Library</string>
     <string name="settings_library_summary">862 tracks · 18.4 GB</string>
     <string name="settings_rescan">Rescan</string>
@@ -270,6 +271,15 @@
     <string name="settings_slider_off">Off</string>
     <string name="settings_slider_60s">60s</string>
     <string name="settings_slider_120s">120s</string>
+    <string name="settings_skip_call_recordings">Skip call recordings</string>
+    <string name="settings_skip_call_recordings_desc">Hide call recordings from your library</string>
+    <string name="settings_section_privacy">Privacy &amp; History</string>
+    <string name="settings_do_not_record_history">Do not record history</string>
+    <string name="settings_do_not_record_history_desc">Pause play counts and listening stats</string>
+    <string name="settings_clear_history">Clear history</string>
+    <string name="settings_clear_history_desc">Erase play counts and listening history</string>
+    <string name="settings_clear_history_confirm_title">Clear listening history?</string>
+    <string name="settings_clear_history_confirm_body">This erases every play count, play event and listening statistic. Your songs, favourites and playlists are not changed.</string>
     <string name="settings_section_playback">Playback</string>
     <string name="settings_gapless">Gapless playback</string>
     <string name="settings_gapless_desc">Seamless live &amp; album transitions</string>
@@ -319,14 +329,14 @@
     <string name="about_title">About</string>
     <string name="about_back">Back to settings</string>
     <string name="about_tagline">Offline Hi-Fi audio player built for local libraries and album art.</string>
-    <string name="about_version">v1.0.0 · Build 1</string>
+    <string name="about_version">v1.1.0 · Build 2</string>
     <string name="about_section_engine">Audio Engine</string>
     <string name="about_dsp_title">32-bit Float DSP</string>
     <string name="about_dsp_desc">Gapless playback &amp; ReplayGain</string>
     <string name="about_sample_rate">96 kHz</string>
     <string name="about_section_support">Updates &amp; Support</string>
     <string name="about_whats_new">What\'s new</string>
-    <string name="about_whats_new_desc">Release notes for v1.0.0</string>
+    <string name="about_whats_new_desc">Release notes for v1.1.0</string>
     <string name="about_source_code">Source code</string>
     <string name="about_source_code_desc">View project on GitHub</string>
     <string name="about_rate">Rate &amp; feedback</string>
@@ -442,4 +452,57 @@
         <item>8k</item>
         <item>16k</item>
     </string-array>
+
+    <!-- Database safe-open gate -->
+    <string name="db_opening">Opening your library safely…</string>
+    <string name="db_error_title">Your library could not be opened</string>
+    <string name="db_backup_location">Backup kept at: %1$s</string>
+    <string name="db_retry">Retry</string>
+
+    <!-- Home: For You -->
+    <string name="tab_for_you">For You</string>
+    <string name="home_forgotten_gems">FORGOTTEN GEMS</string>
+    <string name="home_rediscover">Rediscover</string>
+    <string name="home_rediscover_subtitle">Tracks unplayed for 60+ days · %1$d songs</string>
+    <string name="home_play_rediscover">Play Rediscover</string>
+    <string name="home_most_played">Most played</string>
+    <string name="home_most_played_meta">%1$d plays · Top 30</string>
+    <string name="home_play_most_played">Play Most played</string>
+    <string name="home_favourites">Favourites</string>
+    <string name="home_favourites_meta">%1$d loved tracks</string>
+    <string name="home_play_favourites">Play Favourites</string>
+    <string name="home_recents">Recents</string>
+    <string name="home_recents_meta">%1$d recently played · %2$s</string>
+    <string name="home_recents_meta_empty">%1$d recently played</string>
+    <string name="home_minutes_ago">%1$d min ago</string>
+    <string name="home_hours_ago">%1$d hr ago</string>
+    <string name="home_days_ago">%1$d days ago</string>
+    <string name="home_track_count_one">%1$d track</string>
+    <string name="home_play_recents">Play Recents</string>
+    <string name="home_just_now">Just now</string>
+    <string name="home_top_tracks">Top tracks</string>
+    <string name="home_top_albums">Top albums</string>
+    <string name="home_recently_added">Recently added</string>
+    <string name="home_recent_artists">Recent artists</string>
+    <string name="home_plays_count">%1$d plays</string>
+    <string name="home_plays_count_one">%1$d play</string>
+    <string name="home_track_count">%1$d tracks</string>
+    <string name="home_new_badge">NEW</string>
+    <string name="home_show_all">Show all %1$s</string>
+    <string name="home_see_all">See all</string>
+    <string name="home_empty_title">Your listening story starts here</string>
+    <string name="home_empty_body">Play a song to see your Top tracks, Most played, Recent artists and Rediscover mixes light up.</string>
+    <string name="home_section_empty">Nothing here yet. Play a few songs and check back.</string>
+    <string name="home_recently_added_empty">No songs added in your library yet.</string>
+    <string name="home_no_favourites">Tap the heart on any song to build your Favourites.</string>
+    <string name="home_play_track">Play %1$s</string>
+    <string name="home_play_album">Play %1$s</string>
+    <string name="home_more_options">More options for %1$s</string>
+    <string name="home_back">Back</string>
+    <string name="home_top_tracks_empty">Play songs to build your Top tracks.</string>
+    <string name="home_most_played_empty">Play songs to build your Most played list.</string>
+    <string name="home_rediscover_empty">Songs you haven\'t played in 60+ days will appear here.</string>
+    <string name="home_recents_empty">Songs you play will appear here.</string>
+    <string name="home_top_albums_empty">Albums with counted plays will appear here.</string>
+    <string name="home_recent_artists_empty">Artists you play will appear here.</string>
 </resources>
