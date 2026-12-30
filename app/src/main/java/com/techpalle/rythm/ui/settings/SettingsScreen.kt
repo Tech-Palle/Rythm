@@ -115,7 +115,7 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     state: SettingsUiState = SettingsUiState(),
     onEvent: (SettingsEvent) -> Unit = {},
-    playerSkinName: String = "FULL_BLEED",
+    playerSkinName: String = "AURA",
     onOpenNowPlayingStyle: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenEqualizer: () -> Unit = {},

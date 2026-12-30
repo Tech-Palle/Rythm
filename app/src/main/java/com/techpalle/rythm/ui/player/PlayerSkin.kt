@@ -34,6 +34,6 @@ enum class PlayerSkin(
     PHOSPHOR(R.string.skin_phosphor_title, R.string.skin_phosphor_desc, R.string.skin_format_phosphor, isRealistic = true, showcaseLandscape = true),
 }
 
-/** Resolves a stored skin name; unknown or empty values fall back to Full Bleed. */
+/** Resolves a stored skin name; unknown or empty values fall back to Aura. */
 fun playerSkinFor(name: String): PlayerSkin =
-    runCatching { PlayerSkin.valueOf(name) }.getOrDefault(PlayerSkin.FULL_BLEED)
+    runCatching { PlayerSkin.valueOf(name) }.getOrDefault(PlayerSkin.AURA)

@@ -167,9 +167,9 @@ class SortPreferences(context: Context) {
         dataStore.edit { prefs -> prefs[REPEAT_KEY] = mode.name }
     }
 
-    /** Selected Now Playing skin name (PlayerSkin enum name). Default is FULL_BLEED. */
+    /** Selected Now Playing skin name (PlayerSkin enum name). Default is AURA. */
     fun observePlayerSkin(): Flow<String> = dataStore.data.map { prefs ->
-        prefs[PLAYER_SKIN_KEY] ?: "FULL_BLEED"
+        prefs[PLAYER_SKIN_KEY] ?: "AURA"
     }
 
     suspend fun savePlayerSkin(name: String) {

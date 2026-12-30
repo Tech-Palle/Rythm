@@ -193,7 +193,7 @@ fun RythmNavHost(
     songById: (Long) -> Song?,
     positionMs: State<Long>,
     sleepTimerState: SleepTimerState,
-    playerSkinName: String = "FULL_BLEED",
+    playerSkinName: String = "AURA",
     onSetPlayerSkin: (String) -> Unit = {},
     settingsState: SettingsUiState = SettingsUiState(),
     onSettingsEvent: (SettingsEvent) -> Unit = {},

@@ -159,7 +159,7 @@ fun NowPlayingContent(
     sleepTimerState: SleepTimerState,
     onCollapse: () -> Unit,
     geometry: PlayerGeometry,
-    skinName: String = "FULL_BLEED",
+    skinName: String = "AURA",
 ) {
     var showUpNext by rememberSaveable { mutableStateOf(false) }
     var showSleepSheet by rememberSaveable { mutableStateOf(false) }
@@ -475,7 +475,7 @@ private val ThinMoon: ImageVector by lazy {
 @Composable
 private fun CinemaNowPlaying(
     song: com.techpalle.rythm.domain.model.Song,
-    skinName: String = "FULL_BLEED",
+    skinName: String = "AURA",
     state: PlayerUiState,
     artworkSwipe: ArtworkSwipeState,
     onMoreOptions: (() -> Unit)? = null,
@@ -1369,7 +1369,7 @@ private fun formatClock(durationMs: Long): String {
 
 @Composable
 private fun LandscapeNowPlaying(
-    skinName: String = "FULL_BLEED",
+    skinName: String = "AURA",
     state: PlayerUiState,
     artworkSwipe: ArtworkSwipeState,
     onMoreOptions: (() -> Unit)? = null,

@@ -120,7 +120,7 @@ fun PlayerSheet(
     bottomBarHeightPx: Float = 0f,
     miniCollapse: Float = 0f,
     showMiniPlayer: Boolean = true,
-    playerSkinName: String = "FULL_BLEED",
+    playerSkinName: String = "AURA",
     onExpandedChange: (Boolean) -> Unit = {},
     onTrackOptions: (() -> Unit)? = null,
     modifier: Modifier = Modifier,

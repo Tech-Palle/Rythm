@@ -319,7 +319,7 @@
     <string name="settings_section_player">Player</string>
     <string name="settings_player_style">Now Playing style</string>
     <string name="settings_player_style_desc">Choose player layout</string>
-    <string name="settings_player_style_value">Full Bleed</string>
+    <string name="settings_player_style_value">Aura</string>
     <string name="settings_section_storage">Storage &amp; About</string>
     <string name="settings_clear_cache">Clear artwork cache</string>
     <string name="settings_cache_size">142 MB cached</string>

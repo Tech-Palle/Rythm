@@ -69,7 +69,7 @@ fun NowPlayingSkinScreen(
     positionMs: State<Long>,
     durationMs: Long,
     upNextTitle: String?,
-    selectedSkinName: String = PlayerSkin.FULL_BLEED.name,
+    selectedSkinName: String = PlayerSkin.AURA.name,
     onApplySkin: (String) -> Unit = {},
     onBack: () -> Unit,
 ) {
@@ -111,7 +111,7 @@ fun NowPlayingSkinScreen(
     }
 
     val skins = PlayerSkin.entries
-    val selectedSkin = skins.firstOrNull { it.name == selectedSkinName } ?: PlayerSkin.FULL_BLEED
+    val selectedSkin = skins.firstOrNull { it.name == selectedSkinName } ?: PlayerSkin.AURA
     val pagerState = rememberPagerState(
         initialPage = skins.indexOf(selectedSkin).coerceAtLeast(0),
         pageCount = { skins.size },

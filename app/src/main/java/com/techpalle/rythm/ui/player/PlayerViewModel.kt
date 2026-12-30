@@ -65,7 +65,7 @@ class PlayerViewModel(
     val uiState: kotlinx.coroutines.flow.StateFlow<PlayerUiState> = controller.uiState
 
     val playerSkinName: kotlinx.coroutines.flow.StateFlow<String> = sortPreferences.observePlayerSkin()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "FULL_BLEED")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "AURA")
 
     private val positionCollectors = MutableStateFlow(0)
 

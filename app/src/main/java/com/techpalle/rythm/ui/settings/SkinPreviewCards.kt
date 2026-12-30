@@ -96,8 +96,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Default preview page is the currently shipped skin (Full Bleed). */
-val DEFAULT_SKIN_INDEX = PlayerSkin.entries.indexOf(PlayerSkin.FULL_BLEED)
+/** Default preview page is the currently shipped skin (Aura). */
+val DEFAULT_SKIN_INDEX = PlayerSkin.entries.indexOf(PlayerSkin.AURA)
 
 private val MINI_WAVE_HEIGHTS = listOf(
     0.28f, 0.44f, 0.62f, 0.40f, 0.76f, 0.92f, 0.52f, 0.70f, 0.96f, 0.78f,
