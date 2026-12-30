@@ -140,8 +140,8 @@ data class ParametricSettings(
         const val USER_PREAMP_MAX_DB = 12f
         const val PREAMP_STEP_DB = 0.5f
         const val MAX_LABEL_CHARS = 64
-        /** A combined peak above this level can clip on full-scale content. */
-        const val CLIP_WARNING_THRESHOLD_DB = -0.5f
+        /** A combined peak above +0.5 dB (headroom exhausted) can still clip. */
+        const val CLIP_WARNING_THRESHOLD_DB = 0.5f
 
         fun defaultFilters(): List<ParametricFilter> =
             EqualizerSettings.BAND_FREQUENCIES.map { hz ->
@@ -154,10 +154,11 @@ data class ParametricSettings(
                 )
             }
 
+        /** Imported AutoEq preamps use 0.1 dB resolution, so store 0.1 dB steps. */
         fun normalizePreamp(db: Float, min: Float, max: Float): Float {
             if (db.isNaN() || db.isInfinite()) return 0f
             val clamped = db.coerceIn(min, max)
-            return (clamped * 2f).roundToInt() / 2f
+            return (clamped * 10f).roundToInt() / 10f
         }
 
         /** Linear amplitude of a dB preamp. */

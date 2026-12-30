@@ -80,7 +80,7 @@ object SoundIntelligenceCodec {
         // Legacy v1 payloads are objects whose keys describe graphic bands.
         if (trimmed.startsWith("{") && !trimmed.contains("\"schemaVersion\"")) {
             val legacy = EqualizerSettingsCodec.decode(trimmed)
-            return SoundIntelligenceSettings(graphic = legacy).normalized()
+            return SoundIntelligenceSettings(enabled = legacy.enabled, graphic = legacy).normalized()
         }
         return runCatching {
             val decoded = json.decodeFromString(SoundIntelligenceSettings.serializer(), trimmed)

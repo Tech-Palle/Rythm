@@ -207,6 +207,7 @@ class GainRenderersFactory(
 }
 
 /** Pure, testable policy ensuring active DSP never allows audio offload. */
+@UnstableApi
 internal object ActiveDspOffloadPolicy {
     fun offloadModeFor(activeDsp: Boolean): Int = AudioSink.OFFLOAD_MODE_DISABLED
 }

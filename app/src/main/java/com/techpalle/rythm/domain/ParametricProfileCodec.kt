@@ -205,6 +205,7 @@ object ParametricProfileCodec {
     private fun deriveName(sourceName: String): String {
         val base = sourceName.substringAfterLast('/').substringAfterLast('\\')
             .removeSuffix(".txt").removeSuffix(".json").trim()
+            .removeSuffix(" ParametricEQ").trim()
         return (base.ifBlank { "Imported profile" }).take(ParametricSettings.MAX_LABEL_CHARS)
     }
 }

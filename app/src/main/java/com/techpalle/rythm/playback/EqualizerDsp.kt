@@ -126,6 +126,7 @@ class EqualizerDsp {
     private val paramTypes: Array<ParametricFilterType> =
         Array(MAX_PARAM_FILTERS) { ParametricFilterType.PEAKING }
     private val paramEnabled = BooleanArray(MAX_PARAM_FILTERS)
+    private val paramBlend = FloatArray(MAX_PARAM_FILTERS)
     private var paramActiveCount = 0
     private val paramCoeff: Array<BiquadCoefficients> =
         Array(MAX_PARAM_FILTERS) { BiquadCoefficients.IDENTITY }
@@ -257,6 +258,7 @@ class EqualizerDsp {
         for (i in 0 until MAX_PARAM_FILTERS) {
             paramEnabled[i] = i < snapshot.paramCount && snapshot.paramEnabled[i]
             paramTypes[i] = if (i < snapshot.paramCount) snapshot.paramTypes[i] else ParametricFilterType.PEAKING
+            paramBlend[i] = if (paramEnabled[i]) 1f else 0f
             val freqHz = if (i < snapshot.paramCount) snapshot.paramFreq[i] else 1000f
             val gainDb = if (i < snapshot.paramCount) snapshot.paramGain[i] else 0f
             val qValue = if (i < snapshot.paramCount) snapshot.paramQ[i] else ParametricFilter.DEFAULT_Q
@@ -403,6 +405,9 @@ class EqualizerDsp {
         for (i in 0 until MAX_PARAM_FILTERS) {
             val active = i < snapshot.paramCount && snapshot.paramEnabled[i]
             paramEnabled[i] = active
+            val targetBlend = if (active) 1f else 0f
+            paramBlend[i] += (targetBlend - paramBlend[i]) * bypassSmoothK
+            if (abs(paramBlend[i] - targetBlend) < 0.0002f) paramBlend[i] = targetBlend
             if (i < snapshot.paramCount) {
                 paramTypes[i] = snapshot.paramTypes[i]
             }
@@ -560,13 +565,15 @@ class EqualizerDsp {
                 val pz1 = paramZ1[ch]
                 val pz2 = paramZ2[ch]
                 for (p in 0 until count) {
-                    if (!paramEnabled[p]) continue
                     val c = paramCoeff[p]
                     val x = paramValue
                     val y = c.b0 * x + pz1[p]
                     pz1[p] = c.b1 * x - c.a1 * y + pz2[p]
                     pz2[p] = c.b2 * x - c.a2 * y
-                    paramValue = y
+                    // Filter state always runs (warm bypass); blend decides how
+                    // much of this filter reaches the signal, so enable/disable
+                    // is as smooth as mode and master bypass.
+                    paramValue = if (paramBlend[p] >= 1f) y else x + (y - x) * paramBlend[p]
                 }
                 parametricScratch[ch] = paramValue
                 wetScratch[ch] = if (mix <= 0f) {

@@ -99,9 +99,11 @@ internal fun SoundModeRow(
                     modifier = Modifier
                         .clip(RoundedCornerShape(9.dp))
                         .background(if (selected) palette.accent else androidx.compose.ui.graphics.Color.Transparent)
-                        .selectableItem(selected, role = Role.RadioButton) {
-                            onEvent(EqualizerEvent.ModeChanged(mode))
-                        }
+                        .selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                            onClick = { onEvent(EqualizerEvent.ModeChanged(mode)) },
+                        )
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
@@ -125,12 +127,6 @@ internal fun SoundModeRow(
         )
     }
 }
-
-private fun Modifier.selectableItem(
-    selected: Boolean,
-    role: Role,
-    onClick: () -> Unit,
-): Modifier = this then selectable(selected = selected, role = role, onClick = onClick)
 
 /** Response graph with draggable filter points plus import/export and preamp section. */
 @Composable

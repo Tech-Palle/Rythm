@@ -189,6 +189,7 @@ fun computeAutoHeadroom(
     }
     val total = profile + user + auto
     val combined = peakResponseDb + total
+    val headroomAtLimit = beforeAuto >= -ParametricSettings.HEADROOM_MIN_DB - 0.01f
     return AutoHeadroom(
         peakResponseDb = peakResponseDb,
         profilePreampDb = profile,
@@ -196,6 +197,6 @@ fun computeAutoHeadroom(
         autoHeadroomDb = auto,
         totalPreampDb = total,
         combinedPeakDb = combined,
-        clipWarning = combined > ParametricSettings.CLIP_WARNING_THRESHOLD_DB || total > 0f,
+        clipWarning = headroomAtLimit || combined > ParametricSettings.CLIP_WARNING_THRESHOLD_DB || total > 0f,
     )
 }
