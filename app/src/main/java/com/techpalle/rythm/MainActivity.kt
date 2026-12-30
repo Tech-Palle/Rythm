@@ -224,6 +224,8 @@ class MainActivity : ComponentActivity() {
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
                             return EqualizerViewModel(
                                 sortPreferences = container.sortPreferences,
+                                outputMonitor = container.outputMonitor,
+                                outputProfileController = container.outputProfileController,
                             ) as T
                         }
                     },
@@ -248,6 +250,10 @@ class MainActivity : ComponentActivity() {
                 val settingsState by settingsVm.uiState.collectAsStateWithLifecycle()
                 val equalizerState by equalizerVm.settings.collectAsStateWithLifecycle()
                 val equalizerImportPreview by equalizerVm.importPreview.collectAsStateWithLifecycle()
+                val outputSnapshot by equalizerVm.outputSnapshot.collectAsStateWithLifecycle()
+                val outputResolution by equalizerVm.outputResolution.collectAsStateWithLifecycle()
+                val outputSettings by equalizerVm.outputSettings.collectAsStateWithLifecycle()
+                val deviceProfileImport by equalizerVm.deviceProfileImport.collectAsStateWithLifecycle()
                 var songToAdd by remember { mutableStateOf<Song?>(null) }
                 var songPlaylistIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
                 val addToPlaylistScope = rememberCoroutineScope()
@@ -348,6 +354,11 @@ class MainActivity : ComponentActivity() {
                     onEqualizerEvent = equalizerVm::onEvent,
                     equalizerImportPreview = equalizerImportPreview,
                     exportEqualizerJson = equalizerVm::exportActiveProfileJson,
+                    outputSnapshot = outputSnapshot,
+                    outputResolution = outputResolution,
+                    outputSettings = outputSettings,
+                    deviceProfileImport = deviceProfileImport,
+                    exportDeviceProfileJson = equalizerVm::exportDeviceProfileJson,
                 )
 
                 songToAdd?.let { song ->

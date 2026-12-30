@@ -195,6 +195,11 @@ fun RythmNavHost(
     onEqualizerEvent: (EqualizerEvent) -> Unit = {},
     equalizerImportPreview: ProfileImportResult? = null,
     exportEqualizerJson: () -> String = { "" },
+    outputSnapshot: com.techpalle.rythm.domain.OutputSnapshot = com.techpalle.rythm.domain.OutputSnapshot(),
+    outputResolution: com.techpalle.rythm.domain.ProfileResolution = com.techpalle.rythm.domain.ProfileResolution(),
+    outputSettings: com.techpalle.rythm.domain.OutputProfileSettings = com.techpalle.rythm.domain.OutputProfileSettings.DEFAULT,
+    deviceProfileImport: com.techpalle.rythm.domain.DeviceProfile? = null,
+    exportDeviceProfileJson: (com.techpalle.rythm.domain.DeviceProfile) -> String = { "" },
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -587,6 +592,11 @@ fun RythmNavHost(
                                 onBack = { navController.popBackStackSafely() },
                                 importPreview = equalizerImportPreview,
                                 exportJson = exportEqualizerJson,
+                                outputSnapshot = outputSnapshot,
+                                outputResolution = outputResolution,
+                                outputSettings = outputSettings,
+                                deviceProfileImport = deviceProfileImport,
+                                exportDeviceProfileJson = exportDeviceProfileJson,
                             )
                         }
                         composable<NowPlayingStyleRoute> {

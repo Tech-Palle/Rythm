@@ -105,6 +105,11 @@ fun EqualizerScreen(
     onBack: () -> Unit = {},
     importPreview: ProfileImportResult? = null,
     exportJson: () -> String = { "" },
+    outputSnapshot: com.techpalle.rythm.domain.OutputSnapshot = com.techpalle.rythm.domain.OutputSnapshot(),
+    outputResolution: com.techpalle.rythm.domain.ProfileResolution = com.techpalle.rythm.domain.ProfileResolution(),
+    outputSettings: com.techpalle.rythm.domain.OutputProfileSettings = com.techpalle.rythm.domain.OutputProfileSettings.DEFAULT,
+    deviceProfileImport: com.techpalle.rythm.domain.DeviceProfile? = null,
+    exportDeviceProfileJson: (com.techpalle.rythm.domain.DeviceProfile) -> String = { "" },
 ) {
     val palette = libraryPalette()
     val bandLabels = stringArrayResource(R.array.eq_band_labels)
@@ -128,6 +133,16 @@ fun EqualizerScreen(
                 .padding(horizontal = 20.dp)
                 .padding(top = 20.dp, bottom = listBottomPadding()),
         ) {
+            OutputDeviceSection(
+                palette = palette,
+                snapshot = outputSnapshot,
+                resolution = outputResolution,
+                settings = outputSettings,
+                deviceProfileImport = deviceProfileImport,
+                onEvent = onEvent,
+                exportDeviceProfileJson = exportDeviceProfileJson,
+            )
+            Spacer(Modifier.height(24.dp))
             Column(
                 modifier = Modifier.graphicsLayer { alpha = if (state.enabled) 1f else 0.5f },
                 verticalArrangement = Arrangement.spacedBy(24.dp),

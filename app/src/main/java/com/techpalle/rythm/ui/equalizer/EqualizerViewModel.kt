@@ -1,15 +1,28 @@
+﻿@file:SuppressLint("UnsafeOptInUsageError")
+
 package com.techpalle.rythm.ui.equalizer
 
+import android.annotation.SuppressLint
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.techpalle.rythm.data.SortPreferences
+import com.techpalle.rythm.domain.DeviceProfile
+import com.techpalle.rythm.domain.DeviceProfileCodec
 import com.techpalle.rythm.domain.EqMode
 import com.techpalle.rythm.domain.EqPreset
+import com.techpalle.rythm.domain.OutputAction
+import com.techpalle.rythm.domain.OutputCategory
+import com.techpalle.rythm.domain.OutputProfileActions
+import com.techpalle.rythm.domain.OutputProfileSettings
+import com.techpalle.rythm.domain.OutputSnapshot
 import com.techpalle.rythm.domain.ParametricFilter
 import com.techpalle.rythm.domain.ParametricProfile
 import com.techpalle.rythm.domain.ParametricProfileCodec
 import com.techpalle.rythm.domain.ProfileImportResult
+import com.techpalle.rythm.domain.ProfileResolution
 import com.techpalle.rythm.domain.SoundIntelligenceSettings
+import com.techpalle.rythm.playback.AudioOutputMonitor
+import com.techpalle.rythm.playback.OutputProfileController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,17 +51,28 @@ sealed interface EqualizerEvent {
     data object DismissImport : EqualizerEvent
     data class ProfileSelected(val name: String) : EqualizerEvent
     data object ProfileCleared : EqualizerEvent
+
+    // Sound Intelligence Stage 2
+    data class Output(val action: OutputAction) : EqualizerEvent
+    data object ApproveFirstTimeProfile : EqualizerEvent
+    data object DeclineFirstTimeProfile : EqualizerEvent
+    data class ImportDeviceProfilePreview(val profile: DeviceProfile?) : EqualizerEvent
+    data object ConfirmImportDeviceProfile : EqualizerEvent
+    data object DismissImportDeviceProfile : EqualizerEvent
 }
 
 /**
  * Owns the equalizer screen state. The persisted DataStore value seeds the UI
  * once; from then on this ViewModel is the single in-memory source of truth and
- * every change is written through to DataStore, which PlaybackEngine observes
- * to update both deck processors. Imports are previewed and applied only after
+ * every change is written through to DataStore. Output-profile resolution is
+ * process-owned by [OutputProfileController]; this ViewModel only surfaces it
+ * and forwards user actions. Imports are previewed and applied only after
  * explicit confirmation.
  */
 class EqualizerViewModel(
     private val sortPreferences: SortPreferences,
+    private val outputMonitor: AudioOutputMonitor? = null,
+    private val outputProfileController: OutputProfileController? = null,
 ) : ViewModel() {
 
     private val _settings = MutableStateFlow(SoundIntelligenceSettings.DEFAULT)
@@ -56,6 +80,18 @@ class EqualizerViewModel(
 
     private val _importPreview = MutableStateFlow<ProfileImportResult?>(null)
     val importPreview: StateFlow<ProfileImportResult?> = _importPreview.asStateFlow()
+
+    private val _outputSettings = MutableStateFlow(OutputProfileSettings.DEFAULT)
+    val outputSettings: StateFlow<OutputProfileSettings> = _outputSettings.asStateFlow()
+
+    private val _outputSnapshot = MutableStateFlow(OutputSnapshot())
+    val outputSnapshot: StateFlow<OutputSnapshot> = _outputSnapshot.asStateFlow()
+
+    private val _outputResolution = MutableStateFlow(ProfileResolution())
+    val outputResolution: StateFlow<ProfileResolution> = _outputResolution.asStateFlow()
+
+    private val _deviceProfileImport = MutableStateFlow<DeviceProfile?>(null)
+    val deviceProfileImport: StateFlow<DeviceProfile?> = _deviceProfileImport.asStateFlow()
 
     private var loaded = false
     private var editedLocally = false
@@ -71,6 +107,15 @@ class EqualizerViewModel(
                 }
             }
         }
+        viewModelScope.launch {
+            sortPreferences.observeOutputProfileSettings().collect { _outputSettings.value = it }
+        }
+        outputMonitor?.let { monitor ->
+            viewModelScope.launch { monitor.state.collect { _outputSnapshot.value = it } }
+        }
+        outputProfileController?.let { controller ->
+            viewModelScope.launch { controller.resolution.collect { _outputResolution.value = it } }
+        }
     }
 
     /** JSON text of the active parametric settings for the system file picker. */
@@ -84,9 +129,12 @@ class EqualizerViewModel(
         return ParametricProfileCodec.exportJson(profile)
     }
 
+    fun exportDeviceProfileJson(profile: DeviceProfile): String = DeviceProfileCodec.export(profile)
+
     fun onEvent(event: EqualizerEvent) {
         val current = _settings.value
         if (handleImportEvent(event, current)) return
+        if (handleOutputEvent(event)) return
         val next = when (event) {
             is EqualizerEvent.EnabledChanged -> current.withEnabled(event.enabled)
             is EqualizerEvent.BandChanged ->
@@ -125,9 +173,56 @@ class EqualizerViewModel(
                 current.withParametric { it.withProfileAttribution(null, null) }
             is EqualizerEvent.ImportPreview,
             EqualizerEvent.ConfirmImport,
-            EqualizerEvent.DismissImport -> current
+            EqualizerEvent.DismissImport,
+            is EqualizerEvent.Output,
+            EqualizerEvent.ApproveFirstTimeProfile,
+            EqualizerEvent.DeclineFirstTimeProfile,
+            is EqualizerEvent.ImportDeviceProfilePreview,
+            EqualizerEvent.ConfirmImportDeviceProfile,
+            EqualizerEvent.DismissImportDeviceProfile -> current
         }
         commit(next, current)
+    }
+
+    private fun handleOutputEvent(event: EqualizerEvent): Boolean {
+        when (event) {
+            is EqualizerEvent.Output -> {
+                val next = OutputProfileActions.reduce(_outputSettings.value, event.action)
+                if (next != _outputSettings.value) {
+                    _outputSettings.value = next
+                    sortPreferences.enqueueOutputProfileSettings(next)
+                }
+                return true
+            }
+            EqualizerEvent.ApproveFirstTimeProfile -> {
+                outputProfileController?.approveProfile()
+                return true
+            }
+            EqualizerEvent.DeclineFirstTimeProfile -> {
+                outputProfileController?.declineProfile()
+                return true
+            }
+            is EqualizerEvent.ImportDeviceProfilePreview -> {
+                if (event.profile != null) _deviceProfileImport.value = event.profile
+                return true
+            }
+            EqualizerEvent.DismissImportDeviceProfile -> {
+                _deviceProfileImport.value = null
+                return true
+            }
+            EqualizerEvent.ConfirmImportDeviceProfile -> {
+                val profile = _deviceProfileImport.value ?: return true
+                _deviceProfileImport.value = null
+                val next = _outputSettings.value.copy(
+                    profiles = (_outputSettings.value.profiles.filterNot { it.id == profile.id } + profile)
+                        .take(OutputProfileSettings.MAX_PROFILES),
+                ).normalized()
+                _outputSettings.value = next
+                sortPreferences.enqueueOutputProfileSettings(next)
+                return true
+            }
+            else -> return false
+        }
     }
 
     private fun handleImportEvent(event: EqualizerEvent, current: SoundIntelligenceSettings): Boolean {
