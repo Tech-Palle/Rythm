@@ -11,6 +11,8 @@ data class PlaybackSettings(
     val crossfadeSeconds: Float = DEFAULT_CROSSFADE_SECONDS,
     val resumeOnHeadsetConnect: Boolean = false,
     val resumeOnAppOpen: Boolean = false,
+    /** Let installed system audio effects attach to Rythm's audio session. */
+    val allowSystemSoundEffects: Boolean = DEFAULT_ALLOW_SYSTEM_SOUND_EFFECTS,
 ) {
     /** Normalized crossfade duration (0 = off). */
     val effectiveCrossfadeSeconds: Float get() = normalizeCrossfadeSeconds(crossfadeSeconds)
@@ -34,6 +36,7 @@ data class PlaybackSettings(
 
     companion object {
         const val DEFAULT_GAPLESS = true
+        const val DEFAULT_ALLOW_SYSTEM_SOUND_EFFECTS = true
         const val DEFAULT_CROSSFADE_SECONDS = 0f
         const val MAX_CROSSFADE_SECONDS = 12f
         const val CROSSFADE_STEP_SECONDS = 0.5f

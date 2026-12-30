@@ -298,6 +298,8 @@
     <string name="settings_section_audio">Audio &amp; Output</string>
     <string name="settings_equalizer">Equalizer</string>
     <string name="settings_equalizer_desc">Graphic and parametric EQ, device profiles</string>
+    <string name="settings_system_effects">Allow system sound effects</string>
+    <string name="settings_system_effects_desc">Let installed effects process Rythm audio</string>
     <string name="settings_replaygain">ReplayGain</string>
     <string name="settings_replaygain_desc">Normalize loudness across tracks</string>
     <string name="settings_replaygain_value">Album</string>

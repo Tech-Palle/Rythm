@@ -60,8 +60,14 @@ object AudioPipelineDiagnostics {
     }
 
     @Synchronized
-    fun onProcessorConfigured(name: String, inputEncoding: Int, sampleRate: Int, channels: Int) {
-        val format = "in/out=${encodingName(inputEncoding)} rate=$sampleRate ch=$channels"
+    fun onProcessorConfigured(
+        name: String,
+        inputEncoding: Int,
+        sampleRate: Int,
+        channels: Int,
+        outputEncoding: Int = inputEncoding,
+    ) {
+        val format = "in=${encodingName(inputEncoding)} out=${encodingName(outputEncoding)} rate=$sampleRate ch=$channels"
         processorChain[name] = format
         processorInput = processorChain.entries.joinToString(", ") { "${it.key} ${it.value}" }
         processorOutput = processorInput

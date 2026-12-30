@@ -105,6 +105,7 @@ class GainAutomationAudioProcessor : BaseAudioProcessor() {
             inputFormat.encoding,
             inputFormat.sampleRate,
             inputFormat.channelCount,
+            C.ENCODING_PCM_FLOAT,
         )
         // Output 32-bit float so the whole Rythm DSP chain stays in float and
         // no integer truncation happens in fades or between processors.
@@ -179,20 +180,19 @@ class GainRenderersFactory(
     private val processors: Array<AudioProcessor>,
 ) : DefaultRenderersFactory(context) {
 
-    init {
-        // Keep the DSP chain in 32-bit float through to the AudioTrack when the
-        // device supports PCM float; Media3 falls back to PCM16 otherwise.
-        setEnableAudioFloatOutput(true)
-    }
-
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParams: Boolean,
     ): AudioSink? {
+        // Do not force float AudioTrack output: Media3's DefaultAudioSink either
+        // skips custom processors (high-resolution float branch, which also
+        // bypasses the DSP) or feeds PCM_FLOAT into SilenceSkippingAudioProcessor
+        // (PCM16 only, which fails configuration). The Rythm chain therefore
+        // runs in 32-bit float internally and ends with one TPDF PCM16 quantiser.
         val sink = DefaultAudioSink.Builder(context)
             .setAudioProcessors(processors)
-            .setEnableFloatOutput(true)
+            .setEnableFloatOutput(false)
             .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
             .build()
         // Explicit guard: Media3 skips AudioProcessors in offload mode, so an

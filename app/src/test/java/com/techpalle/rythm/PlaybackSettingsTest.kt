@@ -15,7 +15,15 @@ class PlaybackSettingsTest {
         assertEquals(0f, defaults.crossfadeSeconds, 0.001f)
         assertFalse(defaults.resumeOnHeadsetConnect)
         assertFalse(defaults.resumeOnAppOpen)
+        assertTrue(defaults.allowSystemSoundEffects)
         assertTrue(defaults.gaplessEffective)
+    }
+
+    @Test
+    fun `system sound effects setting is preserved when normalized`() {
+        val off = PlaybackSettings(allowSystemSoundEffects = false).normalized()
+        assertFalse(off.allowSystemSoundEffects)
+        assertTrue(PlaybackSettings(crossfadeSeconds = 99f).normalized().allowSystemSoundEffects)
     }
 
     @Test

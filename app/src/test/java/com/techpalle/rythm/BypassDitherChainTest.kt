@@ -85,28 +85,39 @@ class BypassDitherChainTest {
     }
 
     @Test
-    fun `bypass float path is bit-exact including first sample`() {
-        val settings = activePcm16(preampDb = 0f, limiter = false).copy(enabled = false)
-        val format = AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT)
-        val p = EqualizerAudioProcessor()
-        p.updateSettings(settings)
-        p.configure(format)
-        p.flush()
-        assertTrue(p.isRawBypassing())
-        val frames = 512
-        val input = FloatArray(frames * 2) { (it * 0.001234f) - 0.3f }
-        val buffer = ByteBuffer.allocateDirect(input.size * 4).order(ByteOrder.nativeOrder())
-        for (v in input) buffer.putFloat(v)
+    fun `real gain plus equalizer chain bypass is bit-exact PCM16 with no latency`() {
+        val settings = EqualizerSettings(
+            enabled = false,
+            bands = EqualizerSettings.DEFAULT_BANDS,
+            preset = com.techpalle.rythm.domain.EqPreset.FLAT,
+            bassBoost = 0f,
+            soundstageWidth = EqualizerSettings.NEUTRAL_SOUNDSTAGE_WIDTH,
+            preampDb = 0f,
+            limiterEnabled = false,
+        )
+        val rng = java.util.Random(99)
+        val frames = 4096
+        val input = ShortArray(frames * 2) { rng.nextInt(65536).toShort() }
+        val gain = GainAutomationAudioProcessor()
+        val gainOutFormat = gain.configure(AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT))
+        assertEquals(C.ENCODING_PCM_FLOAT, gainOutFormat.encoding)
+        gain.flush()
+        val eq = EqualizerAudioProcessor(forcePcm16Output = true)
+        eq.updateSettings(settings)
+        val eqOutFormat = eq.configure(gainOutFormat)
+        assertEquals(C.ENCODING_PCM_16BIT, eqOutFormat.encoding)
+        eq.flush()
+        assertTrue(eq.isRawBypassing())
+        val buffer = ByteBuffer.allocateDirect(input.size * 2).order(ByteOrder.nativeOrder())
+        for (s in input) buffer.putShort(s)
         buffer.flip()
-        p.queueInput(buffer)
-        val out = p.getOutput()
-        val result = FloatArray(input.size) { out.float }
+        gain.queueInput(buffer)
+        eq.queueInput(gain.getOutput())
+        val out = eq.getOutput()
+        val result = ShortArray(out.remaining() / 2) { out.short }
+        assertEquals(input.size, result.size)
         for (i in input.indices) {
-            assertEquals(
-                "float sample $i bits",
-                java.lang.Float.floatToRawIntBits(input[i]),
-                java.lang.Float.floatToRawIntBits(result[i]),
-            )
+            assertEquals("chain sample $i", input[i], result[i])
         }
     }
 

@@ -331,7 +331,7 @@ class AudioQualityHarnessTest {
         val processor = EqualizerAudioProcessor()
         processor.ditherEnabled = dither
         processor.updateSettings(settings)
-        processor.configure(format)
+        val outFormat = processor.configure(format)
         processor.flush()
         val channels = format.channelCount
         val bytesPerSample = if (format.encoding == C.ENCODING_PCM_FLOAT) 4 else 2
@@ -349,7 +349,7 @@ class AudioQualityHarnessTest {
         copy.put(out)
         copy.flip()
         for (i in result.indices) {
-            result[i] = if (format.encoding == C.ENCODING_PCM_FLOAT) copy.float else copy.short / 32768f
+            result[i] = if (outFormat.encoding == C.ENCODING_PCM_FLOAT) copy.float else copy.short / 32768f
         }
         return result
     }

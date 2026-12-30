@@ -222,6 +222,8 @@ class SortPreferences(context: Context) {
                 ?: PlaybackSettings.DEFAULT_CROSSFADE_SECONDS,
             resumeOnHeadsetConnect = prefs[RESUME_ON_HEADSET_CONNECT] ?: false,
             resumeOnAppOpen = prefs[RESUME_ON_APP_OPEN] ?: false,
+            allowSystemSoundEffects = prefs[ALLOW_SYSTEM_SOUND_EFFECTS]
+                ?: PlaybackSettings.DEFAULT_ALLOW_SYSTEM_SOUND_EFFECTS,
         ).normalized()
     }
 
@@ -242,6 +244,10 @@ class SortPreferences(context: Context) {
 
     suspend fun saveResumeOnAppOpen(enabled: Boolean) {
         dataStore.edit { prefs -> prefs[RESUME_ON_APP_OPEN] = enabled }
+    }
+
+    suspend fun saveAllowSystemSoundEffects(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[ALLOW_SYSTEM_SOUND_EFFECTS] = enabled }
     }
 
     /**
@@ -340,6 +346,7 @@ class SortPreferences(context: Context) {
         val CROSSFADE_HALF_SECONDS = intPreferencesKey("playback_crossfade_half_seconds")
         val RESUME_ON_HEADSET_CONNECT = booleanPreferencesKey("playback_resume_headset_connect")
         val RESUME_ON_APP_OPEN = booleanPreferencesKey("playback_resume_app_open")
+        val ALLOW_SYSTEM_SOUND_EFFECTS = booleanPreferencesKey("playback_allow_system_sound_effects")
         val PLAYBACK_SNAPSHOT = stringPreferencesKey("playback_snapshot")
         val APP_COLOR_KEY = stringPreferencesKey("app_color")
         val EQUALIZER_SETTINGS = stringPreferencesKey("equalizer_settings")

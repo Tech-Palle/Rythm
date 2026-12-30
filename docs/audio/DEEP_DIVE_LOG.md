@@ -186,6 +186,65 @@ when the presets are changed.)
   reading is dominated by the 31 Hz Q=10 settling time, so the isolated notch
   metric is the comparison used.
 
+### Phase 3b correction — Media3 pipeline limit, phone-verified (keep)
+
+- **Phone finding**: with `setEnableAudioFloatOutput(true)` and a float
+  AudioTrack sink, 48 kHz PCM16 playback (mp3_48k) failed with
+  `SilenceSkippingAudioProcessor.onConfigure: UnhandledAudioFormatException
+  AudioFormat[sampleRate=48000, channelCount=2, encoding=4]`.
+- **Root cause (Media3 1.12.0-rc02 DefaultAudioSink bytecode)**: when
+  `enableFloatOutput && isEncodingHighResolutionPcm(decoderPcm)` (the
+  high-resolution branch) the sink builds only `[channelMapping,
+  ToFloatPcmAudioProcessor]` and does **not** add the custom AudioProcessor
+  chain at all; for PCM16 decoder output it builds `[channelMapping,
+  ToInt16Pcm, custom chain..., SilenceSkippingAudioProcessor,
+  SonicAudioProcessor]`, and `SilenceSkippingAudioProcessor.onConfigure` only
+  accepts encoding 2 (PCM16). So this Media3 pipeline does not allow custom
+  processors to output PCM_FLOAT to AudioTrack.
+- **Change**: removed forced float AudioTrack (`setEnableFloatOutput(false)`,
+  no `setEnableAudioFloatOutput(true)`). `GainAutomationAudioProcessor` still
+  outputs PCM_FLOAT and the equalizer still processes in 32-bit float; the
+  engine constructs `EqualizerAudioProcessor(forcePcm16Output = true)` so the
+  chain ends in exactly one TPDF-dithered PCM16 quantiser. Direct callers/tests
+  default to keeping the input encoding (float in -> float out). The earlier
+  Phase 3b phone note that showed `AudioTrack PCM_FLOAT 96000` was the
+  high-resolution branch without the Rythm chain; final truth table uses the
+  corrected chain.
+- **After (phone RMX3197, debug build)**: mp3_48k plays with
+  `audioTrack[encoding=PCM16 (raw=2) sampleRate=48000 ... bufferSize=96000]`,
+  gain/eq configured at 48000; hi24_96k plays with
+  `audioTrack[encoding=PCM16 (raw=2) sampleRate=96000 ... bufferSize=192000]`,
+  gain/eq configured at 96000; no playback errors, track switch works.
+  `BypassDitherChainTest` gain+equalizer chain (engine configuration) gives
+  bit-exact PCM16 with 0 mismatches; harness bypass/dither/THD numbers are
+  unchanged from Phase 3b.
+
+### Phase 3d — opt-in system effect session announcement (keep)
+
+- **Change**: `SystemAudioEffectsController` broadcasts
+  `AudioEffect.ACTION_OPEN/CLOSE_AUDIO_EFFECT_CONTROL_SESSION` for the active
+  deck's audio session (SESSION id, package name, music content type).
+  `PlaybackSettings.allowSystemSoundEffects` defaults **true**, persisted in
+  DataStore (`playback_allow_system_sound_effects`), with a Settings > Audio &
+  Output toggle "Allow system sound effects" (description: "Let installed
+  effects process Rythm audio"). Engine hooks: active-deck session id,
+  `onIsPlayingChanged`, deck swap (close old, open new), settings change,
+  release (close). Only the active deck is announced. Diagnostics
+  `sessionAnnounced` reflects the broadcast result.
+- **Phone verification (RMX3197, debug build)**: UI hierarchy shows the new
+  row in Audio & Output. With playback active on session 4025, toggling the row
+  off logged `RythmAudioEffects: closeAudioEffectSession sessionId=4025` and
+  `event=sessionAnnounced` with `announced=false`; toggling it on logged
+  `RythmAudioEffects: openAudioEffectSession sessionId=4025 sent=true
+  enabled=true` and the next pipeline line showed `announced=true`. Playback
+  continued and the next track played with no errors. `dumpsys
+  media.audio_flinger` on this phone still lists only a global session 0
+  Dirac effect chain (Dirac Shared Controller + Dirac [music], 2 effects); no
+  per-session effect chain attached to 4025, so no audible difference from the
+  announcement is claimed or measured here.
+- **Tests**: `PlaybackSettingsTest` covers default true and preservation
+  through normalization.
+
 ### Phase 3c — automatic peak-normalisation trim for named presets (keep)
 
 - **Hypothesis**: the named graphic presets boost overlapping bands (plus the

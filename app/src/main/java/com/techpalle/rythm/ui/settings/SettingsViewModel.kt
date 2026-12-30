@@ -22,6 +22,7 @@ data class SettingsUiState(
     val crossfadeSeconds: Float = PlaybackSettings.DEFAULT_CROSSFADE_SECONDS,
     val resumeOnHeadsetConnect: Boolean = false,
     val resumeOnAppOpen: Boolean = false,
+    val allowSystemSoundEffects: Boolean = PlaybackSettings.DEFAULT_ALLOW_SYSTEM_SOUND_EFFECTS,
     val appColorId: String = AppColorPalettes.default.id,
 )
 
@@ -36,6 +37,7 @@ sealed interface SettingsEvent {
     data class CrossfadeChanged(val seconds: Float) : SettingsEvent
     data class ResumeOnHeadsetConnectChanged(val enabled: Boolean) : SettingsEvent
     data class ResumeOnAppOpenChanged(val enabled: Boolean) : SettingsEvent
+    data class AllowSystemSoundEffectsChanged(val enabled: Boolean) : SettingsEvent
     /** App color picked from the swatches; persisted and applied app-wide. */
     data class AppColorChanged(val id: String) : SettingsEvent
 }
@@ -78,6 +80,7 @@ class SettingsViewModel(
                         crossfadeSeconds = settings.effectiveCrossfadeSeconds,
                         resumeOnHeadsetConnect = settings.resumeOnHeadsetConnect,
                         resumeOnAppOpen = settings.resumeOnAppOpen,
+                        allowSystemSoundEffects = settings.allowSystemSoundEffects,
                     )
                 }
             }
@@ -126,6 +129,10 @@ class SettingsViewModel(
             is SettingsEvent.ResumeOnAppOpenChanged -> {
                 _uiState.update { it.copy(resumeOnAppOpen = event.enabled) }
                 viewModelScope.launch { sortPreferences.saveResumeOnAppOpen(event.enabled) }
+            }
+            is SettingsEvent.AllowSystemSoundEffectsChanged -> {
+                _uiState.update { it.copy(allowSystemSoundEffects = event.enabled) }
+                viewModelScope.launch { sortPreferences.saveAllowSystemSoundEffects(event.enabled) }
             }
             is SettingsEvent.AppColorChanged -> {
                 val id = AppColorPalettes.byId(event.id).id

@@ -46,6 +46,7 @@ class PlaybackEngine(
     private val sortPreferences: SortPreferences = container.sortPreferences
     private val outputProfileController: OutputProfileController = container.outputProfileController
     val audioAttributes: AudioAttributes = rythmAudioAttributes
+    private val systemAudioEffects = SystemAudioEffectsController(appContext)
 
     private class Deck(
         val player: ExoPlayer,
@@ -75,7 +76,9 @@ class PlaybackEngine(
 
     private fun buildDeck(handleAudioFocus: Boolean): Deck {
         val gain = GainAutomationAudioProcessor()
-        val equalizer = EqualizerAudioProcessor()
+        // Gain emits float; the equalizer ends the chain in PCM16 for Media3's
+        // PCM16-only SilenceSkippingAudioProcessor.
+        val equalizer = EqualizerAudioProcessor(forcePcm16Output = true)
         val p = ExoPlayer.Builder(appContext)
             .setRenderersFactory(
                 GainRenderersFactory(appContext, arrayOf(gain, equalizer)),
@@ -99,6 +102,11 @@ class PlaybackEngine(
                 audioSessionId: Int,
             ) {
                 AudioPipelineDiagnostics.onAudioSessionId(audioSessionId)
+                // Only the active deck's session is offered to system effects;
+                // the standby deck must not steal or duplicate the announcement.
+                if (p === activeDeck.player) {
+                    systemAudioEffects.onSessionAvailable(audioSessionId)
+                }
             }
 
             override fun onAudioAttributesChanged(
@@ -185,6 +193,9 @@ class PlaybackEngine(
             )
             crossfadeController.onPlaybackChanged(isPlaying)
             playTracker.onPlayingChanged(isPlaying)
+            if (isPlaying) {
+                systemAudioEffects.onSessionAvailable(player.audioSessionId)
+            }
             snapshotHandler.removeCallbacks(periodicSnapshot)
             if (isPlaying) snapshotHandler.postDelayed(periodicSnapshot, SNAPSHOT_INTERVAL_MS)
             saveSnapshot("isPlaying=$isPlaying")
@@ -363,6 +374,11 @@ class PlaybackEngine(
             incomingDurationMs = incoming?.trackerDurationMs() ?: 0L,
         )
         headsetResumeController.onActivePlayerChanged()
+        // Move any system-effect session to the promoted deck.
+        systemAudioEffects.close()
+        if (settings.allowSystemSoundEffects && newPlayer.audioSessionId > 0) {
+            systemAudioEffects.onSessionAvailable(newPlayer.audioSessionId)
+        }
         Log.d(
             TAG,
             "deckSwap oldIndex=${oldPlayer.currentMediaItemIndex} newIndex=${newPlayer.currentMediaItemIndex} " +
@@ -377,6 +393,13 @@ class PlaybackEngine(
         if (normalized != settings) {
             Log.d(TAG, "applySettings $normalized (was $settings)")
             settings = normalized
+        }
+        systemAudioEffects.updateEnabled(normalized.allowSystemSoundEffects)
+        if (normalized.allowSystemSoundEffects) {
+            val sessionId = player.audioSessionId
+            if (sessionId > 0 && player.playbackState != Player.STATE_IDLE) {
+                systemAudioEffects.onSessionAvailable(sessionId)
+            }
         }
         // Global transition rules: crossfade above Off overrides gapless and
         // blends the tracks; with crossfade Off, gapless On plays seamlessly
@@ -465,6 +488,7 @@ class PlaybackEngine(
         // Hand the final state to the app-wide IO writer before tearing down.
         saveSnapshot("release")
         playTracker.onStopped()
+        systemAudioEffects.close()
         scope.cancel()
         outputProfileController.applySink = null
         player.removeListener(listener)

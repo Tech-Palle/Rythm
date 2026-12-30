@@ -278,6 +278,15 @@ fun SettingsScreen(
                         onClick = onOpenEqualizer,
                     )
                     SettingsDivider(palette)
+                    SettingsToggleRow(
+                        palette = palette,
+                        icon = Icons.Filled.Tune,
+                        title = stringResource(R.string.settings_system_effects),
+                        description = stringResource(R.string.settings_system_effects_desc),
+                        checked = state.allowSystemSoundEffects,
+                        onCheckedChange = { onEvent(SettingsEvent.AllowSystemSoundEffectsChanged(it)) },
+                    )
+                    SettingsDivider(palette)
                     SettingsValueRow(
                         palette = palette,
                         icon = Icons.AutoMirrored.Filled.VolumeUp,

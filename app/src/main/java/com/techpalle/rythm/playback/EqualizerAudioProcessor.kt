@@ -24,7 +24,14 @@ import kotlin.math.roundToInt
  * happens per audio frame; only small reusable scratch arrays are used.
  */
 @UnstableApi
-class EqualizerAudioProcessor : BaseAudioProcessor() {
+class EqualizerAudioProcessor(
+    /**
+     * When true, always emit PCM16 (the engine sets this because Media3's
+     * SilenceSkippingAudioProcessor only accepts PCM16). Direct tests can
+     * leave it false so float input keeps a float output.
+     */
+    private val forcePcm16Output: Boolean = false,
+) : BaseAudioProcessor() {
 
     private val dsp = EqualizerDsp()
     private var scratch = FloatArray(CHUNK_FRAMES * 2)
@@ -107,6 +114,15 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
         val channels = inputFormat.channelCount
         val needScratch = CHUNK_FRAMES * channels
         if (scratch.size < needScratch) scratch = FloatArray(needScratch)
+        // Media3's built-in SilenceSkippingAudioProcessor (which follows custom
+        // processors in DefaultAudioProcessorChain) accepts PCM16 only, so the
+        // engine forces one final dithered PCM16 quantiser. Direct callers keep
+        // the input encoding (float in -> float out) unless forced.
+        val outputFormat = if (!forcePcm16Output && encoding == C.ENCODING_PCM_FLOAT) {
+            inputFormat
+        } else {
+            AudioFormat(inputFormat.sampleRate, channels, C.ENCODING_PCM_16BIT)
+        }
         if (!configured || lastSampleRate != inputFormat.sampleRate || lastChannels != channels) {
             dsp.configure(inputFormat.sampleRate, channels)
             configured = true
@@ -114,16 +130,18 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
             lastChannels = channels
             Log.d(
                 TAG,
-                "configured sampleRate=${inputFormat.sampleRate} channels=$channels encoding=${inputFormat.encoding}",
+                "configured sampleRate=${inputFormat.sampleRate} channels=$channels " +
+                    "in=${inputFormat.encoding} out=${outputFormat.encoding}",
             )
             AudioPipelineDiagnostics.onProcessorConfigured(
                 "equalizer",
                 inputFormat.encoding,
                 inputFormat.sampleRate,
                 channels,
+                outputFormat.encoding,
             )
         }
-        return inputFormat
+        return outputFormat
     }
 
     override fun onFlush(streamMetadata: StreamMetadata) {
@@ -156,45 +174,56 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
             output.flip()
             return
         }
-        if (bypassAtFlush && wantsBypass) {
-            // Bit-exact bypass: untouched input bytes, no format conversion, no
-            // filter, no dither and no look-ahead latency. Drop incomplete
-            // trailing bytes so the pipeline cannot stall.
-            val start = inputBuffer.position()
-            val frames = inputBuffer.remaining() / format.bytesPerFrame
-            val complete = frames * format.bytesPerFrame
-            framesRead += frames
-            val output = replaceOutputBuffer(complete)
-            if (complete > 0) {
-                val oldLimit = inputBuffer.limit()
-                inputBuffer.limit(start + complete)
-                output.put(inputBuffer)
-                inputBuffer.limit(oldLimit)
-            }
-            inputBuffer.position(inputBuffer.limit())
-            output.flip()
-            return
-        }
         val channels = format.channelCount
-        val isFloat = format.encoding == C.ENCODING_PCM_FLOAT
-        val bytesPerSample = if (isFloat) 4 else 2
-        val bytesPerFrame = bytesPerSample * channels
+        val isFloatInput = format.encoding == C.ENCODING_PCM_FLOAT
+        val isFloatOutput = outputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
+        val bytesInPerFrame = (if (isFloatInput) 4 else 2) * channels
+        val bytesOutPerFrame = (if (isFloatOutput) 4 else 2) * channels
         val startPosition = inputBuffer.position()
-        val totalFrames = inputBuffer.remaining() / bytesPerFrame
+        val totalFrames = inputBuffer.remaining() / bytesInPerFrame
         if (totalFrames <= 0) {
             // Drop an incomplete trailing frame so the pipeline cannot stall.
             inputBuffer.position(inputBuffer.limit())
             return
         }
+        if (bypassAtFlush && wantsBypass) {
+            framesRead += totalFrames
+            val output = replaceOutputBuffer(totalFrames * bytesOutPerFrame)
+            if (isFloatInput == isFloatOutput) {
+                // Bit-exact bypass: untouched input bytes, no conversion, no
+                // filter, no dither and no look-ahead latency.
+                val complete = totalFrames * bytesInPerFrame
+                val oldLimit = inputBuffer.limit()
+                inputBuffer.limit(startPosition + complete)
+                output.put(inputBuffer)
+                inputBuffer.limit(oldLimit)
+            } else {
+                // Float input at the engine's final PCM16 stage: convert once
+                // without dither. Values that came from PCM16 through the float
+                // gain stage round back to the exact original sample.
+                var byteIn = startPosition
+                var byteOut = 0
+                repeat(totalFrames * channels) {
+                    val scaled = inputBuffer.getFloat(byteIn) * 32768f
+                    output.putShort(byteOut, scaled.roundToInt().coerceIn(-32768, 32767).toShort())
+                    byteIn += 4
+                    byteOut += 2
+                }
+                output.position(byteOut)
+            }
+            inputBuffer.position(inputBuffer.limit())
+            output.flip()
+            return
+        }
 
-        val output = replaceOutputBuffer(totalFrames * bytesPerFrame)
+        val output = replaceOutputBuffer(totalFrames * bytesOutPerFrame)
         var framesLeft = totalFrames
         var byteIn = startPosition
         var byteOut = 0
         while (framesLeft > 0) {
             val frames = min(framesLeft, CHUNK_FRAMES)
             val sampleCount = frames * channels
-            if (isFloat) {
+            if (isFloatInput) {
                 for (i in 0 until sampleCount) {
                     scratch[i] = inputBuffer.getFloat(byteIn + i * 4)
                 }
@@ -208,7 +237,7 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
             )
             dsp.process(scratch, frames)
             framesRead += frames
-            if (isFloat) {
+            if (isFloatOutput) {
                 for (i in 0 until sampleCount) {
                     output.putFloat(byteOut + i * 4, scratch[i])
                 }
@@ -221,11 +250,11 @@ class EqualizerAudioProcessor : BaseAudioProcessor() {
                     output.putShort(byteOut + i * 2, value)
                 }
             }
-            byteIn += frames * bytesPerFrame
-            byteOut += frames * bytesPerFrame
+            byteIn += frames * bytesInPerFrame
+            byteOut += frames * bytesOutPerFrame
             framesLeft -= frames
         }
-        inputBuffer.position(startPosition + totalFrames * bytesPerFrame)
+        inputBuffer.position(startPosition + totalFrames * bytesInPerFrame)
         if (inputBuffer.hasRemaining()) {
             // Drop leftover bytes of an incomplete trailing frame.
             inputBuffer.position(inputBuffer.limit())
