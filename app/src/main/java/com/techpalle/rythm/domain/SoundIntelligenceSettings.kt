@@ -139,6 +139,8 @@ data class ParametricSettings(
     companion object {
         const val MAX_FILTER_COUNT = 10
         const val MIN_FILTER_COUNT = 10
+        /** Shared preview/sample-rate constant for graph and neutrality checks. */
+        const val PREVIEW_SAMPLE_RATE = 48_000
         const val HEADROOM_GRID_POINTS = 2048
         const val HEADROOM_MIN_DB = -24f
         const val PROFILE_PREAMP_MIN_DB = -24f

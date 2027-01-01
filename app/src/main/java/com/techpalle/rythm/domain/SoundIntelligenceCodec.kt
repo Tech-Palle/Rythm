@@ -80,7 +80,7 @@ data class SoundIntelligenceSettings(
             graphic.bassBoost <= 0.001f &&
             graphic.soundstageWidth <= 0.001f
     } else {
-        val headroom = computeAutoHeadroom(parametric, 48_000)
+        val headroom = computeAutoHeadroom(parametric, ParametricSettings.PREVIEW_SAMPLE_RATE)
         parametric.filters.none {
             it.enabled && (it.type == ParametricFilterType.NOTCH || kotlin.math.abs(it.gainDb) >= 0.001f)
         } && kotlin.math.abs(headroom.totalPreampDb) < 0.001f

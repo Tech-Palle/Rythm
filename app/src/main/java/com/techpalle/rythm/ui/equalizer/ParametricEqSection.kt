@@ -324,11 +324,13 @@ internal fun ParametricSection(
     val latestState by rememberUpdatedState(state)
     val initialHeadroom = remember {
         // Initial value only; later changes are computed off the main thread.
-        runCatching { computeAutoHeadroom(parametric, 48_000) }.getOrDefault(AutoHeadroom.NEUTRAL)
+        runCatching {
+            computeAutoHeadroom(parametric, ParametricSettings.PREVIEW_SAMPLE_RATE)
+        }.getOrDefault(AutoHeadroom.NEUTRAL)
     }
     val headroom by produceState(initialValue = initialHeadroom, parametric) {
         value = withContext(Dispatchers.Default) {
-            computeAutoHeadroom(parametric, 48_000)
+            computeAutoHeadroom(parametric, ParametricSettings.PREVIEW_SAMPLE_RATE)
         }
     }
     var advanced by remember { mutableStateOf(false) }
@@ -436,6 +438,9 @@ internal fun ParametricSection(
                     selectedFilter = editor.selectedFilter,
                     live = editor.dragging,
                     enabled = enabled,
+                    // Net curve = filters + headroom/preamp, so the graph shows
+                    // the same response the DSP renders (F-04).
+                    preampDb = headroom.totalPreampDb,
                     onSelect = { editor.selectedFilter = it },
                     onTap = { editor.selectedFilter = it },
                     onDragStart = { editor.dragStart(state, it) },
@@ -642,6 +647,16 @@ internal fun ParametricFullScreen(
     val addLabel = stringResource(R.string.si_add_filter)
     val resetLabel = stringResource(R.string.si_reset_parametric)
     val canAdd = displayFilters.size < ParametricSettings.MAX_FILTER_COUNT
+    val headroom by produceState(
+        initialValue = AutoHeadroom.NEUTRAL,
+        state.parametric,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                computeAutoHeadroom(state.parametric, ParametricSettings.PREVIEW_SAMPLE_RATE)
+            }.getOrDefault(AutoHeadroom.NEUTRAL)
+        }
+    }
 
     LaunchedEffect(displayFilters.size) {
         editor.clampSelection(displayFilters.size)
@@ -703,6 +718,7 @@ internal fun ParametricFullScreen(
                 palette = palette,
                 selectedFilter = if (safeFloating >= 0) safeFloating else editor.selectedFilter,
                 live = editor.dragging,
+                preampDb = headroom.totalPreampDb,
                 onSelect = { editor.selectedFilter = it },
                 onTap = { index ->
                     val filter = displayFilters.getOrNull(index)
@@ -1294,23 +1310,28 @@ private fun graphPlot(width: Float, height: Float, density: Density): GraphPlot 
     )
 }
 
-/** Cheap filter-only response (no preamp/headroom); point nodes sit on this curve. */
-private fun computeParametricResponse(
+/**
+ * Net response plotted by the parametric graph: enabled filters plus the
+ * headroom/preamp offset the DSP applies, so what the graph shows is what is
+ * heard (F-04). Point nodes still mark each filter's own gain setting.
+ */
+internal fun computeParametricResponse(
     filters: List<ParametricFilter>,
     out: FloatArray,
-    sampleRate: Int = 48_000,
+    sampleRate: Int = ParametricSettings.PREVIEW_SAMPLE_RATE,
+    preampDb: Float = 0f,
 ) {
     val n = out.size
     if (n <= 0) return
     if (n == 1) {
-        out[0] = 0f
+        out[0] = preampDb.coerceIn(-GRAPH_DB_RANGE, GRAPH_DB_RANGE)
         return
     }
     val last = (n - 1).toFloat()
     val ratio = ParametricFilter.MAX_FREQUENCY_HZ / ParametricFilter.MIN_FREQUENCY_HZ
     for (i in 0 until n) {
         val hz = ParametricFilter.MIN_FREQUENCY_HZ * ratio.pow(i.toFloat() / last)
-        val db = parametricFiltersResponseDb(filters, hz, sampleRate)
+        val db = parametricFiltersResponseDb(filters, hz, sampleRate) + preampDb
         out[i] = if (db.isFinite()) db.toFloat().coerceIn(-GRAPH_DB_RANGE, GRAPH_DB_RANGE) else 0f
     }
 }
@@ -1339,6 +1360,7 @@ private fun ParametricResponseGraph(
     onTap: ((Int) -> Unit)? = null,
     onTapEmpty: () -> Unit = {},
     onDragStart: (Int) -> Unit = {},
+    preampDb: Float = 0f,
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
@@ -1353,19 +1375,19 @@ private fun ParametricResponseGraph(
 
     // Static curve is computed in the frame the drag ends; during a live
     // gesture the curve is computed on a worker thread into a separate buffer.
-    val staticResponse = remember(filters, live) {
+    val staticResponse = remember(filters, live, preampDb) {
         if (live) {
             FloatArray(0)
         } else {
-            FloatArray(GRAPH_POINTS).also { computeParametricResponse(filters, it) }
+            FloatArray(GRAPH_POINTS).also { computeParametricResponse(filters, it, preampDb = preampDb) }
         }
     }
     val liveResponse = remember { FloatArray(GRAPH_POINTS) }
     var liveVersion by remember { mutableIntStateOf(0) }
-    LaunchedEffect(live, filters, liveResponse) {
+    LaunchedEffect(live, filters, liveResponse, preampDb) {
         if (!live) return@LaunchedEffect
         val out = withContext(Dispatchers.Default) {
-            FloatArray(GRAPH_POINTS).also { computeParametricResponse(filters, it) }
+            FloatArray(GRAPH_POINTS).also { computeParametricResponse(filters, it, preampDb = preampDb) }
         }
         out.copyInto(liveResponse)
         liveVersion++

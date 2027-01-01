@@ -92,7 +92,7 @@ class EqualizerDsp {
     )
 
     @Volatile
-    private var target: TargetParams = buildTarget(SoundIntelligenceSettings.DEFAULT, PREVIEW_SAMPLE_RATE.toInt())
+    private var target: TargetParams = buildTarget(SoundIntelligenceSettings.DEFAULT, PREVIEW_SAMPLE_RATE)
 
     /** Retained so frequency clamping and headroom can be recomputed on sample-rate changes. */
     @Volatile
@@ -187,7 +187,7 @@ class EqualizerDsp {
     /** Replaces the complete dual-mode sound intelligence settings. */
     fun setTarget(settings: SoundIntelligenceSettings) {
         currentSettings = settings.normalized()
-        target = buildTarget(currentSettings, if (configured) sampleRate else PREVIEW_SAMPLE_RATE.toInt())
+        target = buildTarget(currentSettings, if (configured) sampleRate else PREVIEW_SAMPLE_RATE)
     }
 
     private fun buildTarget(settings: SoundIntelligenceSettings, sampleRate: Int): TargetParams {
@@ -826,7 +826,7 @@ class EqualizerDsp {
 
         val BAND_FREQUENCIES: FloatArray = EqualizerSettings.BAND_FREQUENCIES.toFloatArray()
 
-        private const val PREVIEW_SAMPLE_RATE = 48_000f
+        private const val PREVIEW_SAMPLE_RATE = ParametricSettings.PREVIEW_SAMPLE_RATE
 
         /** Clamped centre frequency of a band for a given sample rate. */
         fun effectiveBandFrequency(band: Int, sampleRate: Int): Float {
@@ -857,7 +857,7 @@ class EqualizerDsp {
          */
         fun presetTrimDb(
             settings: EqualizerSettings,
-            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+            sampleRate: Int = PREVIEW_SAMPLE_RATE,
         ): Float {
             val clean = settings.normalized()
             if (clean.preset == EqPreset.FLAT || clean.preset == EqPreset.CUSTOM) return 0f
@@ -1039,7 +1039,7 @@ class EqualizerDsp {
         fun magnitudeResponseDb(
             settings: EqualizerSettings,
             frequency: Float,
-            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+            sampleRate: Int = PREVIEW_SAMPLE_RATE,
         ): Float {
             val clean = settings.normalized()
             val trim = presetTrimDb(clean, sampleRate)
@@ -1089,7 +1089,7 @@ class EqualizerDsp {
             pointCount: Int = 64,
             minHz: Float = 20f,
             maxHz: Float = 20_000f,
-            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+            sampleRate: Int = PREVIEW_SAMPLE_RATE,
         ): FloatArray {
             val count = pointCount.coerceAtLeast(2)
             val clean = settings.normalized()
@@ -1109,7 +1109,7 @@ class EqualizerDsp {
         fun soundIntelligenceResponseDb(
             settings: SoundIntelligenceSettings,
             frequency: Float,
-            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+            sampleRate: Int = PREVIEW_SAMPLE_RATE,
         ): Float {
             val clean = settings.normalized()
             val graphicDb = magnitudeResponseDb(clean.graphic, frequency, sampleRate)
@@ -1134,7 +1134,7 @@ class EqualizerDsp {
             pointCount: Int = 128,
             minHz: Float = 20f,
             maxHz: Float = 20_000f,
-            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+            sampleRate: Int = PREVIEW_SAMPLE_RATE,
         ): FloatArray {
             val count = pointCount.coerceAtLeast(2)
             val clean = settings.normalized()
@@ -1160,7 +1160,7 @@ class EqualizerDsp {
             pointCount: Int = 128,
             minHz: Float = 20f,
             maxHz: Float = 20_000f,
-            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+            sampleRate: Int = PREVIEW_SAMPLE_RATE,
         ): FloatArray {
             val count = pointCount.coerceAtLeast(2)
             val headroom = computeAutoHeadroom(settings, sampleRate)
