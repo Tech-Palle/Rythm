@@ -797,6 +797,7 @@ class EqualizerDsp {
                 mixedScratch[ch] = finalMixed
                 peak = max(peak, abs(finalMixed))
             }
+            // Pre-limiter hot signal (not output clipping: the limiter below catches it).
             if (peak > 1.0) ClipMonitor.noteClip()
 
             // Look-ahead peak limiter.

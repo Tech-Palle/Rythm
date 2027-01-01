@@ -445,7 +445,7 @@
     <string name="eq_bass_boost">Bass boost</string>
     <string name="eq_soundstage_width">Soundstage width</string>
     <string name="eq_preamp">Preamp</string>
-    <string name="eq_clipping">Clipping</string>
+    <string name="eq_clipping">Hot signal — limiter active</string>
     <string name="eq_limiter">Output limiter</string>
     <string name="eq_limiter_desc">Prevent digital clipping on boost</string>
     <string name="eq_always_on_limiter">Always-on limiter (EQ off)</string>
