@@ -34,6 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.RestartAlt
@@ -468,6 +470,25 @@ internal fun ParametricSection(
                 if (headroom.clipWarning) {
                     ClipWarning(palette)
                 }
+            }
+            // Profile Import/Export actions (restored from the pre-PR#54 UI).
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionChip(
+                    palette = palette,
+                    text = stringResource(R.string.si_import),
+                    icon = Icons.Filled.FileUpload,
+                    onClick = onImportClick,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                )
+                ActionChip(
+                    palette = palette,
+                    text = stringResource(R.string.si_export),
+                    icon = Icons.Filled.FileDownload,
+                    onClick = onExportClick,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
         ActionChip(
