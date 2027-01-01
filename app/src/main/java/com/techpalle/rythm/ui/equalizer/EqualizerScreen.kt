@@ -239,6 +239,7 @@ fun EqualizerScreen(
                                 palette = palette,
                                 state = state.graphic,
                                 enabled = state.enabled,
+                                showPresetGain = false,
                                 onResetClick = { confirmResetFlat = true },
                                 onSaveClick = { showSavePresetDialog = true },
                                 onEvent = onEvent,
@@ -550,10 +551,14 @@ private fun PresetsSection(
     palette: LibraryPalette,
     state: EqualizerSettings,
     enabled: Boolean,
+    showPresetGain: Boolean = true,
     onResetClick: () -> Unit,
     onSaveClick: () -> Unit,
     onEvent: (EqualizerEvent) -> Unit,
 ) {
+    val presetGainDb = remember(state.bands, state.preset) {
+        EqualizerDsp.presetTrimDb(state)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -580,6 +585,18 @@ private fun PresetsSection(
                             .background(palette.miniFill, RoundedCornerShape(6.dp))
                             .border(1.dp, palette.accent.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                if (showPresetGain && presetGainDb < -0.05f) {
+                    Text(
+                        text = stringResource(
+                            R.string.eq_preset_gain,
+                            String.format(java.util.Locale.US, "%.1f dB", presetGainDb),
+                        ),
+                        color = palette.secondaryText,
+                        fontFamily = SpaceMonoFamily,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
                     )
                 }
             }
