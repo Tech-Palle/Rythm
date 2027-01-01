@@ -43,7 +43,9 @@ data class ParametricFilter(
         const val MIN_GAIN_DB = -12f
         const val MAX_GAIN_DB = 12f
         const val MIN_Q = 0.1f
-        const val MAX_Q = 10f
+        // Raised from 10 so AutoEq narrow notches (NOTCH_DEFAULT_Q = 30) are
+        // preserved on import and manual Q up to 30 is accepted (F-09).
+        const val MAX_Q = 30f
         const val DEFAULT_Q = 1.41f
         const val NOTCH_DEFAULT_Q = 30f
         const val MAX_LABEL_CHARS = 48

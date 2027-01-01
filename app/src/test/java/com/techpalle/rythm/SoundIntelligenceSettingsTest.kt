@@ -126,6 +126,13 @@ class SoundIntelligenceSettingsTest {
         assertEquals(20f, ParametricFilter.normalizeFrequency(1f), 0.001f)
         assertEquals(20_000f, ParametricFilter.normalizeFrequency(50_000f), 0.001f)
         assertEquals(0.1f, ParametricFilter.normalizeQ(-2f), 0.001f)
+        // Q range is 0.1..30 so AutoEq notch Q=30 survives import unchanged (F-09).
+        assertEquals(30f, ParametricFilter.normalizeQ(30f), 0.001f)
+        assertEquals(30f, ParametricFilter.normalizeQ(99f), 0.001f)
+        assertEquals(30f, ParametricFilter.NOTCH_DEFAULT_Q, 0.001f)
+        val notch = ParametricFilter(true, ParametricFilterType.NOTCH, 1000f, 0f, 30f).normalized()
+        assertEquals(30f, notch.q, 0.001f)
+        assertEquals(30f, ParametricSettings(filters = listOf(notch)).normalized().filters[0].q, 0.001f)
         assertEquals(-12f, ParametricFilter.normalizeGain(-99f), 0.001f)
         assertEquals(12f, ParametricFilter.normalizeGain(99f), 0.001f)
 

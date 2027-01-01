@@ -509,7 +509,7 @@
     <string name="si_fullscreen">Open full screen parametric EQ</string>
     <string name="si_exit_fullscreen">Exit full screen</string>
     <string name="si_apply_filter">Apply Hz, dB and Q values</string>
-    <string name="si_filter_invalid_values">Use Hz 20–20,000, dB -12 to +12 and Q 0.1–10</string>
+    <string name="si_filter_invalid_values">Use Hz 20–20,000, dB -12 to +12 and Q 0.1–30</string>
     <string name="si_apply_filter_hint">Changes apply only when you tap the tick</string>
     <string name="si_close_filter_controls">Close filter controls</string>
     <string name="si_section_preamp">Preamp &amp; Limiter</string>
