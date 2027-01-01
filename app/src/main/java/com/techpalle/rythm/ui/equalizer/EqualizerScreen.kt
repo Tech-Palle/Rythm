@@ -230,6 +230,7 @@ fun EqualizerScreen(
                             ToneSection(
                                 palette = palette,
                                 state = state.graphic,
+                                alwaysOnLimiter = state.alwaysOnLimiter,
                                 enabled = state.enabled,
                                 onEvent = onEvent,
                             )
@@ -238,8 +239,14 @@ fun EqualizerScreen(
                                 palette = palette,
                                 state = state.graphic,
                                 enabled = state.enabled,
+                                showPresetGain = false,
                                 onResetClick = { confirmResetFlat = true },
-                                onSaveClick = { showSavePresetDialog = true },
+                                // Graphic presets edit the graphic bank; switch to
+                                // Graphic first so Save never edits the non-playing bank.
+                                onSaveClick = {
+                                    onEvent(EqualizerEvent.ModeChanged(EqMode.GRAPHIC))
+                                    showSavePresetDialog = true
+                                },
                                 onEvent = onEvent,
                             )
                             ParametricSection(
@@ -549,10 +556,14 @@ private fun PresetsSection(
     palette: LibraryPalette,
     state: EqualizerSettings,
     enabled: Boolean,
+    showPresetGain: Boolean = true,
     onResetClick: () -> Unit,
     onSaveClick: () -> Unit,
     onEvent: (EqualizerEvent) -> Unit,
 ) {
+    val presetGainDb = remember(state.bands, state.preset) {
+        EqualizerDsp.presetTrimDb(state)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -579,6 +590,18 @@ private fun PresetsSection(
                             .background(palette.miniFill, RoundedCornerShape(6.dp))
                             .border(1.dp, palette.accent.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                if (showPresetGain && presetGainDb < -0.05f) {
+                    Text(
+                        text = stringResource(
+                            R.string.eq_preset_gain,
+                            String.format(java.util.Locale.US, "%.1f dB", presetGainDb),
+                        ),
+                        color = palette.secondaryText,
+                        fontFamily = SpaceMonoFamily,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
                     )
                 }
             }
@@ -954,6 +977,7 @@ private fun BandFader(
 private fun ToneSection(
     palette: LibraryPalette,
     state: EqualizerSettings,
+    alwaysOnLimiter: Boolean,
     enabled: Boolean,
     onEvent: (EqualizerEvent) -> Unit,
 ) {
@@ -1028,6 +1052,16 @@ private fun ToneSection(
                 enabled = enabled,
                 onCheckedChange = { onEvent(EqualizerEvent.LimiterChanged(it)) },
             )
+            HorizontalDivider(thickness = 1.dp, color = palette.glassBorder.copy(alpha = 0.4f))
+            // Stays usable with the master switch off: that is when it matters.
+            LimiterRow(
+                palette = palette,
+                checked = alwaysOnLimiter,
+                enabled = true,
+                titleRes = R.string.eq_always_on_limiter,
+                descRes = R.string.eq_always_on_limiter_desc,
+                onCheckedChange = { onEvent(EqualizerEvent.AlwaysOnLimiterChanged(it)) },
+            )
         }
     }
 }
@@ -1101,6 +1135,8 @@ internal fun LimiterRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    @StringRes titleRes: Int = R.string.eq_limiter,
+    @StringRes descRes: Int = R.string.eq_limiter_desc,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -1115,7 +1151,7 @@ internal fun LimiterRow(
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.eq_limiter),
+                text = stringResource(titleRes),
                 color = palette.primaryText,
                 fontFamily = OutfitFamily,
                 fontWeight = FontWeight.SemiBold,
@@ -1123,7 +1159,7 @@ internal fun LimiterRow(
                 lineHeight = 22.sp,
             )
             Text(
-                text = stringResource(R.string.eq_limiter_desc),
+                text = stringResource(descRes),
                 color = palette.secondaryText,
                 fontFamily = OutfitFamily,
                 fontWeight = FontWeight.Normal,
@@ -1138,7 +1174,7 @@ internal fun LimiterRow(
             onCheckedChange = onCheckedChange,
             enabled = enabled,
             palette = palette,
-            contentDescription = stringResource(R.string.eq_limiter),
+            contentDescription = stringResource(titleRes),
         )
     }
 }

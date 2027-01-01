@@ -39,6 +39,7 @@ sealed interface EqualizerEvent {
     data class SoundstageChanged(val percent: Float) : EqualizerEvent
     data class PreampChanged(val db: Float) : EqualizerEvent
     data class LimiterChanged(val enabled: Boolean) : EqualizerEvent
+    data class AlwaysOnLimiterChanged(val enabled: Boolean) : EqualizerEvent
 
     // Sound Intelligence Stage 1
     data class ModeChanged(val mode: EqMode) : EqualizerEvent
@@ -163,10 +164,8 @@ class EqualizerViewModel(
             is EqualizerEvent.EnabledChanged -> current.withEnabled(event.enabled)
             is EqualizerEvent.BandChanged ->
                 current.withGraphic { it.withBand(event.index, event.db) }
-            is EqualizerEvent.PresetSelected ->
-                current.withGraphic { it.selectPreset(event.preset) }
-            EqualizerEvent.ResetFlat ->
-                current.withGraphic { it.resetFlat() }
+            is EqualizerEvent.PresetSelected -> selectPresetModeAware(current, event.preset)
+            EqualizerEvent.ResetFlat -> resetFlatModeAware(current)
             is EqualizerEvent.BassBoostChanged ->
                 current.withGraphic { it.withBassBoost(event.percent) }
             is EqualizerEvent.SoundstageChanged ->
@@ -175,6 +174,8 @@ class EqualizerViewModel(
                 current.withGraphic { it.withPreampDb(event.db) }
             is EqualizerEvent.LimiterChanged ->
                 current.withGraphic { it.withLimiterEnabled(event.enabled) }
+            is EqualizerEvent.AlwaysOnLimiterChanged ->
+                current.copy(alwaysOnLimiter = event.enabled)
             is EqualizerEvent.ModeChanged -> current.withMode(event.mode)
             is EqualizerEvent.AbBypassChanged -> current.withAbBypass(event.bypass)
             is EqualizerEvent.ParametricFilterChanged ->
@@ -189,12 +190,7 @@ class EqualizerViewModel(
                 current.withParametric { it.withUserPreamp(event.db) }
             is EqualizerEvent.AutoHeadroomChanged ->
                 current.withParametric { it.withAutoHeadroom(event.enabled) }
-            is EqualizerEvent.ProfileSelected -> {
-                val existing = current.importedProfiles.firstOrNull { it.name == event.name }
-                if (existing == null) current else {
-                    current.withParametric { existing.settings }.withMode(EqMode.PARAMETRIC)
-                }
-            }
+            is EqualizerEvent.ProfileSelected -> selectImportedProfile(current, event.name)
             EqualizerEvent.ProfileCleared ->
                 current.withParametric { it.withProfileAttribution(null, null) }
             is EqualizerEvent.ImportPreview,
@@ -269,13 +265,7 @@ class EqualizerViewModel(
             EqualizerEvent.ConfirmImport -> {
                 val profile = _importPreview.value?.profile ?: return true
                 _importPreview.value = null
-                val saved = current.importedProfiles.filterNot { it.name == profile.name } +
-                    listOf(profile)
-                val next = current
-                    .withParametric { profile.settings }
-                    .withMode(EqMode.PARAMETRIC)
-                    .copy(importedProfiles = saved.take(SoundIntelligenceSettings.MAX_IMPORTED_PROFILES))
-                    .normalized()
+                val next = applyImportedProfile(current, profile)
                 commit(next, current)
                 return true
             }
@@ -284,6 +274,10 @@ class EqualizerViewModel(
     }
 
     private fun commit(next: SoundIntelligenceSettings, current: SoundIntelligenceSettings) {
+        // NOTE: device-profile auto-resolution keeps the saved profile's own
+        // enabled flag; only the explicit import/select actions above turn the
+        // master switch on. Device assignment is not an explicit Apply.
+
         if (next != current) {
             editedLocally = true
             _settings.value = next
@@ -294,4 +288,67 @@ class EqualizerViewModel(
             sortPreferences.enqueueSoundIntelligenceSettings(next)
         }
     }
+}
+
+/**
+ * Explicit profile import: replaces the parametric bank, switches to Parametric
+ * mode and turns the master switch on so the imported profile is audible
+ * immediately (fixes the PR #54 regression where import left EQ bypassed).
+ */
+internal fun applyImportedProfile(
+    current: SoundIntelligenceSettings,
+    profile: ParametricProfile,
+): SoundIntelligenceSettings {
+    val saved = current.importedProfiles.filterNot { it.name == profile.name } +
+        listOf(profile)
+    val next = current
+        .withParametric { profile.settings }
+        .withMode(EqMode.PARAMETRIC)
+        .withEnabled(true)
+        .copy(importedProfiles = saved.take(SoundIntelligenceSettings.MAX_IMPORTED_PROFILES))
+        .normalized()
+    return next
+}
+
+/**
+ * Explicit selection of a saved imported profile: applies it, switches to
+ * Parametric mode and turns the master switch on.
+ */
+internal fun selectImportedProfile(
+    current: SoundIntelligenceSettings,
+    name: String,
+): SoundIntelligenceSettings {
+    val existing = current.importedProfiles.firstOrNull { it.name == name } ?: return current
+    return current
+        .withParametric { existing.settings }
+        .withMode(EqMode.PARAMETRIC)
+        .withEnabled(true)
+}
+
+/**
+ * Shared Presets row is shown in both modes but edits the graphic bank.
+ * In Parametric mode a preset tap first switches to Graphic (F-05) so the
+ * radio moves and the preset is audible instead of silently editing the
+ * non-playing bank. Graphic bands are never copied into parametric filters.
+ */
+internal fun selectPresetModeAware(
+    current: SoundIntelligenceSettings,
+    preset: EqPreset,
+): SoundIntelligenceSettings {
+    val base = if (current.activeMode == EqMode.PARAMETRIC) {
+        current.withMode(EqMode.GRAPHIC)
+    } else {
+        current
+    }
+    return base.withGraphic { it.selectPreset(preset) }
+}
+
+/** "Reset flat" in Parametric mode first switches to Graphic, then clears bands. */
+internal fun resetFlatModeAware(current: SoundIntelligenceSettings): SoundIntelligenceSettings {
+    val base = if (current.activeMode == EqMode.PARAMETRIC) {
+        current.withMode(EqMode.GRAPHIC)
+    } else {
+        current
+    }
+    return base.withGraphic { it.resetFlat() }
 }

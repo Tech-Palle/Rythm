@@ -1,8 +1,12 @@
 package com.techpalle.rythm
 
 import com.techpalle.rythm.domain.CrossfadeLogic
+import com.techpalle.rythm.domain.EqMode
 import com.techpalle.rythm.domain.EqualizerSettings
 import com.techpalle.rythm.domain.EqPreset
+import com.techpalle.rythm.domain.ParametricFilterType
+import com.techpalle.rythm.domain.ParametricSettings
+import com.techpalle.rythm.domain.SoundIntelligenceSettings
 import com.techpalle.rythm.playback.EqualizerDsp
 import kotlin.math.PI
 import kotlin.math.abs
@@ -531,6 +535,72 @@ class EqualizerDspTest {
         assertTrue(
             rms(withLimiter, 1, 0, 12_000, 24_000) <
                 rms(withoutLimiter, 1, 0, 12_000, 24_000),
+        )
+    }
+
+    @Test
+    fun `limiter ceiling has a resampler margin for non 48k streams`() {
+        val boosted = flat(limiter = true).withPreampDb(6f)
+        val at48 = render(boosted, sampleRate = 48_000, durationSec = 0.5) { _, t ->
+            floatArrayOf(sine(1_000.0, 0.6, t))
+        }
+        val at441 = render(boosted, sampleRate = 44_100, durationSec = 0.5) { _, t ->
+            floatArrayOf(sine(1_000.0, 0.6, t))
+        }
+        val peak48 = peak(at48, 2_000)
+        val peak441 = peak(at441, 2_000)
+        val expected48 = Math.pow(10.0, -1.0 / 20.0)
+        val expected441 = Math.pow(10.0, -2.5 / 20.0)
+        assertTrue("48k peak $peak48 not at -1 dBFS ceiling", peak48 <= expected48 + 0.002 && peak48 > expected48 - 0.05)
+        assertTrue("44.1k peak $peak441 not at -2.5 dBFS ceiling", peak441 <= expected441 + 0.002 && peak441 > expected441 - 0.05)
+        assertTrue("44.1k ceiling should be lower than 48k", peak441 < peak48 - 0.1)
+    }
+
+    @Test
+    fun `parametric filter type change is crossfaded without a click`() {
+        val fs = 48_000
+        val frames = fs
+        val filters = ParametricSettings.defaultFilters().mapIndexed { idx, f ->
+            if (idx == 0) {
+                f.copy(enabled = true, type = ParametricFilterType.PEAKING, frequencyHz = 1000f, gainDb = 12f, q = 4f)
+            } else {
+                f.copy(enabled = false)
+            }
+        }
+        val peaking = SoundIntelligenceSettings(
+            enabled = true,
+            activeMode = EqMode.PARAMETRIC,
+            parametric = ParametricSettings(filters = filters),
+        )
+        val notch = peaking.withParametric { p ->
+            p.withFilter(0) { f -> f.copy(type = ParametricFilterType.NOTCH, gainDb = 0f) }
+        }
+        val dsp = EqualizerDsp()
+        dsp.setTarget(peaking)
+        dsp.configure(fs, 1)
+        val out = FloatArray(frames)
+        val switchFrame = frames / 2
+        var frame = 0
+        val chunk = 256
+        var switched = false
+        while (frame < frames) {
+            if (!switched && frame >= switchFrame) {
+                dsp.setTarget(notch)
+                switched = true
+            }
+            val n = min(chunk, frames - frame)
+            val slice = FloatArray(n) { i -> sine(1_000.0, 0.5, (frame + i).toDouble() / fs) }
+            dsp.process(slice, n)
+            System.arraycopy(slice, 0, out, frame, n)
+            frame += n
+        }
+        val steadyBefore = maxAdjacentDelta(out, 1, 0, switchFrame - 12_000, switchFrame - 200)
+        val steadyAfter = maxAdjacentDelta(out, 1, 0, switchFrame + 8_000, switchFrame + 12_000)
+        val transition = maxAdjacentDelta(out, 1, 0, switchFrame - 200, switchFrame + 4_000)
+        assertTrue(out.all { it.isFinite() })
+        assertTrue(
+            "type change click: $transition vs steady $steadyBefore / $steadyAfter",
+            transition <= maxOf(steadyBefore, steadyAfter) * 2.0 + 0.02,
         )
     }
 

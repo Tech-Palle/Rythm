@@ -1,10 +1,12 @@
 package com.techpalle.rythm.playback
 
 /**
- * Lightweight full-scale detector for the Equalizer screen's "Clipping" flag.
+ * Lightweight hot-signal detector for the Equalizer screen's warning banner.
  * The audio thread sets a timestamp when the post-EQ signal exceeds full scale
- * (pre-limiter); the UI polls [isClipping] and the flag holds briefly so short
- * overs stay visible. Pure JVM so the hold time is unit-testable.
+ * BEFORE the look-ahead limiter (pre-limiter); the UI polls [isClipping] and
+ * the flag holds briefly so short overs stay visible. The banner says "Hot
+ * signal — limiter active" because the limiter protects the output and this is
+ * not a claim of output clipping. Pure JVM so the hold time is unit-testable.
  */
 object ClipMonitor {
     const val HOLD_MS = 1500L

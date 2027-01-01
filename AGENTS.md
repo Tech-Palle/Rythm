@@ -307,3 +307,29 @@ host used JBR 21 (`~/Library/Java/JavaVirtualMachines/jbr-21.0.11`) and
   `OutputSnapshot.primary` prefers an anticipated device, then any external
   output (not built-in speaker), then the first connected device. Route
   evidence is still never "verified".
+
+## Audio merge branch (2027-01-01, `merge/audio-best-of-both`)
+
+- Branched from `main` (`4f07440`, PR #54 UI) and ports the proven audio from
+  `fix/equalizer-audio-fixes` (`853aa12`) plus PR #54 wiring fixes. Not merged
+  to `main`; no PR.
+- `playback/EqualizerDsp.kt`: K-weighted BS.1770 loudness preset trim
+  (`presetLoudnessGainDb`, cap -6 dB via `capPresetTrimDb`), rate-aware
+  `baseCeiling()` (-1 dBFS at 48 kHz, -2.5 dBFS for other stream rates),
+  per-filter type-morph crossfade (~20 ms), always-on limiter via
+  `effectiveLimiterEnabled()`.
+- `domain/EqualizerSettings.kt`: Bass Boost softened to
+  `[5.5,5,3.5,2,0,0,0.5,1,1,0.5]`; `SoundIntelligenceSettings.kt`: shared
+  `ParametricSettings.PREVIEW_SAMPLE_RATE = 48_000`, `MAX_Q = 30f`.
+- `domain/SoundIntelligenceCodec.kt`: `alwaysOnLimiter` (default false),
+  `effectiveLimiterEnabled()`, `isBypassTarget()` (A/B stays in DSP; deliberate
+  deviation from `853aa12`).
+- `ui/equalizer`: restored Parametric Import/Export chips; import/profile
+  selection enables the EQ (device-profile auto-resolution keeps the saved
+  flag - documented deviation); Presets/Save/Reset switch to Graphic when in
+  Parametric; graph plots net response with headroom; always-on limiter row in
+  Graphic + Parametric Tone sections; clip wording "Hot signal - limiter
+  active".
+- Verified on device `6LVGKN75CQKBKVLV`; evidence in
+  `C:\Users\srinivas\Desktop\rythm-final\merge-report\` and
+  `work\merge_*` in the audit workspace. Full suite: 390 unit tests, lint 0 errors.

@@ -43,7 +43,9 @@ data class ParametricFilter(
         const val MIN_GAIN_DB = -12f
         const val MAX_GAIN_DB = 12f
         const val MIN_Q = 0.1f
-        const val MAX_Q = 10f
+        // Raised from 10 so AutoEq narrow notches (NOTCH_DEFAULT_Q = 30) are
+        // preserved on import and manual Q up to 30 is accepted (F-09).
+        const val MAX_Q = 30f
         const val DEFAULT_Q = 1.41f
         const val NOTCH_DEFAULT_Q = 30f
         const val MAX_LABEL_CHARS = 48
@@ -139,6 +141,8 @@ data class ParametricSettings(
     companion object {
         const val MAX_FILTER_COUNT = 10
         const val MIN_FILTER_COUNT = 10
+        /** Shared preview/sample-rate constant for graph and neutrality checks. */
+        const val PREVIEW_SAMPLE_RATE = 48_000
         const val HEADROOM_GRID_POINTS = 2048
         const val HEADROOM_MIN_DB = -24f
         const val PROFILE_PREAMP_MIN_DB = -24f

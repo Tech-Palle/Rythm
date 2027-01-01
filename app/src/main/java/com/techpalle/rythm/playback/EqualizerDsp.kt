@@ -92,7 +92,7 @@ class EqualizerDsp {
     )
 
     @Volatile
-    private var target: TargetParams = buildTarget(SoundIntelligenceSettings.DEFAULT, PREVIEW_SAMPLE_RATE.toInt())
+    private var target: TargetParams = buildTarget(SoundIntelligenceSettings.DEFAULT, PREVIEW_SAMPLE_RATE)
 
     /** Retained so frequency clamping and headroom can be recomputed on sample-rate changes. */
     @Volatile
@@ -133,6 +133,17 @@ class EqualizerDsp {
         Array(MAX_PARAM_FILTERS) { ParametricFilterType.PEAKING }
     private val paramEnabled = BooleanArray(MAX_PARAM_FILTERS)
     private val paramBlend = FloatArray(MAX_PARAM_FILTERS)
+    // Filter-type morph: when a filter's topology changes, the previous
+    // coefficients and filter state are kept and cross-faded out over ~20 ms
+    // so switching Peaking/Shelf/Notch cannot step the output (F-08).
+    private val prevParamB0 = DoubleArray(MAX_PARAM_FILTERS) { 1.0 }
+    private val prevParamB1 = DoubleArray(MAX_PARAM_FILTERS)
+    private val prevParamB2 = DoubleArray(MAX_PARAM_FILTERS)
+    private val prevParamA1 = DoubleArray(MAX_PARAM_FILTERS)
+    private val prevParamA2 = DoubleArray(MAX_PARAM_FILTERS)
+    private val paramTypeMorph = FloatArray(MAX_PARAM_FILTERS) { 1f }
+    private var prevParamZ1 = Array(1) { DoubleArray(MAX_PARAM_FILTERS) }
+    private var prevParamZ2 = Array(1) { DoubleArray(MAX_PARAM_FILTERS) }
     private var paramActiveCount = 0
     private val paramB0 = DoubleArray(MAX_PARAM_FILTERS) { 1.0 }
     private val paramB1 = DoubleArray(MAX_PARAM_FILTERS)
@@ -187,7 +198,7 @@ class EqualizerDsp {
     /** Replaces the complete dual-mode sound intelligence settings. */
     fun setTarget(settings: SoundIntelligenceSettings) {
         currentSettings = settings.normalized()
-        target = buildTarget(currentSettings, if (configured) sampleRate else PREVIEW_SAMPLE_RATE.toInt())
+        target = buildTarget(currentSettings, if (configured) sampleRate else PREVIEW_SAMPLE_RATE)
     }
 
     private fun buildTarget(settings: SoundIntelligenceSettings, sampleRate: Int): TargetParams {
@@ -208,7 +219,8 @@ class EqualizerDsp {
             gain[i] = f.gainDb
             q[i] = f.q
         }
-        val neutral = settings.isNeutral()
+        val limiterActive = settings.effectiveLimiterEnabled()
+        val neutral = settings.isNeutral() && !limiterActive
         val presetTrim = presetTrimDb(graphic, sampleRate)
         val abActive = settings.enabled && settings.abBypass && !neutral
         val abMatch = 10.0.pow((if (abActive) abMatchGainDb(settings, sampleRate) else 0f) / 20.0).toFloat()
@@ -227,8 +239,9 @@ class EqualizerDsp {
             preampLinear = 10.0.pow((graphic.preampDb + presetTrim) / 20.0).toFloat(),
             bassDb = EqualizerSettings.bassBoostDbFor(graphic.bassBoost),
             sideGain = EqualizerSettings.sideGainFor(graphic.soundstageWidth),
-            // Master switch off bypasses the limiter too (full bypass).
-            limiterEnabled = settings.enabled && graphic.limiterEnabled,
+            // EQ on: follows the limiter switch. EQ off: runs only when the
+            // optional always-on limiter is enabled.
+            limiterEnabled = limiterActive,
             paramCount = count,
             paramEnabled = enabled,
             paramTypes = types,
@@ -286,6 +299,7 @@ class EqualizerDsp {
         for (i in 0 until MAX_PARAM_FILTERS) {
             paramEnabled[i] = i < snapshot.paramCount && snapshot.paramEnabled[i]
             paramTypes[i] = if (i < snapshot.paramCount) snapshot.paramTypes[i] else ParametricFilterType.PEAKING
+            paramTypeMorph[i] = 1f
             paramBlend[i] = if (paramEnabled[i]) 1f else 0f
             val freqHz = if (i < snapshot.paramCount) snapshot.paramFreq[i] else 1000f
             val gainDb = if (i < snapshot.paramCount) snapshot.paramGain[i] else 0f
@@ -316,6 +330,8 @@ class EqualizerDsp {
         bassZ2 = DoubleArray(safeChannels)
         paramZ1 = Array(safeChannels) { DoubleArray(MAX_PARAM_FILTERS) }
         paramZ2 = Array(safeChannels) { DoubleArray(MAX_PARAM_FILTERS) }
+        prevParamZ1 = Array(safeChannels) { DoubleArray(MAX_PARAM_FILTERS) }
+        prevParamZ2 = Array(safeChannels) { DoubleArray(MAX_PARAM_FILTERS) }
         // Recompute headroom with the real stream sample rate and re-clamp frequencies.
         target = buildTarget(currentSettings, safeRate)
 
@@ -347,6 +363,8 @@ class EqualizerDsp {
             bassZ2[ch] = 0.0
             paramZ1[ch].fill(0.0)
             paramZ2[ch].fill(0.0)
+            prevParamZ1[ch].fill(0.0)
+            prevParamZ2[ch].fill(0.0)
             ringSamples[ch].fill(0.0)
         }
         ringGain.fill(1f)
@@ -444,8 +462,25 @@ class EqualizerDsp {
             val targetBlend = if (active) 1f else 0f
             paramBlend[i] += (targetBlend - paramBlend[i]) * bypassSmoothK
             if (abs(paramBlend[i] - targetBlend) < 0.0002f) paramBlend[i] = targetBlend
-            if (i < snapshot.paramCount) {
+            if (i < snapshot.paramCount && snapshot.paramTypes[i] != paramTypes[i]) {
+                // Topology change: freeze the old filter (coefficients + state)
+                // and cross-fade to the new one instead of stepping the output.
+                prevParamB0[i] = paramB0[i]
+                prevParamB1[i] = paramB1[i]
+                prevParamB2[i] = paramB2[i]
+                prevParamA1[i] = paramA1[i]
+                prevParamA2[i] = paramA2[i]
+                for (ch in 0 until channels) {
+                    prevParamZ1[ch][i] = paramZ1[ch][i]
+                    prevParamZ2[ch][i] = paramZ2[ch][i]
+                }
                 paramTypes[i] = snapshot.paramTypes[i]
+                paramTypeMorph[i] = 0f
+                recomputeParamFilter(i)
+            }
+            if (paramTypeMorph[i] < 1f) {
+                paramTypeMorph[i] += (1f - paramTypeMorph[i]) * bypassSmoothK
+                if (abs(paramTypeMorph[i] - 1f) < 0.0002f) paramTypeMorph[i] = 1f
             }
             val targetFreq = if (i < snapshot.paramCount) snapshot.paramFreq[i] else 1000f
             val targetGain = if (i < snapshot.paramCount) snapshot.paramGain[i] else 0f
@@ -566,10 +601,27 @@ class EqualizerDsp {
      * the sum guarantee when the two sample clocks are a few milliseconds
      * apart. Outside a fade the full ceiling is used.
      */
+    /**
+     * Sample ceiling for the active stream rate. AudioFlinger's primary output
+     * on the target device runs at [MIXER_RATE_HZ] (48 kHz) and resamples other
+     * rates AFTER this processor. A 44.1 -> 48 kHz resampler can overshoot the
+     * limited samples by about 1 dB, turning a -1 dBFS ceiling into 0 dBFS
+     * full-scale samples in the captured output. Streams at another rate get a
+     * small extra ceiling margin so the post-resample output cannot clip.
+     */
+    private fun baseCeiling(): Float {
+        val marginDb = if (sampleRate != 0 && sampleRate != MIXER_RATE_HZ) {
+            RESAMPLED_CEILING_MARGIN_DB
+        } else {
+            0f
+        }
+        return 10.0.pow((LIMITER_CEILING_DB - marginDb) / 20.0).toFloat()
+    }
+
     private fun updateLimiterCeiling() {
         val fade = crossfadeFade
         if (fade.role == FadeRole.NONE || fade.durationUs <= 0L) {
-            appliedCeiling = LIMITER_CEILING
+            appliedCeiling = baseCeiling()
             return
         }
         val raw = (streamPositionUs - fade.startPositionUs).toDouble() /
@@ -588,7 +640,8 @@ class EqualizerDsp {
         }
         val denom = self + CROSSFADE_OTHER_MARGIN * other
         val share = if (denom > 1e-9) self / denom else 0.0
-        appliedCeiling = (LIMITER_CEILING * share).toFloat().coerceIn(0f, LIMITER_CEILING)
+        val base = baseCeiling()
+        appliedCeiling = (base * share).toFloat().coerceIn(0f, base)
     }
 
     private fun recomputeCoefficients(force: Boolean) {
@@ -698,11 +751,24 @@ class EqualizerDsp {
                     val y = paramB0[p] * x + pz1[p]
                     pz1[p] = paramB1[p] * x - paramA1[p] * y + pz2[p]
                     pz2[p] = paramB2[p] * x - paramA2[p] * y
+                    val morph = paramTypeMorph[p].toDouble()
+                    val filtered = if (morph >= 1.0) {
+                        y
+                    } else {
+                        // Run the frozen previous topology alongside and
+                        // cross-fade its output out over ~20 ms.
+                        val oldZ1 = prevParamZ1[ch]
+                        val oldZ2 = prevParamZ2[ch]
+                        val oldY = prevParamB0[p] * x + oldZ1[p]
+                        oldZ1[p] = prevParamB1[p] * x - prevParamA1[p] * oldY + oldZ2[p]
+                        oldZ2[p] = prevParamB2[p] * x - prevParamA2[p] * oldY
+                        oldY + (y - oldY) * morph
+                    }
                     // Filter state always runs (warm bypass); blend decides how
                     // much of this filter reaches the signal, so enable/disable
                     // is as smooth as mode and master bypass.
                     val blend = paramBlend[p].toDouble()
-                    paramValue = if (blend >= 1.0) y else x + (y - x) * blend
+                    paramValue = if (blend >= 1.0) filtered else x + (filtered - x) * blend
                 }
                 parametricScratch[ch] = paramValue
             }
@@ -731,6 +797,7 @@ class EqualizerDsp {
                 mixedScratch[ch] = finalMixed
                 peak = max(peak, abs(finalMixed))
             }
+            // Pre-limiter hot signal (not output clipping: the limiter below catches it).
             if (peak > 1.0) ClipMonitor.noteClip()
 
             // Look-ahead peak limiter.
@@ -788,6 +855,12 @@ class EqualizerDsp {
         const val BASS_SHELF_SLOPE = 0.8f
         const val LIMITER_CEILING_DB = EqualizerSettings.LIMITER_CEILING_DB
         val LIMITER_CEILING: Float = 10.0.pow(LIMITER_CEILING_DB / 20.0).toFloat()
+        /** AudioFlinger primary output rate on the target device (measured). */
+        const val MIXER_RATE_HZ = 48_000
+        /** Extra ceiling margin for streams the mixer resamples (44.1/96 kHz). */
+        const val RESAMPLED_CEILING_MARGIN_DB = 1.5f
+        /** Maximum automatic attenuation the preset loudness trim may apply. */
+        const val PRESET_MAX_AUTO_CUT_DB = 6.0f
         const val LIMITER_LOOKAHEAD_SEC = 0.002f
         const val LIMITER_ATTACK_SEC = 0.0005f
         const val LIMITER_RELEASE_SEC = 0.12f
@@ -800,7 +873,7 @@ class EqualizerDsp {
 
         val BAND_FREQUENCIES: FloatArray = EqualizerSettings.BAND_FREQUENCIES.toFloatArray()
 
-        private const val PREVIEW_SAMPLE_RATE = 48_000f
+        private const val PREVIEW_SAMPLE_RATE = ParametricSettings.PREVIEW_SAMPLE_RATE
 
         /** Clamped centre frequency of a band for a given sample rate. */
         fun effectiveBandFrequency(band: Int, sampleRate: Int): Float {
@@ -815,45 +888,120 @@ class EqualizerDsp {
          * frequency-response preview and by tests.
          */
         /**
-         * Automatic peak-normalisation trim in dB for named non-flat presets.
-         * The trim includes the preset bands and the current bass-boost low
-         * shelf, and is never positive (it only attenuates so the shaped
-         * response peaks at 0 dBFS). FLAT and CUSTOM return 0 dB so user-made
-         * curves keep their exact requested gain; the clipping flag and
-         * optional limiter cover those.
+         * Automatic loudness trim in dB for named non-flat presets.
+         *
+         * Matches K-weighted (BS.1770 stage-1 shelf + stage-2 high-pass)
+         * loudness of the preset BAND curve to Flat for a pink-noise reference.
+         * Pink noise has an approximately 1/f power spectral density; on a
+         * log-frequency grid the 1/f PSD times df (~ f * dlogf) is constant, so
+         * the loudness gain is the K-weighted mean-square ratio of |H_eq|^2.
+         *
+         * The bass-boost shelf is deliberately excluded: the trim follows the
+         * preset curve only and never the user's bass-slider value. Automatic
+         * attenuation is capped at [PRESET_MAX_AUTO_CUT_DB]; residual peaks are
+         * left to the limiter. FLAT and CUSTOM return 0 dB so user curves keep
+         * their exact requested gain.
          */
         fun presetTrimDb(
             settings: EqualizerSettings,
-            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+            sampleRate: Int = PREVIEW_SAMPLE_RATE,
         ): Float {
             val clean = settings.normalized()
             if (clean.preset == EqPreset.FLAT || clean.preset == EqPreset.CUSTOM) return 0f
+            val gainDb = presetLoudnessGainDb(clean, sampleRate)
+            return capPresetTrimDb((-gainDb).toFloat())
+        }
+
+        /** Caps automatic attenuation at 6 dB; make-up (positive) trim passes. */
+        fun capPresetTrimDb(rawTrimDb: Float): Float =
+            max(-PRESET_MAX_AUTO_CUT_DB, rawTrimDb)
+
+        /**
+         * K-weighted loudness gain of the preset's ten-band curve relative to
+         * unity for a pink-noise reference, in dB. The bass shelf, preamp and
+         * any user gain are excluded so this describes the preset curve itself.
+         */
+        fun presetLoudnessGainDb(clean: EqualizerSettings, sampleRate: Int): Double {
             val fs = sampleRate.coerceAtLeast(8_000).toDouble()
             val maxF = min(20_000.0, fs * NYQUIST_FRACTION * 0.998)
-            if (maxF <= 21.0) return 0f
-            var maxDb = 0.0
-            val points = 1024
+            if (maxF <= 21.0) return 0.0
+            val k = kWeightingCoefficients(fs)
+            val points = 512
+            var weightedEqPower = 0.0
+            var weightedUnityPower = 0.0
             for (i in 0..points) {
                 val t = i.toDouble() / points.toDouble()
                 val f = 20.0 * (maxF / 20.0).pow(t)
-                val db = rawGraphicMagnitudeDb(clean, f, fs)
-                if (db > maxDb) maxDb = db
+                val w = 2.0 * PI * f / fs
+                val cosW = cos(w)
+                val sinW = sin(w)
+                val cos2W = cos(2.0 * w)
+                val sin2W = sin(2.0 * w)
+                val eqMagnitude = graphicBandsLinearMagnitude(clean, cosW, sinW, cos2W, sin2W, f, fs)
+                val shelfMagnitude = biquadMagnitude(
+                    k.shelf[0], k.shelf[1], k.shelf[2], k.shelf[3], k.shelf[4], k.shelf[5],
+                    cosW, sinW, cos2W, sin2W,
+                )
+                val highPassMagnitude = biquadMagnitude(
+                    k.highPass[0], k.highPass[1], k.highPass[2], k.highPass[3], k.highPass[4], k.highPass[5],
+                    cosW, sinW, cos2W, sin2W,
+                )
+                val kPower = (shelfMagnitude * highPassMagnitude).let { it * it }
+                weightedEqPower += kPower * eqMagnitude * eqMagnitude
+                weightedUnityPower += kPower
             }
-            if (maxDb <= 0.001) return 0f
-            // Small margin keeps the grid peak below 0 dBFS on real signals.
-            return (-(maxDb + 0.02)).toFloat()
+            if (weightedUnityPower <= 0.0) return 0.0
+            return 10.0 * log10(weightedEqPower / weightedUnityPower)
         }
 
-        /** Wet graphic response (bands + bass shelf) in dB, excluding any preset trim. */
-        private fun rawGraphicMagnitudeDb(clean: EqualizerSettings, frequency: Double, fs: Double): Double {
-            val f = frequency.coerceIn(1.0, 20_000.0)
-            val w = 2.0 * PI * f / fs
-            val cosW = cos(w)
-            val sinW = sin(w)
-            val cos2W = cos(2.0 * w)
-            val sin2W = sin(2.0 * w)
-            var magnitude = 1.0
+        /** Six raw RBJ coefficients per K-weighting stage (b0,b1,b2,a0,a1,a2). */
+        private class KWeighting(val shelf: DoubleArray, val highPass: DoubleArray)
 
+        /** BS.1770 K-weighting: +4 dB high shelf at ~1682 Hz, Q 0.707, then a ~38 Hz high-pass Q 0.5. */
+        private fun kWeightingCoefficients(fs: Double): KWeighting {
+            // Stage 1: high shelf, gain +4 dB.
+            val shelfGain = 4.0
+            val a = 10.0.pow(shelfGain / 40.0)
+            val w0s = 2.0 * PI * 1681.97445 / fs
+            val cosS = cos(w0s)
+            val sinS = sin(w0s)
+            val alphaS = sinS / (2.0 * 0.707175237)
+            val rootA = sqrt(a)
+            val shelf = doubleArrayOf(
+                a * ((a + 1.0) + (a - 1.0) * cosS + 2.0 * rootA * alphaS),
+                -2.0 * a * ((a - 1.0) + (a + 1.0) * cosS),
+                a * ((a + 1.0) + (a - 1.0) * cosS - 2.0 * rootA * alphaS),
+                (a + 1.0) - (a - 1.0) * cosS + 2.0 * rootA * alphaS,
+                2.0 * ((a - 1.0) - (a + 1.0) * cosS),
+                (a + 1.0) - (a - 1.0) * cosS - 2.0 * rootA * alphaS,
+            )
+            // Stage 2: high-pass.
+            val w0h = 2.0 * PI * 38.13547 / fs
+            val cosH = cos(w0h)
+            val sinH = sin(w0h)
+            val alphaH = sinH / (2.0 * 0.5)
+            val highPass = doubleArrayOf(
+                (1.0 + cosH) / 2.0,
+                -(1.0 + cosH),
+                (1.0 + cosH) / 2.0,
+                1.0 + alphaH,
+                -2.0 * cosH,
+                1.0 - alphaH,
+            )
+            return KWeighting(shelf, highPass)
+        }
+
+        /** Product of the ten peaking-band magnitudes (no bass shelf, no trim). */
+        private fun graphicBandsLinearMagnitude(
+            clean: EqualizerSettings,
+            cosW: Double,
+            sinW: Double,
+            cos2W: Double,
+            sin2W: Double,
+            frequency: Double,
+            fs: Double,
+        ): Double {
+            var magnitude = 1.0
             for (i in 0 until BAND_COUNT) {
                 val gainDb = clean.bands.getOrElse(i) { 0f }
                 if (abs(gainDb) < 0.001f) continue
@@ -869,6 +1017,18 @@ class EqualizerDsp {
                 val a2 = 1.0 - alpha / a
                 magnitude *= biquadMagnitude(b0, b1, b2, a0, a1, a2, cosW, sinW, cos2W, sin2W)
             }
+            return magnitude
+        }
+
+        /** Wet graphic response (bands + bass shelf) in dB, excluding any preset trim. */
+        private fun rawGraphicMagnitudeDb(clean: EqualizerSettings, frequency: Double, fs: Double): Double {
+            val f = frequency.coerceIn(1.0, 20_000.0)
+            val w = 2.0 * PI * f / fs
+            val cosW = cos(w)
+            val sinW = sin(w)
+            val cos2W = cos(2.0 * w)
+            val sin2W = sin(2.0 * w)
+            var magnitude = graphicBandsLinearMagnitude(clean, cosW, sinW, cos2W, sin2W, f, fs)
 
             val bassDb = EqualizerSettings.bassBoostDbFor(clean.bassBoost)
             if (bassDb > 0.001f) {
@@ -926,7 +1086,7 @@ class EqualizerDsp {
         fun magnitudeResponseDb(
             settings: EqualizerSettings,
             frequency: Float,
-            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+            sampleRate: Int = PREVIEW_SAMPLE_RATE,
         ): Float {
             val clean = settings.normalized()
             val trim = presetTrimDb(clean, sampleRate)
@@ -976,7 +1136,7 @@ class EqualizerDsp {
             pointCount: Int = 64,
             minHz: Float = 20f,
             maxHz: Float = 20_000f,
-            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+            sampleRate: Int = PREVIEW_SAMPLE_RATE,
         ): FloatArray {
             val count = pointCount.coerceAtLeast(2)
             val clean = settings.normalized()
@@ -996,7 +1156,7 @@ class EqualizerDsp {
         fun soundIntelligenceResponseDb(
             settings: SoundIntelligenceSettings,
             frequency: Float,
-            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+            sampleRate: Int = PREVIEW_SAMPLE_RATE,
         ): Float {
             val clean = settings.normalized()
             val graphicDb = magnitudeResponseDb(clean.graphic, frequency, sampleRate)
@@ -1021,7 +1181,7 @@ class EqualizerDsp {
             pointCount: Int = 128,
             minHz: Float = 20f,
             maxHz: Float = 20_000f,
-            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+            sampleRate: Int = PREVIEW_SAMPLE_RATE,
         ): FloatArray {
             val count = pointCount.coerceAtLeast(2)
             val clean = settings.normalized()
@@ -1047,7 +1207,7 @@ class EqualizerDsp {
             pointCount: Int = 128,
             minHz: Float = 20f,
             maxHz: Float = 20_000f,
-            sampleRate: Int = PREVIEW_SAMPLE_RATE.toInt(),
+            sampleRate: Int = PREVIEW_SAMPLE_RATE,
         ): FloatArray {
             val count = pointCount.coerceAtLeast(2)
             val headroom = computeAutoHeadroom(settings, sampleRate)
