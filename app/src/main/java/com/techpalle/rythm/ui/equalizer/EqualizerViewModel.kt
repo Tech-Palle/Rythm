@@ -192,12 +192,7 @@ class EqualizerViewModel(
                 current.withParametric { it.withUserPreamp(event.db) }
             is EqualizerEvent.AutoHeadroomChanged ->
                 current.withParametric { it.withAutoHeadroom(event.enabled) }
-            is EqualizerEvent.ProfileSelected -> {
-                val existing = current.importedProfiles.firstOrNull { it.name == event.name }
-                if (existing == null) current else {
-                    current.withParametric { existing.settings }.withMode(EqMode.PARAMETRIC)
-                }
-            }
+            is EqualizerEvent.ProfileSelected -> selectImportedProfile(current, event.name)
             EqualizerEvent.ProfileCleared ->
                 current.withParametric { it.withProfileAttribution(null, null) }
             is EqualizerEvent.ImportPreview,
@@ -272,13 +267,7 @@ class EqualizerViewModel(
             EqualizerEvent.ConfirmImport -> {
                 val profile = _importPreview.value?.profile ?: return true
                 _importPreview.value = null
-                val saved = current.importedProfiles.filterNot { it.name == profile.name } +
-                    listOf(profile)
-                val next = current
-                    .withParametric { profile.settings }
-                    .withMode(EqMode.PARAMETRIC)
-                    .copy(importedProfiles = saved.take(SoundIntelligenceSettings.MAX_IMPORTED_PROFILES))
-                    .normalized()
+                val next = applyImportedProfile(current, profile)
                 commit(next, current)
                 return true
             }
@@ -287,6 +276,10 @@ class EqualizerViewModel(
     }
 
     private fun commit(next: SoundIntelligenceSettings, current: SoundIntelligenceSettings) {
+        // NOTE: device-profile auto-resolution keeps the saved profile's own
+        // enabled flag; only the explicit import/select actions above turn the
+        // master switch on. Device assignment is not an explicit Apply.
+
         if (next != current) {
             editedLocally = true
             _settings.value = next
@@ -297,4 +290,39 @@ class EqualizerViewModel(
             sortPreferences.enqueueSoundIntelligenceSettings(next)
         }
     }
+}
+
+/**
+ * Explicit profile import: replaces the parametric bank, switches to Parametric
+ * mode and turns the master switch on so the imported profile is audible
+ * immediately (fixes the PR #54 regression where import left EQ bypassed).
+ */
+internal fun applyImportedProfile(
+    current: SoundIntelligenceSettings,
+    profile: ParametricProfile,
+): SoundIntelligenceSettings {
+    val saved = current.importedProfiles.filterNot { it.name == profile.name } +
+        listOf(profile)
+    val next = current
+        .withParametric { profile.settings }
+        .withMode(EqMode.PARAMETRIC)
+        .withEnabled(true)
+        .copy(importedProfiles = saved.take(SoundIntelligenceSettings.MAX_IMPORTED_PROFILES))
+        .normalized()
+    return next
+}
+
+/**
+ * Explicit selection of a saved imported profile: applies it, switches to
+ * Parametric mode and turns the master switch on.
+ */
+internal fun selectImportedProfile(
+    current: SoundIntelligenceSettings,
+    name: String,
+): SoundIntelligenceSettings {
+    val existing = current.importedProfiles.firstOrNull { it.name == name } ?: return current
+    return current
+        .withParametric { existing.settings }
+        .withMode(EqMode.PARAMETRIC)
+        .withEnabled(true)
 }
