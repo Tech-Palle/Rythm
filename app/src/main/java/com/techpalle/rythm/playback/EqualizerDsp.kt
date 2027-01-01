@@ -133,6 +133,17 @@ class EqualizerDsp {
         Array(MAX_PARAM_FILTERS) { ParametricFilterType.PEAKING }
     private val paramEnabled = BooleanArray(MAX_PARAM_FILTERS)
     private val paramBlend = FloatArray(MAX_PARAM_FILTERS)
+    // Filter-type morph: when a filter's topology changes, the previous
+    // coefficients and filter state are kept and cross-faded out over ~20 ms
+    // so switching Peaking/Shelf/Notch cannot step the output (F-08).
+    private val prevParamB0 = DoubleArray(MAX_PARAM_FILTERS) { 1.0 }
+    private val prevParamB1 = DoubleArray(MAX_PARAM_FILTERS)
+    private val prevParamB2 = DoubleArray(MAX_PARAM_FILTERS)
+    private val prevParamA1 = DoubleArray(MAX_PARAM_FILTERS)
+    private val prevParamA2 = DoubleArray(MAX_PARAM_FILTERS)
+    private val paramTypeMorph = FloatArray(MAX_PARAM_FILTERS) { 1f }
+    private var prevParamZ1 = Array(1) { DoubleArray(MAX_PARAM_FILTERS) }
+    private var prevParamZ2 = Array(1) { DoubleArray(MAX_PARAM_FILTERS) }
     private var paramActiveCount = 0
     private val paramB0 = DoubleArray(MAX_PARAM_FILTERS) { 1.0 }
     private val paramB1 = DoubleArray(MAX_PARAM_FILTERS)
@@ -288,6 +299,7 @@ class EqualizerDsp {
         for (i in 0 until MAX_PARAM_FILTERS) {
             paramEnabled[i] = i < snapshot.paramCount && snapshot.paramEnabled[i]
             paramTypes[i] = if (i < snapshot.paramCount) snapshot.paramTypes[i] else ParametricFilterType.PEAKING
+            paramTypeMorph[i] = 1f
             paramBlend[i] = if (paramEnabled[i]) 1f else 0f
             val freqHz = if (i < snapshot.paramCount) snapshot.paramFreq[i] else 1000f
             val gainDb = if (i < snapshot.paramCount) snapshot.paramGain[i] else 0f
@@ -318,6 +330,8 @@ class EqualizerDsp {
         bassZ2 = DoubleArray(safeChannels)
         paramZ1 = Array(safeChannels) { DoubleArray(MAX_PARAM_FILTERS) }
         paramZ2 = Array(safeChannels) { DoubleArray(MAX_PARAM_FILTERS) }
+        prevParamZ1 = Array(safeChannels) { DoubleArray(MAX_PARAM_FILTERS) }
+        prevParamZ2 = Array(safeChannels) { DoubleArray(MAX_PARAM_FILTERS) }
         // Recompute headroom with the real stream sample rate and re-clamp frequencies.
         target = buildTarget(currentSettings, safeRate)
 
@@ -349,6 +363,8 @@ class EqualizerDsp {
             bassZ2[ch] = 0.0
             paramZ1[ch].fill(0.0)
             paramZ2[ch].fill(0.0)
+            prevParamZ1[ch].fill(0.0)
+            prevParamZ2[ch].fill(0.0)
             ringSamples[ch].fill(0.0)
         }
         ringGain.fill(1f)
@@ -446,8 +462,25 @@ class EqualizerDsp {
             val targetBlend = if (active) 1f else 0f
             paramBlend[i] += (targetBlend - paramBlend[i]) * bypassSmoothK
             if (abs(paramBlend[i] - targetBlend) < 0.0002f) paramBlend[i] = targetBlend
-            if (i < snapshot.paramCount) {
+            if (i < snapshot.paramCount && snapshot.paramTypes[i] != paramTypes[i]) {
+                // Topology change: freeze the old filter (coefficients + state)
+                // and cross-fade to the new one instead of stepping the output.
+                prevParamB0[i] = paramB0[i]
+                prevParamB1[i] = paramB1[i]
+                prevParamB2[i] = paramB2[i]
+                prevParamA1[i] = paramA1[i]
+                prevParamA2[i] = paramA2[i]
+                for (ch in 0 until channels) {
+                    prevParamZ1[ch][i] = paramZ1[ch][i]
+                    prevParamZ2[ch][i] = paramZ2[ch][i]
+                }
                 paramTypes[i] = snapshot.paramTypes[i]
+                paramTypeMorph[i] = 0f
+                recomputeParamFilter(i)
+            }
+            if (paramTypeMorph[i] < 1f) {
+                paramTypeMorph[i] += (1f - paramTypeMorph[i]) * bypassSmoothK
+                if (abs(paramTypeMorph[i] - 1f) < 0.0002f) paramTypeMorph[i] = 1f
             }
             val targetFreq = if (i < snapshot.paramCount) snapshot.paramFreq[i] else 1000f
             val targetGain = if (i < snapshot.paramCount) snapshot.paramGain[i] else 0f
@@ -718,11 +751,24 @@ class EqualizerDsp {
                     val y = paramB0[p] * x + pz1[p]
                     pz1[p] = paramB1[p] * x - paramA1[p] * y + pz2[p]
                     pz2[p] = paramB2[p] * x - paramA2[p] * y
+                    val morph = paramTypeMorph[p].toDouble()
+                    val filtered = if (morph >= 1.0) {
+                        y
+                    } else {
+                        // Run the frozen previous topology alongside and
+                        // cross-fade its output out over ~20 ms.
+                        val oldZ1 = prevParamZ1[ch]
+                        val oldZ2 = prevParamZ2[ch]
+                        val oldY = prevParamB0[p] * x + oldZ1[p]
+                        oldZ1[p] = prevParamB1[p] * x - prevParamA1[p] * oldY + oldZ2[p]
+                        oldZ2[p] = prevParamB2[p] * x - prevParamA2[p] * oldY
+                        oldY + (y - oldY) * morph
+                    }
                     // Filter state always runs (warm bypass); blend decides how
                     // much of this filter reaches the signal, so enable/disable
                     // is as smooth as mode and master bypass.
                     val blend = paramBlend[p].toDouble()
-                    paramValue = if (blend >= 1.0) y else x + (y - x) * blend
+                    paramValue = if (blend >= 1.0) filtered else x + (filtered - x) * blend
                 }
                 parametricScratch[ch] = paramValue
             }
