@@ -4,6 +4,7 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import com.techpalle.rythm.domain.EqualizerSettings
+import com.techpalle.rythm.domain.SoundIntelligenceSettings
 import com.techpalle.rythm.playback.EqualizerAudioProcessor
 import com.techpalle.rythm.playback.EqualizerDsp
 import java.nio.ByteBuffer
@@ -172,8 +173,10 @@ class EqualizerAudioProcessorTest {
             sine(1_000.0, 0.92, f, 44_100)
         }
         val outPeak = peak(out)
-        assertTrue("limiter peak $outPeak above ceiling", outPeak <= EqualizerDsp.LIMITER_CEILING + 0.003)
-        assertTrue("limiter did not engage: $outPeak", outPeak > EqualizerDsp.LIMITER_CEILING - 0.02)
+        // 44.1 kHz gets the rate-aware resampler margin (-1.0 - 1.5 dBFS).
+        val ceiling441 = Math.pow(10.0, (EqualizerDsp.LIMITER_CEILING_DB - EqualizerDsp.RESAMPLED_CEILING_MARGIN_DB) / 20.0)
+        assertTrue("limiter peak $outPeak above ceiling $ceiling441", outPeak <= ceiling441 + 0.003)
+        assertTrue("limiter did not engage: $outPeak", outPeak > ceiling441 - 0.02)
         assertTrue(out.all { it.isFinite() })
     }
 
@@ -242,6 +245,34 @@ class EqualizerAudioProcessorTest {
             assertEquals(1.5f, copy.float, 0f)
             assertEquals(-1.5f, copy.float, 0f)
         }
+    }
+
+    @Test
+    fun `always-on limiter protects hot float input while master eq is off`() {
+        val format = AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT)
+        val frames = 512
+        fun run(settings: SoundIntelligenceSettings): FloatArray {
+            val processor = EqualizerAudioProcessor()
+            processor.updateSettings(settings)
+            processor.configure(format)
+            processor.flush()
+            processor.queueInput(encode(format, frames) { _, ch -> if (ch == 0) 1.4f else -1.4f })
+            val out = processor.getOutput()
+            return decode(format, out.remaining(), out)
+        }
+        val off = SoundIntelligenceSettings(
+            enabled = false,
+            graphic = flat(limiter = true),
+        )
+        val bypass = run(off)
+        assertTrue("raw bypass must pass 1.4 through, got ${bypass.maxOf { abs(it) }}", bypass.maxOf { abs(it) } > 1.39f)
+        val limited = run(off.copy(alwaysOnLimiter = true))
+        val limitedPeak = limited.maxOf { abs(it) }
+        assertTrue(
+            "always-on limiter must hold the ceiling, got $limitedPeak",
+            limitedPeak <= EqualizerDsp.LIMITER_CEILING + 0.01f,
+        )
+        assertTrue("always-on limiter did not engage: $limitedPeak", limitedPeak > 0.5f)
     }
 
     @Test

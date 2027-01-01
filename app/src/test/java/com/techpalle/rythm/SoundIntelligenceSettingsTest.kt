@@ -259,4 +259,40 @@ class SoundIntelligenceSettingsTest {
         assertEquals(0f, abs(notchA.b0 - notchB.b0), 1e-7f)
         assertNotNull(BiquadCoefficients.IDENTITY)
     }
+
+    @Test
+    fun `always-on limiter defaults off and keeps the bypass contract`() {
+        val defaults = SoundIntelligenceSettings.DEFAULT
+        assertFalse(defaults.alwaysOnLimiter)
+        // Master off + always-on off: raw bypass, limiter does not run.
+        val off = SoundIntelligenceSettings(
+            enabled = false,
+            graphic = EqualizerSettings(limiterEnabled = true),
+        )
+        assertTrue(off.isBypassTarget())
+        assertFalse(off.effectiveLimiterEnabled())
+        // Master off + always-on on: limiter runs on the dry signal.
+        val safe = off.copy(alwaysOnLimiter = true)
+        assertTrue(safe.effectiveLimiterEnabled())
+        assertFalse(safe.isBypassTarget())
+        // Limiter switch off always disables the limiter.
+        val switchOff = safe.withGraphic { it.withLimiterEnabled(false) }
+        assertFalse(switchOff.effectiveLimiterEnabled())
+        assertTrue(switchOff.isBypassTarget())
+        // Master on: limiter follows the normal limiter switch.
+        val on = off.withEnabled(true)
+        assertTrue(on.effectiveLimiterEnabled())
+        assertFalse(on.isBypassTarget())
+    }
+
+    @Test
+    fun `always-on limiter persists and old json without the key defaults off`() {
+        val saved = SoundIntelligenceSettings(enabled = false, alwaysOnLimiter = true)
+        val decoded = SoundIntelligenceCodec.decode(SoundIntelligenceCodec.encode(saved))
+        assertTrue(decoded.alwaysOnLimiter)
+        val legacy = SoundIntelligenceCodec.decode(
+            """{"schemaVersion":3,"enabled":true,"activeMode":"GRAPHIC"}""",
+        )
+        assertFalse(legacy.alwaysOnLimiter)
+    }
 }

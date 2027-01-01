@@ -582,6 +582,16 @@ internal fun ParametricToneSection(
                 enabled = enabled,
                 onCheckedChange = { onEvent(EqualizerEvent.LimiterChanged(it)) },
             )
+            HorizontalDivider(thickness = 1.dp, color = palette.glassBorder.copy(alpha = 0.4f))
+            // Stays usable with the master switch off: that is when it matters.
+            LimiterRow(
+                palette = palette,
+                checked = state.alwaysOnLimiter,
+                enabled = true,
+                titleRes = R.string.eq_always_on_limiter,
+                descRes = R.string.eq_always_on_limiter_desc,
+                onCheckedChange = { onEvent(EqualizerEvent.AlwaysOnLimiterChanged(it)) },
+            )
         }
     }
 }

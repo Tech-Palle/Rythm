@@ -230,6 +230,7 @@ fun EqualizerScreen(
                             ToneSection(
                                 palette = palette,
                                 state = state.graphic,
+                                alwaysOnLimiter = state.alwaysOnLimiter,
                                 enabled = state.enabled,
                                 onEvent = onEvent,
                             )
@@ -954,6 +955,7 @@ private fun BandFader(
 private fun ToneSection(
     palette: LibraryPalette,
     state: EqualizerSettings,
+    alwaysOnLimiter: Boolean,
     enabled: Boolean,
     onEvent: (EqualizerEvent) -> Unit,
 ) {
@@ -1028,6 +1030,16 @@ private fun ToneSection(
                 enabled = enabled,
                 onCheckedChange = { onEvent(EqualizerEvent.LimiterChanged(it)) },
             )
+            HorizontalDivider(thickness = 1.dp, color = palette.glassBorder.copy(alpha = 0.4f))
+            // Stays usable with the master switch off: that is when it matters.
+            LimiterRow(
+                palette = palette,
+                checked = alwaysOnLimiter,
+                enabled = true,
+                titleRes = R.string.eq_always_on_limiter,
+                descRes = R.string.eq_always_on_limiter_desc,
+                onCheckedChange = { onEvent(EqualizerEvent.AlwaysOnLimiterChanged(it)) },
+            )
         }
     }
 }
@@ -1101,6 +1113,8 @@ internal fun LimiterRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    @StringRes titleRes: Int = R.string.eq_limiter,
+    @StringRes descRes: Int = R.string.eq_limiter_desc,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -1115,7 +1129,7 @@ internal fun LimiterRow(
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.eq_limiter),
+                text = stringResource(titleRes),
                 color = palette.primaryText,
                 fontFamily = OutfitFamily,
                 fontWeight = FontWeight.SemiBold,
@@ -1123,7 +1137,7 @@ internal fun LimiterRow(
                 lineHeight = 22.sp,
             )
             Text(
-                text = stringResource(R.string.eq_limiter_desc),
+                text = stringResource(descRes),
                 color = palette.secondaryText,
                 fontFamily = OutfitFamily,
                 fontWeight = FontWeight.Normal,
@@ -1138,7 +1152,7 @@ internal fun LimiterRow(
             onCheckedChange = onCheckedChange,
             enabled = enabled,
             palette = palette,
-            contentDescription = stringResource(R.string.eq_limiter),
+            contentDescription = stringResource(titleRes),
         )
     }
 }

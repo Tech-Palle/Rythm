@@ -39,6 +39,7 @@ sealed interface EqualizerEvent {
     data class SoundstageChanged(val percent: Float) : EqualizerEvent
     data class PreampChanged(val db: Float) : EqualizerEvent
     data class LimiterChanged(val enabled: Boolean) : EqualizerEvent
+    data class AlwaysOnLimiterChanged(val enabled: Boolean) : EqualizerEvent
 
     // Sound Intelligence Stage 1
     data class ModeChanged(val mode: EqMode) : EqualizerEvent
@@ -175,6 +176,8 @@ class EqualizerViewModel(
                 current.withGraphic { it.withPreampDb(event.db) }
             is EqualizerEvent.LimiterChanged ->
                 current.withGraphic { it.withLimiterEnabled(event.enabled) }
+            is EqualizerEvent.AlwaysOnLimiterChanged ->
+                current.copy(alwaysOnLimiter = event.enabled)
             is EqualizerEvent.ModeChanged -> current.withMode(event.mode)
             is EqualizerEvent.AbBypassChanged -> current.withAbBypass(event.bypass)
             is EqualizerEvent.ParametricFilterChanged ->

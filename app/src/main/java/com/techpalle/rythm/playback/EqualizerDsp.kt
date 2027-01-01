@@ -208,7 +208,8 @@ class EqualizerDsp {
             gain[i] = f.gainDb
             q[i] = f.q
         }
-        val neutral = settings.isNeutral()
+        val limiterActive = settings.effectiveLimiterEnabled()
+        val neutral = settings.isNeutral() && !limiterActive
         val presetTrim = presetTrimDb(graphic, sampleRate)
         val abActive = settings.enabled && settings.abBypass && !neutral
         val abMatch = 10.0.pow((if (abActive) abMatchGainDb(settings, sampleRate) else 0f) / 20.0).toFloat()
@@ -227,8 +228,9 @@ class EqualizerDsp {
             preampLinear = 10.0.pow((graphic.preampDb + presetTrim) / 20.0).toFloat(),
             bassDb = EqualizerSettings.bassBoostDbFor(graphic.bassBoost),
             sideGain = EqualizerSettings.sideGainFor(graphic.soundstageWidth),
-            // Master switch off bypasses the limiter too (full bypass).
-            limiterEnabled = settings.enabled && graphic.limiterEnabled,
+            // EQ on: follows the limiter switch. EQ off: runs only when the
+            // optional always-on limiter is enabled.
+            limiterEnabled = limiterActive,
             paramCount = count,
             paramEnabled = enabled,
             paramTypes = types,
