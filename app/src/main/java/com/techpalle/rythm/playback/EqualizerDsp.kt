@@ -788,6 +788,8 @@ class EqualizerDsp {
         const val BASS_SHELF_SLOPE = 0.8f
         const val LIMITER_CEILING_DB = EqualizerSettings.LIMITER_CEILING_DB
         val LIMITER_CEILING: Float = 10.0.pow(LIMITER_CEILING_DB / 20.0).toFloat()
+        /** Maximum automatic attenuation the preset loudness trim may apply. */
+        const val PRESET_MAX_AUTO_CUT_DB = 6.0f
         const val LIMITER_LOOKAHEAD_SEC = 0.002f
         const val LIMITER_ATTACK_SEC = 0.0005f
         const val LIMITER_RELEASE_SEC = 0.12f
@@ -815,12 +817,19 @@ class EqualizerDsp {
          * frequency-response preview and by tests.
          */
         /**
-         * Automatic peak-normalisation trim in dB for named non-flat presets.
-         * The trim includes the preset bands and the current bass-boost low
-         * shelf, and is never positive (it only attenuates so the shaped
-         * response peaks at 0 dBFS). FLAT and CUSTOM return 0 dB so user-made
-         * curves keep their exact requested gain; the clipping flag and
-         * optional limiter cover those.
+         * Automatic loudness trim in dB for named non-flat presets.
+         *
+         * Matches K-weighted (BS.1770 stage-1 shelf + stage-2 high-pass)
+         * loudness of the preset BAND curve to Flat for a pink-noise reference.
+         * Pink noise has an approximately 1/f power spectral density; on a
+         * log-frequency grid the 1/f PSD times df (~ f * dlogf) is constant, so
+         * the loudness gain is the K-weighted mean-square ratio of |H_eq|^2.
+         *
+         * The bass-boost shelf is deliberately excluded: the trim follows the
+         * preset curve only and never the user's bass-slider value. Automatic
+         * attenuation is capped at [PRESET_MAX_AUTO_CUT_DB]; residual peaks are
+         * left to the limiter. FLAT and CUSTOM return 0 dB so user curves keep
+         * their exact requested gain.
          */
         fun presetTrimDb(
             settings: EqualizerSettings,
@@ -828,32 +837,100 @@ class EqualizerDsp {
         ): Float {
             val clean = settings.normalized()
             if (clean.preset == EqPreset.FLAT || clean.preset == EqPreset.CUSTOM) return 0f
+            val gainDb = presetLoudnessGainDb(clean, sampleRate)
+            return capPresetTrimDb((-gainDb).toFloat())
+        }
+
+        /** Caps automatic attenuation at 6 dB; make-up (positive) trim passes. */
+        fun capPresetTrimDb(rawTrimDb: Float): Float =
+            max(-PRESET_MAX_AUTO_CUT_DB, rawTrimDb)
+
+        /**
+         * K-weighted loudness gain of the preset's ten-band curve relative to
+         * unity for a pink-noise reference, in dB. The bass shelf, preamp and
+         * any user gain are excluded so this describes the preset curve itself.
+         */
+        fun presetLoudnessGainDb(clean: EqualizerSettings, sampleRate: Int): Double {
             val fs = sampleRate.coerceAtLeast(8_000).toDouble()
             val maxF = min(20_000.0, fs * NYQUIST_FRACTION * 0.998)
-            if (maxF <= 21.0) return 0f
-            var maxDb = 0.0
-            val points = 1024
+            if (maxF <= 21.0) return 0.0
+            val k = kWeightingCoefficients(fs)
+            val points = 512
+            var weightedEqPower = 0.0
+            var weightedUnityPower = 0.0
             for (i in 0..points) {
                 val t = i.toDouble() / points.toDouble()
                 val f = 20.0 * (maxF / 20.0).pow(t)
-                val db = rawGraphicMagnitudeDb(clean, f, fs)
-                if (db > maxDb) maxDb = db
+                val w = 2.0 * PI * f / fs
+                val cosW = cos(w)
+                val sinW = sin(w)
+                val cos2W = cos(2.0 * w)
+                val sin2W = sin(2.0 * w)
+                val eqMagnitude = graphicBandsLinearMagnitude(clean, cosW, sinW, cos2W, sin2W, f, fs)
+                val shelfMagnitude = biquadMagnitude(
+                    k.shelf[0], k.shelf[1], k.shelf[2], k.shelf[3], k.shelf[4], k.shelf[5],
+                    cosW, sinW, cos2W, sin2W,
+                )
+                val highPassMagnitude = biquadMagnitude(
+                    k.highPass[0], k.highPass[1], k.highPass[2], k.highPass[3], k.highPass[4], k.highPass[5],
+                    cosW, sinW, cos2W, sin2W,
+                )
+                val kPower = (shelfMagnitude * highPassMagnitude).let { it * it }
+                weightedEqPower += kPower * eqMagnitude * eqMagnitude
+                weightedUnityPower += kPower
             }
-            if (maxDb <= 0.001) return 0f
-            // Small margin keeps the grid peak below 0 dBFS on real signals.
-            return (-(maxDb + 0.02)).toFloat()
+            if (weightedUnityPower <= 0.0) return 0.0
+            return 10.0 * log10(weightedEqPower / weightedUnityPower)
         }
 
-        /** Wet graphic response (bands + bass shelf) in dB, excluding any preset trim. */
-        private fun rawGraphicMagnitudeDb(clean: EqualizerSettings, frequency: Double, fs: Double): Double {
-            val f = frequency.coerceIn(1.0, 20_000.0)
-            val w = 2.0 * PI * f / fs
-            val cosW = cos(w)
-            val sinW = sin(w)
-            val cos2W = cos(2.0 * w)
-            val sin2W = sin(2.0 * w)
-            var magnitude = 1.0
+        /** Six raw RBJ coefficients per K-weighting stage (b0,b1,b2,a0,a1,a2). */
+        private class KWeighting(val shelf: DoubleArray, val highPass: DoubleArray)
 
+        /** BS.1770 K-weighting: +4 dB high shelf at ~1682 Hz, Q 0.707, then a ~38 Hz high-pass Q 0.5. */
+        private fun kWeightingCoefficients(fs: Double): KWeighting {
+            // Stage 1: high shelf, gain +4 dB.
+            val shelfGain = 4.0
+            val a = 10.0.pow(shelfGain / 40.0)
+            val w0s = 2.0 * PI * 1681.97445 / fs
+            val cosS = cos(w0s)
+            val sinS = sin(w0s)
+            val alphaS = sinS / (2.0 * 0.707175237)
+            val rootA = sqrt(a)
+            val shelf = doubleArrayOf(
+                a * ((a + 1.0) + (a - 1.0) * cosS + 2.0 * rootA * alphaS),
+                -2.0 * a * ((a - 1.0) + (a + 1.0) * cosS),
+                a * ((a + 1.0) + (a - 1.0) * cosS - 2.0 * rootA * alphaS),
+                (a + 1.0) - (a - 1.0) * cosS + 2.0 * rootA * alphaS,
+                2.0 * ((a - 1.0) - (a + 1.0) * cosS),
+                (a + 1.0) - (a - 1.0) * cosS - 2.0 * rootA * alphaS,
+            )
+            // Stage 2: high-pass.
+            val w0h = 2.0 * PI * 38.13547 / fs
+            val cosH = cos(w0h)
+            val sinH = sin(w0h)
+            val alphaH = sinH / (2.0 * 0.5)
+            val highPass = doubleArrayOf(
+                (1.0 + cosH) / 2.0,
+                -(1.0 + cosH),
+                (1.0 + cosH) / 2.0,
+                1.0 + alphaH,
+                -2.0 * cosH,
+                1.0 - alphaH,
+            )
+            return KWeighting(shelf, highPass)
+        }
+
+        /** Product of the ten peaking-band magnitudes (no bass shelf, no trim). */
+        private fun graphicBandsLinearMagnitude(
+            clean: EqualizerSettings,
+            cosW: Double,
+            sinW: Double,
+            cos2W: Double,
+            sin2W: Double,
+            frequency: Double,
+            fs: Double,
+        ): Double {
+            var magnitude = 1.0
             for (i in 0 until BAND_COUNT) {
                 val gainDb = clean.bands.getOrElse(i) { 0f }
                 if (abs(gainDb) < 0.001f) continue
@@ -869,6 +946,18 @@ class EqualizerDsp {
                 val a2 = 1.0 - alpha / a
                 magnitude *= biquadMagnitude(b0, b1, b2, a0, a1, a2, cosW, sinW, cos2W, sin2W)
             }
+            return magnitude
+        }
+
+        /** Wet graphic response (bands + bass shelf) in dB, excluding any preset trim. */
+        private fun rawGraphicMagnitudeDb(clean: EqualizerSettings, frequency: Double, fs: Double): Double {
+            val f = frequency.coerceIn(1.0, 20_000.0)
+            val w = 2.0 * PI * f / fs
+            val cosW = cos(w)
+            val sinW = sin(w)
+            val cos2W = cos(2.0 * w)
+            val sin2W = sin(2.0 * w)
+            var magnitude = graphicBandsLinearMagnitude(clean, cosW, sinW, cos2W, sin2W, f, fs)
 
             val bassDb = EqualizerSettings.bassBoostDbFor(clean.bassBoost)
             if (bassDb > 0.001f) {
