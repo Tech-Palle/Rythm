@@ -107,23 +107,25 @@ class PreampHeadroomTest {
     }
 
     @Test
-    fun `parametric user plus12 is applied when auto headroom is off`() {
-        assertFalse(ParametricSettings().autoHeadroomEnabled)
-        assertEquals(12.0, toneGainDb(parametric(userPreampDb = 12f)), 0.05)
+    fun `parametric user plus12 is balanced by always on safety headroom`() {
+        // Safety headroom is always on; it cannot be disabled.
+        assertTrue(ParametricSettings().autoHeadroomEnabled)
+        assertTrue(ParametricSettings(autoHeadroomEnabled = false).normalized().autoHeadroomEnabled)
+        // Flat response + +12 dB user preamp -> auto -12 dB, total 0 dB.
+        assertEquals(0.0, toneGainDb(parametric(userPreampDb = 12f)), 0.05)
+        // Negative preamp is never raised.
         assertEquals(-24.0, toneGainDb(parametric(userPreampDb = -24f)), 0.05)
         val headroom = computeAutoHeadroom(ParametricSettings(userPreampDb = 12f), 48_000)
-        assertEquals(0f, headroom.autoHeadroomDb, 0.001f)
-        assertEquals(12f, headroom.totalPreampDb, 0.001f)
+        assertEquals(-12f, headroom.autoHeadroomDb, 0.05f)
+        assertEquals(0f, headroom.totalPreampDb, 0.05f)
     }
 
     @Test
-    fun `auto headroom off does not change level and on lowers gain to avoid clipping`() {
+    fun `auto headroom lowers gain to avoid clipping and never raises it`() {
+        // autoHeadroom=false is normalized to always-on safety headroom.
         val off = parametric(userPreampDb = 12f, autoHeadroom = false)
-        val on = parametric(userPreampDb = 12f, autoHeadroom = true)
-        assertEquals(12.0, toneGainDb(off), 0.05)
-        // Flat response + +12 dB user preamp with auto headroom on -> total 0 dB.
-        assertEquals(0.0, toneGainDb(on), 0.05)
-        val headroomOn = computeAutoHeadroom(on.parametric, 48_000)
+        assertEquals(0.0, toneGainDb(off), 0.05)
+        val headroomOn = computeAutoHeadroom(off.parametric, 48_000)
         assertEquals(-12f, headroomOn.autoHeadroomDb, 0.05f)
         assertEquals(0f, headroomOn.totalPreampDb, 0.05f)
         // Negative preamp is never raised by auto headroom.
@@ -160,17 +162,27 @@ class PreampHeadroomTest {
     }
 
     @Test
-    fun `auto headroom setting persists through the sound intelligence codec`() {
-        val settings = parametric(userPreampDb = 12f, autoHeadroom = true).normalized()
+    fun `auto headroom is always on and old soundstage width migrates safely`() {
+        val settings = parametric(userPreampDb = 12f, autoHeadroom = false).normalized()
         val decoded = SoundIntelligenceCodec.decode(SoundIntelligenceCodec.encode(settings))
         assertTrue(decoded.parametric.autoHeadroomEnabled)
         assertEquals(12f, decoded.parametric.userPreampDb, 0.001f)
         val legacy = SoundIntelligenceCodec.decode(
-            """{"schemaVersion":2,"activeMode":"PARAMETRIC","enabled":true,"abBypass":false,"graphic":{"enabled":true,"bands":[0,0,0,0,0,0,0,0,0,0],"preset":"FLAT","bassBoost":0,"soundstageWidth":20,"preampDb":0,"limiterEnabled":true},"parametric":{"filters":[],"profilePreampDb":0,"userPreampDb":10},"importedProfiles":[]}""",
+            """{"schemaVersion":2,"activeMode":"PARAMETRIC","enabled":true,"abBypass":false,"graphic":{"enabled":true,"bands":[0,0,0,0,0,0,0,0,0,0],"preset":"FLAT","bassBoost":35,"soundstageWidth":20,"preampDb":0,"limiterEnabled":true},"parametric":{"filters":[],"profilePreampDb":0,"userPreampDb":10},"importedProfiles":[]}""",
         )
-        assertTrue(decoded.parametric.autoHeadroomEnabled)
-        assertFalse(legacy.parametric.autoHeadroomEnabled)
+        // Old layer settings are kept; old 20 % width becomes 0 (no effect) and
+        // safety headroom is always on in the new schema.
+        assertEquals(3, legacy.schemaVersion)
+        assertTrue(legacy.enabled)
+        assertTrue(legacy.parametric.autoHeadroomEnabled)
         assertEquals(10f, legacy.parametric.userPreampDb, 0.001f)
+        assertEquals(35f, legacy.graphic.bassBoost, 0.001f)
+        assertEquals(0f, legacy.graphic.soundstageWidth, 0.001f)
+        val wider = SoundIntelligenceCodec.decode(
+            """{"schemaVersion":2,"enabled":true,"graphic":{"soundstageWidth":60}}""",
+        )
+        // Above the old 20 % neutral point, the extra amount is kept proportionally.
+        assertTrue(wider.graphic.soundstageWidth > 0f)
     }
 
     @Test

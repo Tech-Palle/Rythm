@@ -4,13 +4,16 @@ package com.techpalle.rythm.domain
  * Pure device reconciliation and profile precedence. No Android dependency so
  * identity collisions, renames, restarts and ordering are JVM-testable.
  *
- * Precedence (never applies a different device's profile by category alone):
- *  1. profile explicitly assigned to this exact device id,
- *  2. the user's customised profile for this device,
- *  3. the category profile the user chose,
- *  4. global settings.
+ * Precedence:
+ *  1. profile assigned to this exact device,
+ *  2. profile assigned to the output category (for example all Bluetooth),
+ *  3. global settings.
  */
 object OutputProfileResolver {
+
+    /** Bluetooth categories share the "All Bluetooth" assignment. */
+    fun isBluetoothCategory(category: OutputCategory): Boolean =
+        category == OutputCategory.BLUETOOTH_A2DP || category == OutputCategory.BLUETOOTH_LE_AUDIO
 
     /** Reconciles connected devices into persisted records, preserving user data. */
     fun reconcile(
@@ -18,7 +21,6 @@ object OutputProfileResolver {
         settings: OutputProfileSettings,
         nowMs: Long,
     ): OutputProfileSettings {
-        if (!settings.autoDetect) return settings
         val records = settings.devices.toMutableList()
         val seen = settings.seenDeviceIds.toHashSet()
         for (state in snapshot.connected) {
@@ -67,18 +69,20 @@ object OutputProfileResolver {
         global: SoundIntelligenceSettings,
         approvedDeviceIds: Set<String> = emptySet(),
     ): ProfileResolution {
-        if (!settings.autoDetect || !settings.autoSwitch) {
+        if (!settings.autoSwitch) {
             return ProfileResolution(
                 confidence = IdentityConfidence.UNKNOWN,
+                match = ProfileMatch.GLOBAL,
                 applied = false,
-                reason = if (!settings.autoDetect) "auto-detect off" else "auto-switch off",
+                reason = "auto_switch_off",
                 effectiveSettings = global,
             )
         }
         val output = snapshot.primary ?: return ProfileResolution(
             confidence = IdentityConfidence.UNKNOWN,
+            match = ProfileMatch.NONE,
             applied = false,
-            reason = "no connected output",
+            reason = "no_connected_output",
             effectiveSettings = global,
         )
         val deviceId = output.device.deviceId
@@ -86,96 +90,83 @@ object OutputProfileResolver {
         val category = record?.categoryOverride ?: output.category
         val normalizedGlobal = global.normalized()
 
-        // 1. Exact device assignment (user picked this profile for this hardware).
+        // 1. Exact device assignment.
         val assigned = record?.assignedProfileId?.let { id ->
             settings.profiles.firstOrNull { it.id == id }
         }
         if (assigned != null) {
             return finish(
-                settings, normalizedGlobal, record, output.category, assigned,
-                IdentityConfidence.USER_ASSIGNED, "assigned to device", approvedDeviceIds,
+                settings, normalizedGlobal, record, assigned,
+                ProfileMatch.EXACT_DEVICE, IdentityConfidence.USER_ASSIGNED,
+                "exact_device", approvedDeviceIds,
             )
         }
 
-        // 2. User-customised profile for this exact device (by id or address fingerprint).
-        val deviceProfile = settings.profiles.firstOrNull { profile ->
-            profile.userCustomised && (
-                profile.id == "$deviceId|profile" ||
-                    profile.name == record?.displayName && profile.category == category
-                )
-        }
-        if (deviceProfile != null) {
-            val confidence = if (output.device.productName.equals(record?.name, ignoreCase = true)) {
-                IdentityConfidence.NAME_MATCH
-            } else {
-                IdentityConfidence.USER_ASSIGNED
-            }
-            return finish(
-                settings, normalizedGlobal, record, output.category, deviceProfile,
-                confidence, "customised for device", approvedDeviceIds,
-            )
-        }
-
-        // 3. User-chosen category profile; only when a matching category record exists.
-        val categoryProfileId = settings.categoryProfileIds[category.name]
+        // 2. Category assignment (Bluetooth A2DP and LE Audio share All Bluetooth).
+        val categoryProfileId = categoryProfileIdFor(settings, category)
         val categoryProfile = categoryProfileId?.let { id ->
-            settings.profiles.firstOrNull { it.id == id && it.category == category }
+            settings.profiles.firstOrNull { it.id == id }
         }
         if (categoryProfile != null) {
             return finish(
-                settings, normalizedGlobal, record, output.category, categoryProfile,
-                IdentityConfidence.CATEGORY_ONLY, "category profile", approvedDeviceIds,
+                settings, normalizedGlobal, record, categoryProfile,
+                ProfileMatch.CATEGORY, IdentityConfidence.CATEGORY_ONLY,
+                "category", approvedDeviceIds,
             )
         }
 
-        // 4. Restore last profile on reconnect only for the same exact device id.
-        if (settings.restoreLastProfile &&
-            settings.lastDeviceId == deviceId &&
-            settings.lastProfileId != null
-        ) {
-            val last = settings.profiles.firstOrNull { it.id == settings.lastProfileId }
-            if (last != null && (last.userCustomised || record?.assignedProfileId == last.id)) {
-                return finish(
-                    settings, normalizedGlobal, record, output.category, last,
-                    IdentityConfidence.USER_ASSIGNED, "restored on reconnect", approvedDeviceIds,
-                )
-            }
-        }
-
+        // 3. Global settings.
         return ProfileResolution(
             device = record,
-            confidence = if (record == null) IdentityConfidence.UNKNOWN else IdentityConfidence.NAME_MATCH,
+            match = ProfileMatch.GLOBAL,
+            confidence = IdentityConfidence.UNKNOWN,
             applied = false,
-            reason = "global settings",
+            reason = "global",
             effectiveSettings = normalizedGlobal,
         )
+    }
+
+    /** Returns the assigned category profile id, checking both Bluetooth keys. */
+    fun categoryProfileIdFor(
+        settings: OutputProfileSettings,
+        category: OutputCategory,
+    ): String? {
+        settings.categoryProfileIds[category.name]?.let { return it }
+        if (isBluetoothCategory(category)) {
+            val alt = if (category == OutputCategory.BLUETOOTH_A2DP) {
+                OutputCategory.BLUETOOTH_LE_AUDIO
+            } else {
+                OutputCategory.BLUETOOTH_A2DP
+            }
+            settings.categoryProfileIds[alt.name]?.let { return it }
+        }
+        return null
     }
 
     private fun finish(
         settings: OutputProfileSettings,
         global: SoundIntelligenceSettings,
         record: DeviceRecord?,
-        category: OutputCategory,
         profile: DeviceProfile,
+        match: ProfileMatch,
         confidence: IdentityConfidence,
         reason: String,
         approvedDeviceIds: Set<String>,
     ): ProfileResolution {
         val firstTime = settings.askBeforeFirstApply &&
-            record != null && record.id !in settings.approvedDeviceIds && record.id !in approvedDeviceIds
-        val safeProfile = if (profile.category == category || confidence == IdentityConfidence.USER_ASSIGNED) {
-            profile
-        } else {
-            null
-        }
+            record != null &&
+            record.id !in settings.approvedDeviceIds &&
+            record.id !in approvedDeviceIds
+        // Never apply a profile before the user answers the first-time prompt.
         return ProfileResolution(
             device = record,
-            profile = safeProfile,
+            profile = profile,
+            match = match,
             confidence = confidence,
-            askRequired = firstTime && safeProfile != null,
-            applied = safeProfile != null && !firstTime,
+            askRequired = firstTime,
+            applied = !firstTime,
             reason = reason,
-            effectiveSettings = safeProfile?.settings?.normalized() ?: global,
+            effectiveSettings = if (firstTime) global else profile.settings.normalized(),
         )
     }
 
@@ -192,7 +183,7 @@ object OutputProfileResolver {
         lastProfileId = profileId,
         devices = settings.devices.map { record ->
             if (record.id == deviceId) {
-                record.copy(assignedProfileId = profileId, lastSeenAtMs = nowMs)
+                record.copy(assignedProfileId = record.assignedProfileId ?: profileId, lastSeenAtMs = nowMs)
             } else record
         },
     )

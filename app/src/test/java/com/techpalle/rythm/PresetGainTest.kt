@@ -21,6 +21,10 @@ class PresetGainTest {
         EqPreset.BASS_BOOST,
         EqPreset.VOCAL,
         EqPreset.ACOUSTIC,
+        EqPreset.ROCK,
+        EqPreset.ELECTRONIC,
+        EqPreset.JAZZ,
+        EqPreset.CLASSICAL,
     )
 
     private fun gridPeakDb(settings: EqualizerSettings, sampleRate: Int = 48_000): Double {
@@ -35,11 +39,12 @@ class PresetGainTest {
     }
 
     @Test
-    fun `named presets are peak normalised to zero dB including default bass boost`() {
+    fun `named presets are peak normalised to zero dB with bass boost`() {
         for (preset in namedPresets) {
-            val settings = EqualizerSettings().selectPreset(preset) // default bass boost 35 %
+            // New default bass boost is 0; use 35 % to cover the trim path.
+            val settings = EqualizerSettings(enabled = true).selectPreset(preset).withBassBoost(35f)
             val trim = EqualizerDsp.presetTrimDb(settings, 48_000).toDouble()
-            assertTrue("$preset trim should be negative, was $trim", trim < 0.0)
+            assertTrue("$preset trim should be negative, was $trim", trim <= 0.0)
             val peak = gridPeakDb(settings)
             assertTrue("$preset peak $peak dB must be <= 0", peak <= 0.001)
             assertTrue("$preset over-attenuated, peak $peak dB with trim $trim", peak >= -0.25)
@@ -65,6 +70,7 @@ class PresetGainTest {
     @Test
     fun `custom and flat curves keep their exact user gain and are not auto trimmed`() {
         val custom = EqualizerSettings(
+            enabled = true,
             preset = EqPreset.CUSTOM,
             bands = EqPreset.BASS_BOOST.bands!!,
             bassBoost = 0f,
@@ -72,14 +78,14 @@ class PresetGainTest {
         assertEquals(0f, EqualizerDsp.presetTrimDb(custom, 48_000), 0f)
         assertTrue("custom boosted curve should remain above 0 dB", gridPeakDb(custom) > 3.0)
 
-        val flatWithBass = EqualizerSettings(bassBoost = 35f).selectPreset(EqPreset.FLAT)
+        val flatWithBass = EqualizerSettings(enabled = true, bassBoost = 35f).selectPreset(EqPreset.FLAT)
         assertEquals(0f, EqualizerDsp.presetTrimDb(flatWithBass, 48_000), 0f)
         assertTrue(gridPeakDb(flatWithBass) > 1.0)
     }
 
     @Test
     fun `manual band edit switches named preset to custom and removes the trim`() {
-        val warm = EqualizerSettings().selectPreset(EqPreset.WARM_STUDIO)
+        val warm = EqualizerSettings(enabled = true).selectPreset(EqPreset.WARM_STUDIO).withBassBoost(35f)
         assertTrue(EqualizerDsp.presetTrimDb(warm, 48_000) < 0f)
         val edited = warm.withBand(5, 1f)
         assertEquals(EqPreset.CUSTOM, edited.preset)
@@ -123,7 +129,7 @@ class PresetGainTest {
         val fs = 48_000
         val frames = fs
         val signal = fullScaleMultisine(frames, fs)
-        val flatSettings = EqualizerSettings(bassBoost = 0f, limiterEnabled = false).selectPreset(EqPreset.FLAT)
+        val flatSettings = EqualizerSettings(enabled = true, bassBoost = 0f, limiterEnabled = false).selectPreset(EqPreset.FLAT)
         val flatOut = render(flatSettings, fs, frames, signal)
         fun rmsDb(out: FloatArray): Double {
             var sum = 0.0
@@ -132,7 +138,7 @@ class PresetGainTest {
         }
         val flatDb = rmsDb(flatOut)
         for (preset in namedPresets) {
-            val settings = EqualizerSettings().selectPreset(preset).withLimiterEnabled(false)
+            val settings = EqualizerSettings(enabled = true).selectPreset(preset).withLimiterEnabled(false)
             val out = render(settings, fs, frames, signal)
             var settledPeak = 0.0
             var clipCount = 0

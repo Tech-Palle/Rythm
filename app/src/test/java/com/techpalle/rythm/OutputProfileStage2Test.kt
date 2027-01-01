@@ -82,7 +82,7 @@ class OutputProfileStage2Test {
     }
 
     @Test
-    fun `resolver precedence prefers exact assigned then custom then category then global`() {
+    fun `resolver precedence is exact device then category then global`() {
         val info = OutputDeviceInfo(type = 8, productName = "Buds", address = "11:22", apiLevel = 34)
         val state = OutputDeviceState(
             device = info,
@@ -94,44 +94,49 @@ class OutputProfileStage2Test {
         val snap = OutputSnapshot(devices = listOf(state), routeEvidence = RouteEvidence.ANTICIPATED_ROUTE_NOT_VERIFIED, apiLevel = 34)
         val global = SoundIntelligenceSettings.DEFAULT
         val assigned = DeviceProfile(id = "p_assigned", name = "Assigned", category = OutputCategory.BLUETOOTH_A2DP, source = "user", userCustomised = true)
-        val custom = DeviceProfile(id = "${info.deviceId}|profile", name = "Buds", category = OutputCategory.BLUETOOTH_A2DP, source = "user", userCustomised = true)
         val category = DeviceProfile(id = "p_cat", name = "BT category", category = OutputCategory.BLUETOOTH_A2DP, source = "user", userCustomised = false)
-
         val baseRecord = DeviceRecord(id = info.deviceId, name = "Buds", category = OutputCategory.BLUETOOTH_A2DP, addressFingerprint = info.addressFingerprint)
 
+        // Exact device beats category even when a matching-name profile exists.
         val assignedSettings = OutputProfileSettings(
             autoSwitch = true,
             askBeforeFirstApply = false,
             devices = listOf(baseRecord.copy(assignedProfileId = "p_assigned")),
-            profiles = listOf(assigned, custom, category),
+            profiles = listOf(assigned, category),
+            categoryProfileIds = mapOf(OutputCategory.BLUETOOTH_A2DP.name to "p_cat"),
             approvedDeviceIds = listOf(info.deviceId),
         )
         val r1 = OutputProfileResolver.resolve(snap, assignedSettings, global)
         assertTrue(r1.applied)
         assertEquals("p_assigned", r1.profile?.id)
         assertEquals(IdentityConfidence.USER_ASSIGNED, r1.confidence)
+        assertEquals(com.techpalle.rythm.domain.ProfileMatch.EXACT_DEVICE, r1.match)
+        assertEquals("exact_device", r1.reason)
 
-        val customSettings = assignedSettings.copy(devices = listOf(baseRecord.copy(assignedProfileId = null)))
-        val r2 = OutputProfileResolver.resolve(snap, customSettings, global)
-        assertEquals(custom.id, r2.profile?.id)
-
-        val categoryOnly = OutputProfileSettings(
-            autoSwitch = true,
-            askBeforeFirstApply = false,
+        // No exact assignment: category applies (Bluetooth keys are shared).
+        val categoryOnly = assignedSettings.copy(
             devices = listOf(baseRecord),
-            categoryProfileIds = mapOf(OutputCategory.BLUETOOTH_A2DP.name to "p_cat"),
-            profiles = listOf(category),
-            approvedDeviceIds = listOf(info.deviceId),
+            categoryProfileIds = mapOf(OutputCategory.BLUETOOTH_LE_AUDIO.name to "p_cat"),
         )
         val r3 = OutputProfileResolver.resolve(snap, categoryOnly, global)
         assertEquals("p_cat", r3.profile?.id)
         assertEquals(IdentityConfidence.CATEGORY_ONLY, r3.confidence)
+        assertEquals(com.techpalle.rythm.domain.ProfileMatch.CATEGORY, r3.match)
+        assertEquals("category", r3.reason)
 
+        // Nothing assigned: global, honest GLOBAL match.
         val noMatch = OutputProfileSettings(autoSwitch = true, askBeforeFirstApply = false, devices = listOf(baseRecord))
         val r4 = OutputProfileResolver.resolve(snap, noMatch, global)
         assertFalse(r4.applied)
         assertNull(r4.profile)
+        assertEquals(com.techpalle.rythm.domain.ProfileMatch.GLOBAL, r4.match)
+        assertEquals("global", r4.reason)
         assertEquals(global, r4.effectiveSettings)
+
+        // Auto-switch off stays on global with an honest reason.
+        val off = OutputProfileResolver.resolve(snap, assignedSettings.copy(autoSwitch = false), global)
+        assertEquals("auto_switch_off", off.reason)
+        assertEquals(global, off.effectiveSettings)
     }
 
     @Test
@@ -178,6 +183,8 @@ class OutputProfileStage2Test {
         val result = OutputProfileResolver.resolve(snap, settings, SoundIntelligenceSettings.DEFAULT)
         assertFalse(result.applied)
         assertTrue(result.askRequired)
+        // Nothing is applied before the user answers the first-time prompt.
+        assertEquals(SoundIntelligenceSettings.DEFAULT, result.effectiveSettings)
 
         val approved = OutputProfileResolver.approve(settings, info.deviceId, "p1", 123L)
         val after = OutputProfileResolver.resolve(snap, approved, SoundIntelligenceSettings.DEFAULT)
@@ -191,12 +198,16 @@ class OutputProfileStage2Test {
         assertEquals(OutputProfileSettings.DEFAULT, OutputProfileSettingsCodec.decode("{not json"))
         assertEquals(OutputProfileSettings.DEFAULT, OutputProfileSettingsCodec.decode("{\"schemaVersion\":99}"))
         val encoded = OutputProfileSettingsCodec.encode(
-            OutputProfileSettings(autoSwitch = false, askBeforeFirstApply = false, restoreLastProfile = true)
+            OutputProfileSettings(autoSwitch = false, askBeforeFirstApply = false)
         )
         val decoded = OutputProfileSettingsCodec.decode(encoded)
         assertFalse(decoded.autoSwitch)
         assertFalse(decoded.askBeforeFirstApply)
-        assertTrue(decoded.restoreLastProfile)
+        // Legacy stored fields (autoDetect / restoreLastProfile) are ignored safely.
+        val legacy = """{"schemaVersion":1,"autoSwitch":true,"askBeforeFirstApply":true,"autoDetect":false,"restoreLastProfile":true,"profiles":[]}"""
+        val migrated = OutputProfileSettingsCodec.decode(legacy)
+        assertTrue(migrated.autoSwitch)
+        assertEquals(OutputProfileSettings.DEFAULT, migrated)
     }
 
     @Test
@@ -242,6 +253,67 @@ class OutputProfileStage2Test {
     }
 
     @Test
+    fun `new profile actions support auto-assign rename duplicate delete forget and all bluetooth`() {
+        val device = DeviceRecord(id = "dev1", name = "Buds", category = OutputCategory.BLUETOOTH_A2DP)
+        val start = OutputProfileSettings(devices = listOf(device))
+        val created = OutputProfileActions.reduce(
+            start,
+            OutputAction.CreateProfile(
+                name = "Commute",
+                category = OutputCategory.BLUETOOTH_A2DP,
+                settings = SoundIntelligenceSettings.DEFAULT.copy(enabled = true),
+                autoAssignDeviceId = "dev1",
+            ),
+        )
+        val profile = created.profiles.single()
+        assertEquals("Commute", profile.name)
+        assertEquals(profile.id, created.devices.single().assignedProfileId)
+        assertTrue("dev1" in created.approvedDeviceIds)
+
+        // Rename + duplicate keep separate ids and never duplicate an id.
+        val renamed = OutputProfileActions.reduce(created, OutputAction.RenameProfile(profile.id, "Train"))
+        assertEquals("Train", renamed.profiles.single().name)
+        val duplicated = OutputProfileActions.reduce(renamed, OutputAction.DuplicateProfile(profile.id, "Train copy"))
+        assertEquals(2, duplicated.profiles.size)
+        assertEquals(2, duplicated.profiles.map { it.id }.distinct().size)
+        val duplicatedAgain = OutputProfileActions.reduce(duplicated, OutputAction.DuplicateProfile(profile.id, "Train copy"))
+        assertEquals(3, duplicatedAgain.profiles.map { it.id }.distinct().size)
+
+        // All Bluetooth stores both A2DP and LE Audio keys.
+        val bt = OutputProfileActions.reduce(
+            created,
+            OutputAction.AssignCategoryProfile(OutputCategory.BLUETOOTH_A2DP, profile.id, approveDeviceId = "dev1"),
+        )
+        assertEquals(profile.id, bt.categoryProfileIds[OutputCategory.BLUETOOTH_A2DP.name])
+        assertEquals(profile.id, bt.categoryProfileIds[OutputCategory.BLUETOOTH_LE_AUDIO.name])
+        assertEquals(
+            profile.id,
+            OutputProfileResolver.categoryProfileIdFor(bt, OutputCategory.BLUETOOTH_LE_AUDIO),
+        )
+
+        // Delete clears device and category references.
+        val deleted = OutputProfileActions.reduce(bt, OutputAction.DeleteProfile(profile.id))
+        assertTrue(deleted.profiles.isEmpty())
+        assertNull(deleted.devices.single().assignedProfileId)
+        assertTrue(deleted.categoryProfileIds.isEmpty())
+
+        // Forget removes the device record, approvals and last device.
+        val forgotten = OutputProfileActions.reduce(
+            created.copy(lastDeviceId = "dev1"),
+            OutputAction.ForgetDevice("dev1"),
+        )
+        assertTrue(forgotten.devices.isEmpty())
+        assertTrue(forgotten.approvedDeviceIds.isEmpty())
+        assertNull(forgotten.lastDeviceId)
+        // Profiles survive forgetting a device.
+        assertEquals(1, forgotten.profiles.size)
+
+        // Reset device profile clears only that device assignment.
+        val reset = OutputProfileActions.reduce(created, OutputAction.ResetDeviceProfile("dev1"))
+        assertNull(reset.devices.single().assignedProfileId)
+    }
+
+    @Test
     fun `controller applies resolved profile to both decks and switches on route change`() {
         val speakerInfo = OutputDeviceInfo(type = 2, productName = "Speaker", address = null, apiLevel = 34)
         val btInfo = OutputDeviceInfo(type = 8, productName = "Buds", address = "11:22", apiLevel = 34)
@@ -256,7 +328,7 @@ class OutputProfileStage2Test {
             profiles = listOf(profile),
             approvedDeviceIds = listOf(btInfo.deviceId),
         )
-        val global = SoundIntelligenceSettings.DEFAULT
+        val global = SoundIntelligenceSettings.DEFAULT.copy(enabled = true)
 
         // Simulates PlaybackEngine: two persistent decks receive the same effective settings.
         val deckA = mutableListOf<SoundIntelligenceSettings>()

@@ -23,7 +23,7 @@ class EqualizerDspTest {
 
     /** Flat graphic EQ with no bass boost and neutral width, for isolated measurements. */
     private fun flat(limiter: Boolean = false): EqualizerSettings =
-        EqualizerSettings(bassBoost = 0f, limiterEnabled = limiter)
+        EqualizerSettings(enabled = true, bassBoost = 0f, limiterEnabled = limiter)
 
     private fun render(
         settings: EqualizerSettings,
@@ -47,6 +47,36 @@ class EqualizerDspTest {
                 dsp.setTarget(ordered[nextChange].second)
                 nextChange++
             }
+            val n = min(chunk, frames - frame)
+            val slice = FloatArray(n * channels)
+            for (i in 0 until n) {
+                val values = signal(frame + i, (frame + i).toDouble() / sampleRate)
+                for (c in 0 until channels) {
+                    slice[i * channels + c] = values.getOrElse(c) { 0f }
+                }
+            }
+            dsp.process(slice, n)
+            System.arraycopy(slice, 0, out, frame * channels, n * channels)
+            frame += n
+        }
+        return out
+    }
+
+    private fun renderSI(
+        settings: com.techpalle.rythm.domain.SoundIntelligenceSettings,
+        sampleRate: Int = 48_000,
+        channels: Int = 1,
+        durationSec: Double = 1.0,
+        signal: (frame: Int, timeSec: Double) -> FloatArray,
+    ): FloatArray {
+        val frames = (sampleRate * durationSec).roundToInt()
+        val out = FloatArray(frames * channels)
+        val dsp = EqualizerDsp()
+        dsp.setTarget(settings)
+        dsp.configure(sampleRate, channels)
+        val chunk = 256
+        var frame = 0
+        while (frame < frames) {
             val n = min(chunk, frames - frame)
             val slice = FloatArray(n * channels)
             for (i in 0 until n) {
@@ -374,7 +404,7 @@ class EqualizerDspTest {
 
     @Test
     fun `neutral soundstage width preserves stereo channels`() {
-        val settings = flat().withSoundstageWidth(20f)
+        val settings = flat().withSoundstageWidth(0f)
         val out = render(settings, channels = 2, durationSec = 1.0) { _, t ->
             floatArrayOf(sine(440.0, 0.2, t), sine(660.0, 0.1, t))
         }
@@ -462,22 +492,25 @@ class EqualizerDspTest {
             }
             return rms(out, 2, 0, 12_000, frames) to rms(out, 2, 1, 12_000, frames)
         }
-        // Neutral 20% keeps the channels exactly where they were.
-        val (lNeutral, rNeutral) = renderSingle(20f, true)
+        // 0% means no effect (side gain 1.0): channels stay exactly as they were.
+        val (lNeutral, rNeutral) = renderSingle(0f, true)
         assertEquals(inputRms, lNeutral, inputRms * 0.02)
         assertTrue(rNeutral < inputRms * 0.01)
-        // 0% uses side gain 0.5: L = 0.75, R = 0.25 of the left-only signal.
-        val (lNarrow, rNarrow) = renderSingle(0f, true)
-        assertEquals(inputRms * 0.75, lNarrow, inputRms * 0.04)
-        assertEquals(inputRms * 0.25, rNarrow, inputRms * 0.04)
+        // 50% uses side gain 1.4: L = 1.2, R = -0.2 of the left-only signal.
+        val (lMid, rMid) = renderSingle(50f, true)
+        assertEquals(inputRms * 1.2, lMid, inputRms * 0.04)
+        assertEquals(inputRms * 0.2, rMid, inputRms * 0.04)
         // 100% uses side gain 1.8: L = 1.4, R = -0.4 (both channels active).
         val (lWide, rWide) = renderSingle(100f, true)
         assertEquals(inputRms * 1.4, lWide, inputRms * 0.06)
         assertEquals(inputRms * 0.4, rWide, inputRms * 0.06)
         // Right-only mirrors the same magnitudes.
-        val (lRight, rRight) = renderSingle(0f, false)
-        assertEquals(inputRms * 0.25, lRight, inputRms * 0.04)
-        assertEquals(inputRms * 0.75, rRight, inputRms * 0.04)
+        val (lRight, rRight) = renderSingle(100f, false)
+        assertEquals(inputRms * 0.4, lRight, inputRms * 0.06)
+        assertEquals(inputRms * 1.4, rRight, inputRms * 0.06)
+        val (lRight0, rRight0) = renderSingle(0f, false)
+        assertTrue(lRight0 < inputRms * 0.01)
+        assertEquals(inputRms, rRight0, inputRms * 0.02)
     }
 
     @Test
@@ -502,7 +535,7 @@ class EqualizerDspTest {
     }
 
     @Test
-    fun `limiter stays independent from master enable and disable`() {
+    fun `master switch off bypasses equalizer and limiter together`() {
         val base = flat(limiter = true).copy(
             enabled = false,
             bands = List(10) { 12f },
@@ -516,10 +549,93 @@ class EqualizerDspTest {
         }
         val limitedPeak = peak(limited, 2_000)
         val unlimitedPeak = peak(unlimited, 2_000)
-        assertTrue("bypassed limiter peak $limitedPeak", limitedPeak <= ceiling + 0.002)
-        assertTrue("disabled limiter should pass dry peak ~0.95, got $unlimitedPeak", unlimitedPeak > 0.9)
-        // Master disabled still bypasses equalizer boosts (dry peak is 0.95, not > 1).
+        // Master off is a full bypass: limiter and all boosts/gains are skipped.
+        assertTrue("master off should pass dry peak ~0.95, got $limitedPeak", limitedPeak > 0.9)
+        assertTrue("master off peak too high: $limitedPeak", limitedPeak < 1.0)
+        assertTrue("master off should pass dry peak ~0.95, got $unlimitedPeak", unlimitedPeak > 0.9)
         assertTrue(unlimitedPeak < 1.05)
+        assertEquals(limitedPeak, unlimitedPeak, 0.002)
+    }
+
+    @Test
+    fun `A B compare matches processed and dry loudness on broadband material`() {
+        val processedGraphic = flat(limiter = false).copy(
+            preset = EqPreset.CUSTOM,
+            bands = listOf(6f, 6f, 6f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
+        )
+        val processed = com.techpalle.rythm.domain.SoundIntelligenceSettings(
+            activeMode = com.techpalle.rythm.domain.EqMode.GRAPHIC,
+            enabled = true,
+            graphic = processedGraphic,
+        )
+        val dryMatched = processed.copy(abBypass = true)
+        val sampleRate = 48_000
+        val frames = sampleRate
+        // Octave-spaced equal-amplitude tones approximate pink-noise loudness,
+        // the same equal-energy-per-octave weighting the A/B match gain uses.
+        val tones = List(28) { k -> 31.0 * Math.pow(16000.0 / 31.0, k / 27.0) }
+        val input = FloatArray(frames) { i ->
+            var sum = 0.0
+            for ((k, f) in tones.withIndex()) {
+                sum += sin(2.0 * PI * f * i / sampleRate + k * 1.3) / tones.size
+            }
+            (0.5 * sum).toFloat()
+        }
+        val wet = renderSI(processed, sampleRate, 1, 1.0) { f, _ -> floatArrayOf(input[f]) }
+        val ab = renderSI(dryMatched, sampleRate, 1, 1.0) { f, _ -> floatArrayOf(input[f]) }
+        val wetRms = rms(wet, 1, 0, 12_000, frames)
+        val abRms = rms(ab, 1, 0, 12_000, frames)
+        val deltaDb = 20.0 * log10(abRms / wetRms)
+        // Matched loudness: A/B dry is within 1 dB of the processed broadband level.
+        assertEquals("A/B vs processed delta $deltaDb dB", 0.0, deltaDb, 1.0)
+        // And it is not simply unity-gain dry: the match gain raises the dry side.
+        val rawRms = rms(input, 1, 0, 12_000, frames)
+        val matchDb = 20.0 * log10(abRms / rawRms)
+        assertTrue("A/B match gain should be positive for a boost curve, was $matchDb dB", matchDb > 1.0)
+    }
+
+    @Test
+    fun `parametric mode ignores graphic bands bass and soundstage width`() {
+        val filters = listOf(
+            com.techpalle.rythm.domain.ParametricFilter(
+                true,
+                com.techpalle.rythm.domain.ParametricFilterType.PEAKING,
+                1000f,
+                6f,
+                2f,
+            ),
+        )
+        fun settings(width: Float): com.techpalle.rythm.domain.SoundIntelligenceSettings =
+            com.techpalle.rythm.domain.SoundIntelligenceSettings(
+                activeMode = com.techpalle.rythm.domain.EqMode.PARAMETRIC,
+                enabled = true,
+                graphic = EqualizerSettings(
+                    enabled = true,
+                    bands = List(10) { 12f },
+                    preset = EqPreset.CUSTOM,
+                    bassBoost = 100f,
+                    soundstageWidth = width,
+                    limiterEnabled = false,
+                ).normalized(),
+                parametric = com.techpalle.rythm.domain.ParametricSettings(
+                    filters = filters,
+                    profilePreampDb = 0f,
+                    userPreampDb = 0f,
+                ),
+            )
+        val signal = { _: Int, t: Double ->
+            floatArrayOf(sine(1_000.0, 0.2, t), 0f)
+        }
+        val narrow = renderSI(settings(0f), channels = 2, durationSec = 0.5, signal = signal)
+        val wide = renderSI(settings(100f), channels = 2, durationSec = 0.5, signal = signal)
+        assertEquals(narrow.size, wide.size)
+        for (i in narrow.indices) {
+            assertEquals("sample $i", narrow[i], wide[i], 0f)
+        }
+        // Graphic bands and bass are not applied in parametric mode: right
+        // channel stays silent and left channel is only the parametric curve.
+        val right = rms(wide, 2, 1, 12_000, 24_000)
+        assertTrue("right channel leaked: $right", right < 1e-6)
     }
 
     @Test

@@ -182,11 +182,11 @@ fun parametricResponsePeakDb(settings: ParametricSettings, sampleRate: Int): Flo
 }
 
 /**
- * Automatic safety headroom. When enabled, only adds the attenuation still
- * required after the imported profile preamp and the user's manual preamp, so
- * an AutoEq profile's own preamp is never applied twice. When disabled (the
- * default), automatic attenuation is zero and the user's preamp is applied as
- * set; the clip warning still reports risk on loud material.
+ * Automatic safety headroom. It always adds the attenuation still required
+ * after the imported profile preamp and the user's manual preamp, so the
+ * total preamp is profile + user + safety headroom and an AutoEq profile's own
+ * preamp is never applied twice. The limiter catches any remaining peaks; the
+ * clip warning reports when the safety floor is exhausted.
  */
 fun computeAutoHeadroom(
     settings: ParametricSettings,
@@ -197,15 +197,14 @@ fun computeAutoHeadroom(
     val profile = clean.profilePreampDb
     val user = clean.userPreampDb
     val beforeAuto = peakResponseDb + profile + user
-    val auto = if (clean.autoHeadroomEnabled && beforeAuto > 0f) {
+    val auto = if (beforeAuto > 0f) {
         (-beforeAuto).coerceAtLeast(ParametricSettings.HEADROOM_MIN_DB)
     } else {
         0f
     }
     val total = profile + user + auto
     val combined = peakResponseDb + total
-    val headroomAtLimit = clean.autoHeadroomEnabled &&
-        beforeAuto >= -ParametricSettings.HEADROOM_MIN_DB - 0.01f
+    val headroomAtLimit = beforeAuto >= -ParametricSettings.HEADROOM_MIN_DB - 0.01f
     return AutoHeadroom(
         peakResponseDb = peakResponseDb,
         profilePreampDb = profile,

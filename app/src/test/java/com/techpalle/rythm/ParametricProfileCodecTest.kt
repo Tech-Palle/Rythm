@@ -19,7 +19,7 @@ class ParametricProfileCodecTest {
         Filter 2: ON PK Fc 2448 Hz Gain 6.9 dB Q 2.46
         Filter 3: OFF PK Fc 173 Hz Gain -5.6 dB Q 0.96
         Filter 4: ON HSC Fc 8000 Hz Gain 2.1 dB Q 0.71
-        Filter 5: ON NO Fc 1200 Hz Q 30
+        Filter 5: ON NO Fc 1200 Hz Q 8
     """.trimIndent()
 
     @Test
@@ -40,20 +40,29 @@ class ParametricProfileCodecTest {
         assertFalse(profile.settings.filters[2].enabled)
         assertEquals(ParametricFilterType.HIGH_SHELF, profile.settings.filters[3].type)
         assertEquals(ParametricFilterType.NOTCH, profile.settings.filters[4].type)
-        // AutoEq notch Q=30 is clamped to the safe DSP range (0.1..10).
-        assertEquals(10f, profile.settings.filters[4].q, 0.01f)
-        assertTrue(result.warnings.isNotEmpty())
+        assertEquals(8f, profile.settings.filters[4].q, 0.01f)
+        // Safety headroom is always on in imported profiles.
+        assertTrue(profile.settings.autoHeadroomEnabled)
     }
 
     @Test
     fun `malformed unknown types NaN huge files and line counts are handled`() {
+        // Unsupported filter types, out-of-range values and too many filters
+        // are rejected with a clear error and no profile.
         val unknown = ParametricProfileCodec.parse(
             "Preamp: -2 dB\nFilter 1: ON AP Fc 1000 Hz Q 1.0\nFilter 2: ON PK Fc 500 Hz Gain 1 dB Q 1.0",
             "weird.txt",
         )
-        assertTrue(unknown.succeeded)
-        assertEquals(1, unknown.profile!!.settings.filters.size)
-        assertTrue(unknown.warnings.isNotEmpty())
+        assertFalse(unknown.succeeded)
+        assertNull(unknown.profile)
+        assertNotNull(unknown.error)
+
+        val invalidType = ParametricProfileCodec.parse(
+            "Preamp: -2 dB\nFilter 1: ON AP Fc 1000 Hz Q 1.0",
+            "type.txt",
+        )
+        assertFalse(invalidType.succeeded)
+        assertNull(invalidType.profile)
 
         val nan = ParametricProfileCodec.parse(
             "Preamp: NaN dB\nFilter 1: ON PK Fc NaN Hz Gain 3 dB Q 1.0",
@@ -67,12 +76,40 @@ class ParametricProfileCodecTest {
             "Preamp: -99 dB\nFilter 1: ON PK Fc 90000 Hz Gain 40 dB Q 99",
             "extreme.txt",
         )
-        assertTrue(outOfRange.succeeded)
-        assertEquals(-24f, outOfRange.profile!!.settings.profilePreampDb, 0.001f)
-        assertEquals(20_000f, outOfRange.profile!!.settings.filters[0].frequencyHz, 0.01f)
-        assertEquals(15f, outOfRange.profile!!.settings.filters[0].gainDb, 0.01f)
-        assertEquals(10f, outOfRange.profile!!.settings.filters[0].q, 0.01f)
-        assertEquals(2, outOfRange.warnings.size)
+        assertFalse(outOfRange.succeeded)
+        assertNull(outOfRange.profile)
+        assertNotNull(outOfRange.error)
+        assertFalse(
+            ParametricProfileCodec.parse(
+                "Filter 1: ON PK Fc 1000 Hz Gain 40 dB Q 1.0",
+                "gain.txt",
+            ).succeeded,
+        )
+        assertFalse(
+            ParametricProfileCodec.parse(
+                "Filter 1: ON PK Fc 10 Hz Gain 1 dB Q 1.0",
+                "freq.txt",
+            ).succeeded,
+        )
+        assertFalse(
+            ParametricProfileCodec.parse(
+                "Filter 1: ON PK Fc 1000 Hz Gain 1 dB Q 40",
+                "q.txt",
+            ).succeeded,
+        )
+        assertFalse(
+            ParametricProfileCodec.parse(
+                "Preamp: -30 dB\nFilter 1: ON PK Fc 1000 Hz Gain 1 dB Q 1.0",
+                "preamp.txt",
+            ).succeeded,
+        )
+        // Duplicate indices are rejected.
+        assertFalse(
+            ParametricProfileCodec.parse(
+                "Filter 1: ON PK Fc 1000 Hz Gain 1 dB Q 1.0\nFilter 1: ON PK Fc 2000 Hz Gain 2 dB Q 1.0",
+                "dup.txt",
+            ).succeeded,
+        )
 
         val huge = ParametricProfileCodec.parse("Preamp: -1 dB\n" + "x".repeat(ParametricProfileCodec.MAX_FILE_BYTES), "huge.txt")
         assertFalse(huge.succeeded)
@@ -92,9 +129,19 @@ class ParametricProfileCodecTest {
             repeat(20) { append("Filter ${it + 1}: ON PK Fc 1000 Hz Gain 1 dB Q 1.0\n") }
         }
         val capped = ParametricProfileCodec.parse(tooManyFilters, "many-filters.txt")
-        assertTrue(capped.succeeded)
-        assertEquals(ParametricSettings.MAX_FILTER_COUNT, capped.profile!!.settings.filters.size)
-        assertTrue(capped.warnings.isNotEmpty())
+        assertFalse(capped.succeeded)
+        assertNull(capped.profile)
+        assertNotNull(capped.error)
+        // Exactly the maximum of 10 filters succeeds.
+        val ten = buildString {
+            append("Preamp: -1 dB\n")
+            repeat(ParametricSettings.MAX_FILTER_COUNT) {
+                append("Filter ${it + 1}: ON PK Fc 1000 Hz Gain 1 dB Q 1.0\n")
+            }
+        }
+        val tenResult = ParametricProfileCodec.parse(ten, "ten.txt")
+        assertTrue(tenResult.succeeded)
+        assertEquals(10, tenResult.profile!!.settings.filters.size)
     }
 
     @Test
@@ -121,6 +168,19 @@ class ParametricProfileCodecTest {
         )
         val json = ParametricProfileCodec.exportJson(profile)
         val result = ParametricProfileCodec.parse(json, "export.json")
+        // JSON with invalid ranges or unknown types is rejected.
+        assertFalse(
+            ParametricProfileCodec.parse(
+                """{"schemaVersion":1,"name":"Bad","settings":{"filters":[{"type":"UNKNOWN","frequencyHz":1000,"gainDb":1,"q":1}]}}""",
+                "bad-type.json",
+            ).succeeded,
+        )
+        assertFalse(
+            ParametricProfileCodec.parse(
+                """{"schemaVersion":1,"name":"Bad","settings":{"filters":[{"type":"PEAKING","frequencyHz":1000,"gainDb":99,"q":1}]}}""",
+                "bad-gain.json",
+            ).succeeded,
+        )
         assertTrue(result.succeeded)
         assertEquals("My buds", result.profile!!.name)
         assertEquals("My buds ParametricEQ.txt", result.profile!!.settings.profileSource)

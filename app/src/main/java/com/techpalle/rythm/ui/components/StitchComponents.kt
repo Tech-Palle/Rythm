@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -49,7 +48,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.techpalle.rythm.R
 import com.techpalle.rythm.domain.model.Song
-import com.techpalle.rythm.ui.theme.StitchPalette
 import com.techpalle.rythm.ui.theme.StitchType
 import com.techpalle.rythm.ui.theme.screenPalette
 
@@ -454,21 +452,49 @@ fun StitchPlayFab(
 @Composable
 fun StitchBottomSheet(
     onDismiss: () -> Unit,
+    shape: androidx.compose.ui.graphics.Shape = androidx.compose.material3.BottomSheetDefaults.ExpandedShape,
+    topBorderColor: Color = Color.Transparent,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues =
+        androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    dragHandleColor: Color? = null,
+    scrimColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = shape,
         containerColor = screenPalette().surface,
         contentColor = screenPalette().primaryText,
+        scrimColor = scrimColor ?: androidx.compose.material3.BottomSheetDefaults.ScrimColor,
+        dragHandle = if (dragHandleColor != null) {
+            {
+                Box(Modifier.padding(top = 16.dp)) {
+                    Box(
+                        Modifier
+                            .size(width = 40.dp, height = 4.dp)
+                            .background(dragHandleColor, CircleShape),
+                    )
+                }
+            }
+        } else {
+            { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
+        },
+        modifier = if (topBorderColor != Color.Transparent) {
+            Modifier.border(1.dp, topBorderColor, shape)
+        } else {
+            Modifier
+        },
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .bottomOverscrollStretch()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(contentPadding),
+            verticalArrangement = verticalArrangement,
             content = content,
         )
     }
