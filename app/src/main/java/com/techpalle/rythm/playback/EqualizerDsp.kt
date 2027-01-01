@@ -566,10 +566,27 @@ class EqualizerDsp {
      * the sum guarantee when the two sample clocks are a few milliseconds
      * apart. Outside a fade the full ceiling is used.
      */
+    /**
+     * Sample ceiling for the active stream rate. AudioFlinger's primary output
+     * on the target device runs at [MIXER_RATE_HZ] (48 kHz) and resamples other
+     * rates AFTER this processor. A 44.1 -> 48 kHz resampler can overshoot the
+     * limited samples by about 1 dB, turning a -1 dBFS ceiling into 0 dBFS
+     * full-scale samples in the captured output. Streams at another rate get a
+     * small extra ceiling margin so the post-resample output cannot clip.
+     */
+    private fun baseCeiling(): Float {
+        val marginDb = if (sampleRate != 0 && sampleRate != MIXER_RATE_HZ) {
+            RESAMPLED_CEILING_MARGIN_DB
+        } else {
+            0f
+        }
+        return 10.0.pow((LIMITER_CEILING_DB - marginDb) / 20.0).toFloat()
+    }
+
     private fun updateLimiterCeiling() {
         val fade = crossfadeFade
         if (fade.role == FadeRole.NONE || fade.durationUs <= 0L) {
-            appliedCeiling = LIMITER_CEILING
+            appliedCeiling = baseCeiling()
             return
         }
         val raw = (streamPositionUs - fade.startPositionUs).toDouble() /
@@ -588,7 +605,8 @@ class EqualizerDsp {
         }
         val denom = self + CROSSFADE_OTHER_MARGIN * other
         val share = if (denom > 1e-9) self / denom else 0.0
-        appliedCeiling = (LIMITER_CEILING * share).toFloat().coerceIn(0f, LIMITER_CEILING)
+        val base = baseCeiling()
+        appliedCeiling = (base * share).toFloat().coerceIn(0f, base)
     }
 
     private fun recomputeCoefficients(force: Boolean) {
@@ -788,6 +806,10 @@ class EqualizerDsp {
         const val BASS_SHELF_SLOPE = 0.8f
         const val LIMITER_CEILING_DB = EqualizerSettings.LIMITER_CEILING_DB
         val LIMITER_CEILING: Float = 10.0.pow(LIMITER_CEILING_DB / 20.0).toFloat()
+        /** AudioFlinger primary output rate on the target device (measured). */
+        const val MIXER_RATE_HZ = 48_000
+        /** Extra ceiling margin for streams the mixer resamples (44.1/96 kHz). */
+        const val RESAMPLED_CEILING_MARGIN_DB = 1.5f
         /** Maximum automatic attenuation the preset loudness trim may apply. */
         const val PRESET_MAX_AUTO_CUT_DB = 6.0f
         const val LIMITER_LOOKAHEAD_SEC = 0.002f

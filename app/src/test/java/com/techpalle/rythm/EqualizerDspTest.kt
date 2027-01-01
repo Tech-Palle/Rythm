@@ -535,6 +535,24 @@ class EqualizerDspTest {
     }
 
     @Test
+    fun `limiter ceiling has a resampler margin for non 48k streams`() {
+        val boosted = flat(limiter = true).withPreampDb(6f)
+        val at48 = render(boosted, sampleRate = 48_000, durationSec = 0.5) { _, t ->
+            floatArrayOf(sine(1_000.0, 0.6, t))
+        }
+        val at441 = render(boosted, sampleRate = 44_100, durationSec = 0.5) { _, t ->
+            floatArrayOf(sine(1_000.0, 0.6, t))
+        }
+        val peak48 = peak(at48, 2_000)
+        val peak441 = peak(at441, 2_000)
+        val expected48 = Math.pow(10.0, -1.0 / 20.0)
+        val expected441 = Math.pow(10.0, -2.5 / 20.0)
+        assertTrue("48k peak $peak48 not at -1 dBFS ceiling", peak48 <= expected48 + 0.002 && peak48 > expected48 - 0.05)
+        assertTrue("44.1k peak $peak441 not at -2.5 dBFS ceiling", peak441 <= expected441 + 0.002 && peak441 > expected441 - 0.05)
+        assertTrue("44.1k ceiling should be lower than 48k", peak441 < peak48 - 0.1)
+    }
+
+    @Test
     fun `master switch off bypasses equalizer and limiter together`() {
         val base = flat(limiter = true).copy(
             enabled = false,
