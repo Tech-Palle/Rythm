@@ -37,14 +37,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.SurroundSound
-import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -127,13 +131,15 @@ fun EqualizerScreen(
     val palette = libraryPalette()
     val context = LocalContext.current
     var batteryPermissionTick by remember { mutableIntStateOf(0) }
+    var batteryPermissionDenied by remember { mutableStateOf(false) }
     val batteryPermissionGranted = remember(batteryPermissionTick) {
         hasBluetoothConnectPermission(context)
     }
     val batteryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) {
+    ) { granted ->
         batteryPermissionTick++
+        batteryPermissionDenied = !granted
         onEvent(EqualizerEvent.RefreshOutput)
     }
     val bandLabels = stringArrayResource(R.array.eq_band_labels)
@@ -144,6 +150,9 @@ fun EqualizerScreen(
     )
     val editor = rememberParametricEditor(onEvent)
     var parametricFullScreen by remember { mutableStateOf(false) }
+    var confirmResetFlat by remember { mutableStateOf(false) }
+    var confirmResetParametric by remember { mutableStateOf(false) }
+    var showSavePresetDialog by remember { mutableStateOf(false) }
     var clipping by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -171,6 +180,7 @@ fun EqualizerScreen(
                 editor = editor,
                 onEvent = onEvent,
                 onExit = { parametricFullScreen = false },
+                onResetClick = { confirmResetParametric = true },
             )
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -188,62 +198,75 @@ fun EqualizerScreen(
                         .bottomOverscrollStretch()
                         .padding(horizontal = 20.dp)
                         .padding(top = 20.dp, bottom = listBottomPadding()),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    OutputDeviceSection(
-                        palette = palette,
-                        snapshot = outputSnapshot,
-                        resolution = outputResolution,
-                        settings = outputSettings,
-                        deviceProfileImport = deviceProfileImport,
-                        onEvent = onEvent,
-                        exportDeviceProfileJson = exportDeviceProfileJson,
-                        batteryPermissionGranted = batteryPermissionGranted,
-                        onRequestBattery = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !batteryPermissionGranted) {
-                                batteryLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                            } else {
-                                onEvent(EqualizerEvent.RefreshOutput)
-                            }
-                        },
-                    )
                     Column(
                         modifier = Modifier.graphicsLayer { alpha = if (state.enabled) 1f else 0.5f },
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                     ) {
-                        SoundModeRow(palette = palette, state = state, onEvent = onEvent)
+                        SoundModeRow(
+                            palette = palette,
+                            state = state,
+                            onEvent = onEvent,
+                            enabled = state.enabled,
+                        )
                         if (state.activeMode == EqMode.GRAPHIC) {
                             PresetsSection(
                                 palette = palette,
                                 state = state.graphic,
+                                enabled = state.enabled,
+                                onResetClick = { confirmResetFlat = true },
+                                onSaveClick = { showSavePresetDialog = true },
                                 onEvent = onEvent,
                             )
                             BandCard(
                                 palette = palette,
                                 state = state.graphic,
                                 bandLabels = bandLabels,
+                                enabled = state.enabled,
+                                bypassed = !state.enabled || state.abBypass,
                                 onEvent = onEvent,
                             )
                             ToneSection(
                                 palette = palette,
                                 state = state.graphic,
+                                enabled = state.enabled,
                                 onEvent = onEvent,
                             )
                         } else {
+                            PresetsSection(
+                                palette = palette,
+                                state = state.graphic,
+                                enabled = state.enabled,
+                                onResetClick = { confirmResetFlat = true },
+                                onSaveClick = { showSavePresetDialog = true },
+                                onEvent = onEvent,
+                            )
                             ParametricSection(
                                 palette = palette,
                                 state = state,
                                 editor = editor,
                                 onEvent = onEvent,
+                                enabled = state.enabled,
                                 onImportClick = fileActions.onImport,
                                 onExportClick = fileActions.onExport,
                                 onFullScreenClick = { parametricFullScreen = true },
+                                onResetClick = { confirmResetParametric = true },
                             )
                             ParametricToneSection(
                                 palette = palette,
                                 state = state,
                                 onEvent = onEvent,
+                                enabled = state.enabled,
                             )
                         }
+                        OutputDeviceLibrarySection(
+                            palette = palette,
+                            snapshot = outputSnapshot,
+                            resolution = outputResolution,
+                            settings = outputSettings,
+                            onEvent = onEvent,
+                        )
                     }
                 }
             }
@@ -254,6 +277,87 @@ fun EqualizerScreen(
         importPreview = importPreview,
         onEvent = onEvent,
     )
+    if (showSavePresetDialog) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showSavePresetDialog = false },
+            containerColor = palette.miniFill,
+            title = { Text(stringResource(R.string.output_save_custom_preset_title), color = palette.primaryText) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.output_save_custom_preset_body), color = palette.secondaryText)
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.output_profile_name)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val finalName = name.trim().ifBlank { "Custom preset" }
+                    onEvent(
+                        EqualizerEvent.Output(
+                            com.techpalle.rythm.domain.OutputAction.CreateProfile(
+                                name = finalName,
+                                category = outputResolution.device?.categoryOverride
+                                    ?: outputResolution.device?.category
+                                    ?: outputSnapshot.primary?.category
+                                    ?: com.techpalle.rythm.domain.OutputCategory.UNKNOWN,
+                                settings = state.normalized(),
+                            ),
+                        ),
+                    )
+                    showSavePresetDialog = false
+                }) { Text(stringResource(R.string.output_save_preset), color = palette.accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSavePresetDialog = false }) {
+                    Text(stringResource(R.string.si_import_cancel), color = palette.secondaryText)
+                }
+            },
+        )
+    }
+    if (confirmResetFlat) {
+        AlertDialog(
+            onDismissRequest = { confirmResetFlat = false },
+            containerColor = palette.miniFill,
+            title = { Text(stringResource(R.string.confirm_reset_flat_title), color = palette.primaryText) },
+            text = { Text(stringResource(R.string.confirm_reset_flat_body), color = palette.secondaryText) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onEvent(EqualizerEvent.ResetFlat)
+                    confirmResetFlat = false
+                }) { Text(stringResource(R.string.confirm_reset_action), color = palette.accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmResetFlat = false }) {
+                    Text(stringResource(R.string.si_import_cancel), color = palette.secondaryText)
+                }
+            },
+        )
+    }
+    if (confirmResetParametric) {
+        AlertDialog(
+            onDismissRequest = { confirmResetParametric = false },
+            containerColor = palette.miniFill,
+            title = { Text(stringResource(R.string.confirm_reset_parametric_title), color = palette.primaryText) },
+            text = { Text(stringResource(R.string.confirm_reset_parametric_body), color = palette.secondaryText) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onEvent(EqualizerEvent.ParametricReset)
+                    confirmResetParametric = false
+                }) { Text(stringResource(R.string.confirm_reset_action), color = palette.accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmResetParametric = false }) {
+                    Text(stringResource(R.string.si_import_cancel), color = palette.secondaryText)
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -268,7 +372,7 @@ private fun EqualizerHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -286,7 +390,7 @@ private fun EqualizerHeader(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(16.dp))
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
@@ -297,6 +401,8 @@ private fun EqualizerHeader(
                     fontFamily = PlayfairDisplayFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 24.sp,
+                    lineHeight = 30.sp,
+                    letterSpacing = (-0.25).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading() },
@@ -336,8 +442,9 @@ private fun EqualizerHeader(
                 fontFamily = OutfitFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 12.sp,
+                letterSpacing = 0.25.sp,
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
             EqualizerSwitch(
                 checked = enabled,
                 onCheckedChange = onEnabledChange,
@@ -345,7 +452,7 @@ private fun EqualizerHeader(
                 contentDescription = stringResource(R.string.eq_enable),
             )
         }
-        HorizontalDivider(thickness = 0.5.dp, color = palette.glassBorder.copy(alpha = 0.6f))
+        HorizontalDivider(thickness = 1.dp, color = palette.glassBorder.copy(alpha = 0.6f))
     }
 }
 
@@ -356,6 +463,7 @@ internal fun EqualizerSwitch(
     palette: LibraryPalette,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val track = if (checked) palette.accent else palette.progressTrack
     val knobColor = if (checked) palette.onAccent else palette.secondaryText
@@ -371,6 +479,7 @@ internal fun EqualizerSwitch(
             .background(track)
             .toggleable(
                 value = checked,
+                enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
@@ -386,11 +495,62 @@ internal fun EqualizerSwitch(
     }
 }
 
+/** Compact 40x20 switch used by the output card options, sheets and parametric filters. */
+@Composable
+internal fun OptionSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    palette: LibraryPalette,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val track = when {
+        !enabled -> palette.progressTrack.copy(alpha = 0.5f)
+        checked -> palette.accent
+        else -> palette.progressTrack
+    }
+    val knobColor = when {
+        !enabled -> palette.secondaryText.copy(alpha = 0.5f)
+        checked -> palette.onAccent
+        else -> palette.secondaryText
+    }
+    val knobOffset by animateDpAsState(
+        targetValue = if (checked) 20.dp else 0.dp,
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        label = "optionSwitchKnob",
+    )
+    Box(
+        modifier = modifier
+            .size(width = 40.dp, height = 20.dp)
+            .clip(CircleShape)
+            .background(track)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .semantics { if (contentDescription != null) this.contentDescription = contentDescription }
+            .padding(2.dp),
+    ) {
+        Box(
+            Modifier
+                .size(16.dp)
+                .offset(x = knobOffset)
+                .background(knobColor, CircleShape),
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PresetsSection(
     palette: LibraryPalette,
     state: EqualizerSettings,
+    enabled: Boolean,
+    onResetClick: () -> Unit,
+    onSaveClick: () -> Unit,
     onEvent: (EqualizerEvent) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -399,34 +559,78 @@ private fun PresetsSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.eq_section_presets),
-                style = StitchType.meta.copy(
-                    color = palette.secondaryText,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-            )
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button) { onEvent(EqualizerEvent.ResetFlat) }
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.RestartAlt,
-                    contentDescription = null,
-                    tint = palette.secondaryText,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = stringResource(R.string.eq_reset_flat),
-                    color = palette.secondaryText,
-                    fontFamily = OutfitFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
+                    text = stringResource(R.string.eq_section_presets),
+                    style = StitchType.meta.copy(
+                        color = palette.secondaryText,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.25.sp,
+                    ),
                 )
+                if (state.preset == EqPreset.CUSTOM) {
+                    Text(
+                        text = stringResource(R.string.output_unsaved),
+                        color = palette.accent,
+                        fontFamily = SpaceMonoFamily,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        modifier = Modifier
+                            .background(palette.miniFill, RoundedCornerShape(6.dp))
+                            .border(1.dp, palette.accent.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(palette.miniFill)
+                        .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), CircleShape)
+                        .clickable(enabled = enabled, role = Role.Button, onClick = onSaveClick)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        tint = palette.accent,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.output_save_preset),
+                        color = palette.primaryText,
+                        fontFamily = OutfitFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        letterSpacing = 0.25.sp,
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(enabled = enabled, role = Role.Button, onClick = onResetClick)
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.RestartAlt,
+                        contentDescription = null,
+                        tint = palette.secondaryText,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.eq_reset_flat),
+                        color = palette.secondaryText,
+                        fontFamily = OutfitFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        letterSpacing = 0.25.sp,
+                    )
+                }
             }
         }
         FlowRow(
@@ -446,10 +650,11 @@ private fun PresetsSection(
                         )
                         .selectable(
                             selected = selected,
+                            enabled = enabled,
                             role = Role.RadioButton,
                             onClick = { onEvent(EqualizerEvent.PresetSelected(preset)) },
                         )
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -458,6 +663,7 @@ private fun PresetsSection(
                         fontFamily = OutfitFamily,
                         fontWeight = FontWeight.Medium,
                         fontSize = 12.sp,
+                        letterSpacing = 0.25.sp,
                         maxLines = 1,
                     )
                 }
@@ -471,13 +677,15 @@ private fun BandCard(
     palette: LibraryPalette,
     state: EqualizerSettings,
     bandLabels: Array<String>,
+    enabled: Boolean,
+    bypassed: Boolean,
     onEvent: (EqualizerEvent) -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(palette.glassFill, RoundedCornerShape(24.dp))
-            .border(0.7.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(24.dp))
+            .background(palette.miniFill, RoundedCornerShape(24.dp))
+            .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(24.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -494,17 +702,31 @@ private fun BandCard(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp,
                 )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.eq_band_card_unlocked),
-                    color = palette.accent,
-                    fontFamily = SpaceMonoFamily,
-                    fontSize = 11.sp,
-                    modifier = Modifier
-                        .background(palette.accent.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
-                        .border(1.dp, palette.accent.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                )
+                if (!bypassed) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.eq_unlocked),
+                        color = palette.accent,
+                        fontFamily = SpaceMonoFamily,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .background(palette.accent.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
+                            .border(1.dp, palette.accent.copy(alpha = 0.30f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                } else {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.eq_bypassed),
+                        color = palette.secondaryText,
+                        fontFamily = SpaceMonoFamily,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .background(palette.progressTrack, RoundedCornerShape(6.dp))
+                            .border(1.dp, palette.glassBorder, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             Text(
@@ -518,10 +740,10 @@ private fun BandCard(
         FrequencyCurvePreview(
             state = state,
             palette = palette,
-            modifier = Modifier.fillMaxWidth().height(64.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
         )
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             for (index in 0 until EqualizerSettings.BAND_COUNT) {
@@ -543,6 +765,7 @@ private fun BandCard(
                         value = db,
                         palette = palette,
                         bandLabel = label,
+                        enabled = enabled,
                         onValueChange = { onEvent(EqualizerEvent.BandChanged(index, it)) },
                     )
                     Text(
@@ -624,6 +847,7 @@ private fun BandFader(
     value: Float,
     palette: LibraryPalette,
     bandLabel: String,
+    enabled: Boolean,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -637,7 +861,7 @@ private fun BandFader(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(152.dp)
+            .height(160.dp)
             .semantics {
                 contentDescription = bandLabel
                 stateDescription = valueDescription
@@ -647,11 +871,13 @@ private fun BandFader(
                     steps = 47,
                 )
                 setProgress { target ->
+                    if (!enabled) return@setProgress false
                     latestOnValueChange(EqualizerSettings.normalizeBand(target))
                     true
                 }
             }
-            .pointerInput(bandLabel) {
+            .pointerInput(bandLabel, enabled) {
+                if (!enabled) return@pointerInput
                 val thumbPx = thumbRadius.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -728,6 +954,7 @@ private fun BandFader(
 private fun ToneSection(
     palette: LibraryPalette,
     state: EqualizerSettings,
+    enabled: Boolean,
     onEvent: (EqualizerEvent) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -735,15 +962,16 @@ private fun ToneSection(
             text = stringResource(R.string.eq_section_tone),
             style = StitchType.meta.copy(
                 color = palette.secondaryText,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.25.sp,
             ),
             modifier = Modifier.padding(start = 4.dp),
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(palette.glassFill, RoundedCornerShape(24.dp))
-                .border(0.7.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(24.dp)),
+                .background(palette.miniFill, RoundedCornerShape(24.dp))
+                .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(24.dp)),
         ) {
             val bassPercent = state.bassBoost.roundToInt()
             val bassText = stringResource(R.string.eq_percent_value, bassPercent)
@@ -758,9 +986,10 @@ private fun ToneSection(
                 min = 0f,
                 max = 100f,
                 step = 1f,
+                enabled = enabled,
                 onChange = { onEvent(EqualizerEvent.BassBoostChanged(it)) },
             )
-            HorizontalDivider(thickness = 0.5.dp, color = palette.glassBorder.copy(alpha = 0.4f))
+            HorizontalDivider(thickness = 1.dp, color = palette.glassBorder.copy(alpha = 0.4f))
             val stagePercent = state.soundstageWidth.roundToInt()
             val stageText = stringResource(R.string.eq_percent_value, stagePercent)
             ToneSliderRow(
@@ -774,9 +1003,10 @@ private fun ToneSection(
                 min = 0f,
                 max = 100f,
                 step = 1f,
+                enabled = enabled,
                 onChange = { onEvent(EqualizerEvent.SoundstageChanged(it)) },
             )
-            HorizontalDivider(thickness = 0.5.dp, color = palette.glassBorder.copy(alpha = 0.4f))
+            HorizontalDivider(thickness = 1.dp, color = palette.glassBorder.copy(alpha = 0.4f))
             ToneSliderRow(
                 palette = palette,
                 icon = Icons.Filled.GraphicEq,
@@ -788,12 +1018,14 @@ private fun ToneSection(
                 min = EqualizerSettings.PREAMP_MIN_DB,
                 max = EqualizerSettings.PREAMP_MAX_DB,
                 step = EqualizerSettings.PREAMP_STEP_DB,
+                enabled = enabled,
                 onChange = { onEvent(EqualizerEvent.PreampChanged(it)) },
             )
-            HorizontalDivider(thickness = 0.5.dp, color = palette.glassBorder.copy(alpha = 0.4f))
+            HorizontalDivider(thickness = 1.dp, color = palette.glassBorder.copy(alpha = 0.4f))
             LimiterRow(
                 palette = palette,
                 checked = state.limiterEnabled,
+                enabled = enabled,
                 onCheckedChange = { onEvent(EqualizerEvent.LimiterChanged(it)) },
             )
         }
@@ -812,6 +1044,7 @@ private fun ToneSliderRow(
     min: Float,
     max: Float,
     step: Float,
+    enabled: Boolean,
     onChange: (Float) -> Unit,
 ) {
     Column(
@@ -828,7 +1061,7 @@ private fun ToneSliderRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -844,7 +1077,7 @@ private fun ToneSliderRow(
                 text = valueText,
                 color = valueColor,
                 fontFamily = SpaceMonoFamily,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 maxLines = 1,
             )
         }
@@ -856,6 +1089,7 @@ private fun ToneSliderRow(
             palette = palette,
             label = title,
             valueDescription = valueText,
+            enabled = enabled,
             onValueChange = onChange,
         )
     }
@@ -866,16 +1100,17 @@ internal fun LimiterRow(
     palette: LibraryPalette,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = Icons.Filled.VerifiedUser,
+            imageVector = Icons.Outlined.Shield,
             contentDescription = null,
             tint = palette.secondaryText,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
@@ -885,18 +1120,23 @@ internal fun LimiterRow(
                 fontFamily = OutfitFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 16.sp,
+                lineHeight = 22.sp,
             )
             Text(
                 text = stringResource(R.string.eq_limiter_desc),
                 color = palette.secondaryText,
                 fontFamily = OutfitFamily,
-                fontSize = 13.sp,
+                fontWeight = FontWeight.Normal,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                letterSpacing = 0.1.sp,
             )
         }
         Spacer(Modifier.width(8.dp))
         EqualizerSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             palette = palette,
             contentDescription = stringResource(R.string.eq_limiter),
         )
@@ -914,6 +1154,7 @@ internal fun EqualizerSlider(
     valueDescription: String,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val latestOnValueChange by rememberUpdatedState(onValueChange)
     val clamped = value.coerceIn(min, max)
@@ -940,13 +1181,15 @@ internal fun EqualizerSlider(
                     steps = stepCount,
                 )
                 setProgress { target ->
+                    if (!enabled) return@setProgress false
                     latestOnValueChange(
                         snapSliderValue(target.coerceIn(min, max), min, max, step),
                     )
                     true
                 }
             }
-            .pointerInput(min, max, step) {
+            .pointerInput(min, max, step, enabled) {
+                if (!enabled) return@pointerInput
                 val thumbPx = thumbRadius.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -1004,6 +1247,11 @@ private fun presetLabelRes(preset: EqPreset): Int = when (preset) {
     EqPreset.BASS_BOOST -> R.string.eq_preset_bass_boost
     EqPreset.VOCAL -> R.string.eq_preset_vocal
     EqPreset.ACOUSTIC -> R.string.eq_preset_acoustic
+    EqPreset.ROCK -> R.string.eq_preset_rock
+    EqPreset.ELECTRONIC -> R.string.eq_preset_electronic
+    EqPreset.JAZZ -> R.string.eq_preset_jazz
+    EqPreset.CLASSICAL -> R.string.eq_preset_classical
+    EqPreset.LATE_NIGHT -> R.string.eq_preset_late_night
     EqPreset.CUSTOM -> R.string.eq_preset_custom
 }
 
