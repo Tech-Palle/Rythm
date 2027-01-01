@@ -524,18 +524,26 @@ class AudioQualityHarnessTest {
         nullTest("pcm16_flat_enabled_limiter_off", graphic(limiter = false))
         nullTest("pcm16_disabled_limiter_on", graphic(enabled = false, limiter = true))
         nullTest("pcm16_flat_enabled_limiter_on", graphic(limiter = true))
+        nullTest(
+            "pcm16_master_off_limiter_on_heavy",
+            graphic(enabled = false, limiter = true, bands = List(10) { 12f }, preampDb = 12f, bassBoost = 100f),
+        )
         // Float bypass path
         val floatInput = FloatArray(testFrames) { (rng.nextFloat() * 2f - 1f) }
-        val floatOut = runProcessor(graphic(enabled = false, limiter = false), AudioFormat(fs, 1, C.ENCODING_PCM_FLOAT), null, floatInput, testFrames)
-        var floatMismatch = 0
-        var floatFirst = -1
-        for (i in floatInput.indices) {
-            if (floatOut[i] != floatInput[i]) {
-                floatMismatch++
-                if (floatFirst < 0) floatFirst = i
+        fun floatNull(label: String, settings: SoundIntelligenceSettings) {
+            val out = runProcessor(settings, AudioFormat(fs, 1, C.ENCODING_PCM_FLOAT), null, floatInput, testFrames)
+            var mismatch = 0
+            var first = -1
+            for (i in floatInput.indices) {
+                if (out[i] != floatInput[i]) {
+                    mismatch++
+                    if (first < 0) first = i
+                }
             }
+            line("BYPASS_NULL $label mismatches=$mismatch/$testFrames first_mismatch=$first")
         }
-        line("BYPASS_NULL float_disabled_limiter_off mismatches=$floatMismatch/$testFrames first_mismatch=$floatFirst")
+        floatNull("float_disabled_limiter_off", graphic(enabled = false, limiter = false))
+        floatNull("float_disabled_limiter_on_heavy", graphic(enabled = false, limiter = true, bands = List(10) { 12f }, preampDb = 12f, bassBoost = 100f))
 
         // ---------------------------------------------------------------
         // 5. Presets: peak, RMS, clipping at -3 dBFS and full scale
@@ -568,13 +576,18 @@ class AudioQualityHarnessTest {
                 "Bass Boost" to EqPreset.BASS_BOOST,
                 "Vocal" to EqPreset.VOCAL,
                 "Acoustic" to EqPreset.ACOUSTIC,
+                "Rock" to EqPreset.ROCK,
+                "Electronic" to EqPreset.ELECTRONIC,
+                "Jazz" to EqPreset.JAZZ,
+                "Classical" to EqPreset.CLASSICAL,
+                "Late Night" to EqPreset.LATE_NIGHT,
             )
             for ((pname, preset) in presets) {
-                // Mirror a real user selection: named preset + default 35 % bass boost.
+                // Mirror a real user selection at 35 % bass boost for the trim path.
                 val offSettings = graphic(
                     bands = preset.bands!!,
                     preset = preset,
-                    bassBoost = EqualizerSettings.DEFAULT_BASS_BOOST,
+                    bassBoost = 35f,
                     limiter = false,
                 )
                 val offOut = renderDsp(offSettings, fs, 1, framesP) { f, _ -> floatArrayOf(signal[f]) }
@@ -584,7 +597,7 @@ class AudioQualityHarnessTest {
                 val clipCount = offOut.count { abs(it) > 1.0f }
                 val trim = EqualizerDsp.presetTrimDb(offSettings.graphic, fs)
                 val onOut = renderDsp(
-                    graphic(bands = preset.bands!!, preset = preset, bassBoost = EqualizerSettings.DEFAULT_BASS_BOOST, limiter = true),
+                    graphic(bands = preset.bands!!, preset = preset, bassBoost = 35f, limiter = true),
                     fs, 1, framesP,
                 ) { f, _ -> floatArrayOf(signal[f]) }
                 val onPeak = onOut.maxOf { abs(it) }.toDouble()
@@ -606,11 +619,34 @@ class AudioQualityHarnessTest {
         val preamp3 = measuredToneDb(graphic(preampDb = 6f), 1000.0, fs, 0.01)
         line("PREAMP graphic_plus6_measured_gain_db=${fmt(preamp3)} (expected +6.000)")
         val userParam = measuredToneDb(parametric(emptyList(), userPreampDb = 12f), 1000.0, fs, 0.001)
-        line("PREAMP parametric_user_plus12_measured_gain_db=${fmt(userParam)} (expected +12.000 when auto headroom is off)")
+        line("PREAMP parametric_user_plus12_measured_gain_db=${fmt(userParam)} (expected 0.000: +12 user and -12 safety headroom)")
         val importedParam = measuredToneDb(parametric(emptyList(), profilePreampDb = -6f, userPreampDb = 0f), 1000.0, fs, 0.001)
         line("PREAMP parametric_imported_minus6_measured_gain_db=${fmt(importedParam)} (expected -6.000, applied once)")
         val importedPlusUser = measuredToneDb(parametric(emptyList(), profilePreampDb = -6f, userPreampDb = 12f), 1000.0, fs, 0.001)
-        line("PREAMP parametric_imported_minus6_user_plus12_measured_gain_db=${fmt(importedPlusUser)} (expected +6.000 when auto headroom is off)")
+        line("PREAMP parametric_imported_minus6_user_plus12_measured_gain_db=${fmt(importedPlusUser)} (expected 0.000: total 6 dB less 6 dB safety headroom)")
+
+        // A/B compare loudness match: processed vs unprocessed dry at matched gain.
+        val abSignal = multisine(10.0.pow(-6.0 / 20.0), fs)
+        val abFrames = fs
+        val abProcessed = graphic(bands = List(10) { 6f }, limiter = false)
+        val abDry = abProcessed.withAbBypass(true)
+        val procOut = renderDsp(abProcessed, fs, 1, abFrames) { f, _ -> floatArrayOf(abSignal[f]) }
+        val dryOut = renderDsp(abDry, fs, 1, abFrames) { f, _ -> floatArrayOf(abSignal[f]) }
+        val procRms = rms(procOut, 4800, 40000)
+        val dryRms = rms(dryOut, 4800, 40000)
+        line("AB_MATCH processed_rms_db=${fmt(20 * log10(procRms))} unprocessed_matched_rms_db=${fmt(20 * log10(dryRms))} delta_db=${fmt(20 * log10(dryRms / procRms))} (matched gain dB=${fmt(EqualizerDsp.abMatchGainDb(abProcessed, fs).toDouble())})")
+        // Soundstage width 0 must be a true no-op (right channel stays silent for left-only input).
+        val leftOnly = renderDsp(
+            SoundIntelligenceSettings(
+                activeMode = EqMode.GRAPHIC,
+                enabled = true,
+                graphic = EqualizerSettings(enabled = true, soundstageWidth = 0f),
+            ),
+            fs, 2, 4800,
+        ) { f, t -> floatArrayOf((0.2 * sin(2 * PI * 1000.0 * t)).toFloat(), 0f) }
+        var rightEnergy = 0.0
+        for (f in 1200 until 4800) rightEnergy += leftOnly[f * 2 + 1].toDouble() * leftOnly[f * 2 + 1]
+        line("WIDTH_NEUTRAL width_0_right_channel_rms=${fmt(sqrt(rightEnergy / 3600.0))} (expected 0.000)")
 
         val outDir = File("build")
         outDir.mkdirs()

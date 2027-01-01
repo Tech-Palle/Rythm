@@ -13,11 +13,12 @@ class EqualizerSettingsTest {
     @Test
     fun `defaults match documented values`() {
         val defaults = EqualizerSettings()
-        assertTrue(defaults.enabled)
+        // New users start with the EQ off and flat.
+        assertFalse(defaults.enabled)
         assertEquals(EqualizerSettings.DEFAULT_BANDS, defaults.bands)
         assertEquals(EqPreset.FLAT, defaults.preset)
-        assertEquals(35f, defaults.bassBoost, 0.001f)
-        assertEquals(20f, defaults.soundstageWidth, 0.001f)
+        assertEquals(0f, defaults.bassBoost, 0.001f)
+        assertEquals(0f, defaults.soundstageWidth, 0.001f)
         assertEquals(0f, defaults.preampDb, 0.001f)
         assertTrue(defaults.limiterEnabled)
     }
@@ -30,9 +31,18 @@ class EqualizerSettingsTest {
         assertEquals(listOf(-2f, -1.5f, 0f, 1.5f, 3f, 4.5f, 4f, 2.5f, 1f, 0f), EqPreset.VOCAL.bands)
         assertEquals(listOf(2.5f, 2f, 1f, 0.5f, 1f, 1.5f, 2.5f, 3f, 3.5f, 2f), EqPreset.ACOUSTIC.bands)
         assertEquals(null, EqPreset.CUSTOM.bands)
-        val names = listOf("Flat", "Warm Studio", "Bass Boost", "Vocal", "Acoustic", "Custom")
-        assertEquals(6, EqPreset.entries.size)
-        assertEquals(6, names.size)
+        val names = listOf(
+            "Flat", "Warm Studio", "Bass Boost", "Vocal", "Acoustic",
+            "Rock", "Electronic", "Jazz", "Classical", "Late Night", "Custom",
+        )
+        assertEquals(11, EqPreset.entries.size)
+        assertEquals(11, names.size)
+        // Every non-custom preset has 10 finite band values within +-12 dB.
+        for (preset in EqPreset.entries) {
+            val bands = preset.bands ?: continue
+            assertEquals(10, bands.size)
+            assertTrue(bands.all { it.isFinite() && it >= -12f && it <= 12f })
+        }
     }
 
     @Test
@@ -146,10 +156,11 @@ class EqualizerSettingsTest {
     }
 
     @Test
-    fun `soundstage width maps 0 and 20 and 100 percent correctly and is monotonic`() {
-        assertEquals(0.5f, EqualizerSettings.sideGainFor(0f), 0.0001f)
-        assertEquals(1f, EqualizerSettings.sideGainFor(20f), 0.0001f)
+    fun `soundstage width maps 0 and 100 percent correctly and is monotonic`() {
+        // 0 means no effect (side gain 1.0); 100 widens to side gain 1.8.
+        assertEquals(1f, EqualizerSettings.sideGainFor(0f), 0.0001f)
         assertEquals(1.8f, EqualizerSettings.sideGainFor(100f), 0.0001f)
+        assertEquals(1.4f, EqualizerSettings.sideGainFor(50f), 0.0001f)
         assertEquals(1f, EqualizerSettings.sideGainFor(Float.NaN), 0.0001f)
         var previous = 0f
         for (percent in 0..100) {
@@ -195,7 +206,7 @@ class EqualizerSettingsTest {
         assertFalse(partial.enabled)
         assertEquals(EqualizerSettings.DEFAULT_BANDS, partial.bands)
         assertEquals(EqPreset.FLAT, partial.preset)
-        assertEquals(35f, partial.bassBoost, 0.001f)
+        assertEquals(0f, partial.bassBoost, 0.001f)
 
         val wild = EqualizerSettingsCodec.decode(
             "{\"bands\":[99,-99,3.3],\"bassBoost\":300,\"soundstageWidth\":-4,\"preampDb\":44,\"preset\":\"WARM_STUDIO\"}",

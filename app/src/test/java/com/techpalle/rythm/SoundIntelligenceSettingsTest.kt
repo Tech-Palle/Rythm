@@ -37,8 +37,10 @@ class SoundIntelligenceSettingsTest {
             legacy,
         )
         val migrated = SoundIntelligenceCodec.migrateLegacyGraphic(raw)
-        assertEquals(2, migrated.schemaVersion)
-        assertEquals(legacy, migrated.graphic)
+        assertEquals(3, migrated.schemaVersion)
+        // Old 20 % neutral width maps to 0 (no effect); 80 % keeps the extra
+        // amount proportionally above the old neutral point (60/80 * 100 = 75).
+        assertEquals(legacy.copy(soundstageWidth = 75f), migrated.graphic)
         assertEquals(EqMode.GRAPHIC, migrated.activeMode)
         assertEquals(ParametricSettings.defaultFilters(), migrated.parametric.filters)
         assertEquals(0f, migrated.parametric.profilePreampDb, 0.001f)
@@ -110,7 +112,7 @@ class SoundIntelligenceSettingsTest {
     }
 
     @Test
-    fun `filters clamp frequency gain and Q and cap at sixteen`() {
+    fun `filters clamp frequency gain and Q and cap at ten`() {
         val bad = ParametricFilter(
             enabled = true,
             type = ParametricFilterType.PEAKING,
@@ -119,16 +121,17 @@ class SoundIntelligenceSettingsTest {
             q = Float.POSITIVE_INFINITY,
         ).normalized()
         assertEquals(1000f, bad.frequencyHz, 0.001f)
-        assertEquals(15f, bad.gainDb, 0.001f)
+        assertEquals(12f, bad.gainDb, 0.001f)
         assertEquals(ParametricFilter.DEFAULT_Q, bad.q, 0.001f)
         assertEquals(20f, ParametricFilter.normalizeFrequency(1f), 0.001f)
         assertEquals(20_000f, ParametricFilter.normalizeFrequency(50_000f), 0.001f)
         assertEquals(0.1f, ParametricFilter.normalizeQ(-2f), 0.001f)
-        assertEquals(-15f, ParametricFilter.normalizeGain(-99f), 0.001f)
+        assertEquals(-12f, ParametricFilter.normalizeGain(-99f), 0.001f)
+        assertEquals(12f, ParametricFilter.normalizeGain(99f), 0.001f)
 
         var many = ParametricSettings(filters = emptyList())
         repeat(25) { many = many.addFilter() }
-        assertEquals(16, many.filters.size)
+        assertEquals(10, many.filters.size)
         assertEquals(19_845f, ParametricFilter.effectiveFrequency(20_000f, 44_100), 1f)
         assertEquals(20_000f, ParametricFilter.effectiveFrequency(20_000f, 96_000), 1f)
     }
@@ -177,25 +180,22 @@ class SoundIntelligenceSettingsTest {
         assertEquals(-1f, headroom.totalPreampDb, 0.05f)
         assertFalse(headroom.clipWarning)
 
-        // Auto headroom is off by default: the user's preamp is applied as set.
-        assertFalse(ParametricSettings().autoHeadroomEnabled)
-        val hotOff = settings.copy(profilePreampDb = 12f, userPreampDb = 12f)
-        val hotOffHeadroom = computeAutoHeadroom(hotOff, 48_000)
-        assertEquals(0f, hotOffHeadroom.autoHeadroomDb, 0.001f)
-        assertEquals(24f, hotOffHeadroom.totalPreampDb, 0.001f)
-        assertTrue(hotOffHeadroom.clipWarning)
-
-        val hotOn = hotOff.copy(autoHeadroomEnabled = true)
-        val hotHeadroom = computeAutoHeadroom(hotOn, 48_000)
+        // Safety headroom is always on and lowers excessive preamp to 0 dBFS.
+        assertTrue(ParametricSettings().autoHeadroomEnabled)
+        assertTrue(ParametricSettings(autoHeadroomEnabled = false).normalized().autoHeadroomEnabled)
+        val hot = settings.copy(profilePreampDb = 12f, userPreampDb = 12f)
+        val hotHeadroom = computeAutoHeadroom(hot, 48_000)
         assertEquals(-24f, hotHeadroom.autoHeadroomDb, 0.05f)
+        assertEquals(0f, hotHeadroom.totalPreampDb, 0.05f)
+        // At the safety floor the warning reports that headroom is exhausted.
         assertTrue(hotHeadroom.clipWarning)
 
-        // User preamp accepts the full -24..+12 dB range when auto headroom is off.
+        // User preamp accepts the full -24..+12 dB range.
         val positive = ParametricSettings(userPreampDb = 12f).normalized()
         assertEquals(12f, positive.userPreampDb, 0.001f)
         val positiveHeadroom = computeAutoHeadroom(positive, 48_000)
-        assertEquals(0f, positiveHeadroom.autoHeadroomDb, 0.001f)
-        assertEquals(12f, positiveHeadroom.totalPreampDb, 0.001f)
+        assertEquals(-12f, positiveHeadroom.autoHeadroomDb, 0.05f)
+        assertEquals(0f, positiveHeadroom.totalPreampDb, 0.05f)
         assertEquals(-24f, ParametricSettings(userPreampDb = -99f).normalized().userPreampDb, 0.001f)
     }
 

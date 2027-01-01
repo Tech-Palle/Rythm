@@ -71,66 +71,74 @@ object ParametricProfileCodec {
         for ((lineNumber, rawLine) in lines.withIndex()) {
             val line = rawLine.trim()
             if (line.isEmpty() || line.startsWith("#") || line.startsWith(";")) continue
+            val lineNo = lineNumber + 1
             if (line.contains("NaN", ignoreCase = true) || line.contains("Inf", ignoreCase = true)) {
-                warnings += "Line ${lineNumber + 1}: rejected non-finite numeric value"
-                continue
+                return ProfileImportResult(error = "Line $lineNo: non-finite numeric value")
             }
             val preampMatch = preampRegex.matchEntire(line)
             if (preampMatch != null) {
                 val value = preampMatch.groupValues[1].toFloatOrNull()
-                if (value == null) {
-                    warnings += "Line ${lineNumber + 1}: invalid Preamp value"
-                    continue
+                    ?: return ProfileImportResult(error = "Line $lineNo: invalid Preamp value")
+                if (!value.isFinite() || value < ParametricSettings.PROFILE_PREAMP_MIN_DB ||
+                    value > ParametricSettings.PROFILE_PREAMP_MAX_DB
+                ) {
+                    return ProfileImportResult(
+                        error = "Line $lineNo: Preamp must be ${ParametricSettings.PROFILE_PREAMP_MIN_DB.toInt()} to +${ParametricSettings.PROFILE_PREAMP_MAX_DB.toInt()} dB",
+                    )
                 }
                 preampCount++
-                val clamped = ParametricSettings.normalizePreamp(
+                profilePreamp = ParametricSettings.normalizePreamp(
                     value,
                     ParametricSettings.PROFILE_PREAMP_MIN_DB,
                     ParametricSettings.PROFILE_PREAMP_MAX_DB,
                 )
-                if (abs(clamped - value) > 0.001f) {
-                    warnings += "Line ${lineNumber + 1}: Preamp clamped to $clamped dB"
-                }
-                profilePreamp = clamped
                 continue
             }
             val match = filterRegex.matchEntire(line)
-            if (match == null) {
-                warnings += "Line ${lineNumber + 1}: unrecognized line ignored"
-                continue
-            }
-            val index = match.groupValues[1].toIntOrNull() ?: continue
+                ?: return ProfileImportResult(
+                    error = "Line $lineNo: invalid or unsupported filter syntax",
+                )
+            val index = match.groupValues[1].toIntOrNull()
+                ?: return ProfileImportResult(error = "Line $lineNo: invalid filter number")
             val enabled = match.groupValues[2].equals("ON", ignoreCase = true)
             val type = mapType(match.groupValues[3])
-            if (type == null) {
-                warnings += "Line ${lineNumber + 1}: unknown filter type '${match.groupValues[3]}' ignored"
-                continue
-            }
+                ?: return ProfileImportResult(
+                    error = "Line $lineNo: unsupported filter type '${match.groupValues[3]}'",
+                )
             if (!seenIndices.add(index)) {
-                warnings += "Line ${lineNumber + 1}: duplicate filter $index ignored"
-                continue
+                return ProfileImportResult(error = "Line $lineNo: duplicate filter $index")
             }
             if (filters.size >= ParametricSettings.MAX_FILTER_COUNT) {
-                warnings += "Line ${lineNumber + 1}: filter limit ${ParametricSettings.MAX_FILTER_COUNT} reached"
-                continue
+                return ProfileImportResult(
+                    error = "Line $lineNo: maximum of ${ParametricSettings.MAX_FILTER_COUNT} filters exceeded",
+                )
             }
             val freq = match.groupValues[4].toFloatOrNull()
+                ?: return ProfileImportResult(error = "Line $lineNo: missing frequency")
             val gain = match.groupValues[5].toFloatOrNull() ?: 0f
             val q = match.groupValues[6].toFloatOrNull()
                 ?: if (type == ParametricFilterType.NOTCH) ParametricFilter.NOTCH_DEFAULT_Q else ParametricFilter.DEFAULT_Q
-            if (freq == null) {
-                warnings += "Line ${lineNumber + 1}: missing frequency"
-                continue
-            }
-            val raw = ParametricFilter(enabled, type, freq, gain, q)
-            val clean = raw.normalized()
-            if (abs(clean.frequencyHz - freq) > 0.01f ||
-                abs(clean.gainDb - gain) > 0.01f ||
-                abs(clean.q - q) > 0.01f
+            if (!freq.isFinite() || freq < ParametricFilter.MIN_FREQUENCY_HZ ||
+                freq > ParametricFilter.MAX_FREQUENCY_HZ
             ) {
-                warnings += "Line ${lineNumber + 1}: filter $index clamped to safe range"
+                return ProfileImportResult(
+                    error = "Line $lineNo: frequency ${freq} Hz must be 20 to 20,000 Hz",
+                )
             }
-            filters += clean
+            if (!gain.isFinite() || gain < ParametricFilter.MIN_GAIN_DB ||
+                gain > ParametricFilter.MAX_GAIN_DB
+            ) {
+                return ProfileImportResult(
+                    error = "Line $lineNo: gain ${gain} dB must be -12 to +12 dB",
+                )
+            }
+            if (!q.isFinite() || q < ParametricFilter.MIN_Q || q > ParametricFilter.MAX_Q) {
+                return ProfileImportResult(
+                    error = "Line $lineNo: Q ${q} must be 0.1 to 10",
+                )
+            }
+            val filter = ParametricFilter(enabled, type, freq, gain, q).normalized()
+            filters += filter
         }
 
         if (preampCount > 1) warnings += "Multiple Preamp lines; last one wins"
@@ -166,14 +174,33 @@ object ParametricProfileCodec {
             }
             val warnings = ArrayList<String>()
             if (decoded.settings.filters.size > ParametricSettings.MAX_FILTER_COUNT) {
-                warnings += "Extra filters beyond ${ParametricSettings.MAX_FILTER_COUNT} were dropped"
+                return ProfileImportResult(
+                    error = "Maximum of ${ParametricSettings.MAX_FILTER_COUNT} filters exceeded",
+                )
+            }
+            for ((index, filter) in decoded.settings.filters.withIndex()) {
+                if (!filter.enabled && filter.gainDb == 0f && filter.type != ParametricFilterType.NOTCH) continue
+                val raw = filter
+                if (!raw.frequencyHz.isFinite() || raw.frequencyHz < ParametricFilter.MIN_FREQUENCY_HZ ||
+                    raw.frequencyHz > ParametricFilter.MAX_FREQUENCY_HZ
+                ) {
+                    return ProfileImportResult(error = "Filter ${index + 1}: frequency must be 20 to 20,000 Hz")
+                }
+                if (!raw.gainDb.isFinite() || raw.gainDb < ParametricFilter.MIN_GAIN_DB ||
+                    raw.gainDb > ParametricFilter.MAX_GAIN_DB
+                ) {
+                    return ProfileImportResult(error = "Filter ${index + 1}: gain must be -12 to +12 dB")
+                }
+                if (!raw.q.isFinite() || raw.q < ParametricFilter.MIN_Q || raw.q > ParametricFilter.MAX_Q) {
+                    return ProfileImportResult(error = "Filter ${index + 1}: Q must be 0.1 to 10")
+                }
             }
             val name = decoded.name.ifBlank { deriveName(sourceName) }
             ProfileImportResult(
                 profile = ParametricProfile(
                     name = name.take(ParametricSettings.MAX_LABEL_CHARS),
                     source = decoded.source.ifBlank { sourceName }.take(ParametricSettings.MAX_LABEL_CHARS),
-                    settings = decoded.settings.normalized().withProfileAttribution(
+                    settings = decoded.settings.copy(autoHeadroomEnabled = true).normalized().withProfileAttribution(
                         name = name,
                         source = decoded.source.ifBlank { sourceName },
                     ),

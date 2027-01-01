@@ -230,17 +230,11 @@ class ParametricDspTest {
     @Test
     fun `worst case boost combination applies dense grid headroom and never clips with limiter`() {
         val boosts = ArrayList<ParametricFilter>()
+        // Maximum 10 overlapping filters: every boost adds at the same centre
+        // (~20 dB), which the dense grid must see and safety headroom must cover.
         for (i in 0 until 10) {
-            boosts += ParametricFilter(
-                true,
-                ParametricFilterType.PEAKING,
-                50f * (1.4.pow(i)).toFloat(),
-                15f,
-                8f,
-            )
+            boosts += ParametricFilter(true, ParametricFilterType.PEAKING, 1000f, 2.2f, 2f)
         }
-        boosts += ParametricFilter(true, ParametricFilterType.LOW_SHELF, 100f, 15f, 0.71f)
-        boosts += ParametricFilter(true, ParametricFilterType.HIGH_SHELF, 8000f, 15f, 0.71f)
         val state = settings(
             filters = boosts,
             profilePreampDb = -6f,
@@ -325,8 +319,13 @@ class ParametricDspTest {
         var pz2 = 0f
         var paramBlend = 1f
         var paramPreamp = 1f
-        var wetMix = if (target.enabled && !target.abBypass) 1f else 0f
+        var wetMix = if (target.enabled) 1f else 0f
         var modeMix = if (target.activeMode == EqMode.PARAMETRIC) 1f else 0f
+        var abMix = if (target.abBypass && target.enabled) 1f else 0f
+        var smoothedAbMatch = 10.0.pow(
+            (if (target.abBypass && target.enabled) EqualizerDsp.abMatchGainDb(target, sampleRate) else 0f) / 20.0,
+        ).toFloat()
+        var appliedAbMatch = smoothedAbMatch
         val ring = FloatArray(delay)
         val out = FloatArray(frames)
         fun computeParam() {
@@ -376,10 +375,18 @@ class ParametricDspTest {
                 computeAutoHeadroom(target.parametric, sampleRate).totalPreampDb,
             )
             paramPreamp += (tPreamp - paramPreamp) * kParam.toFloat()
-            val tWet = if (target.enabled && !target.abBypass) 1f else 0f
+            val tWet = if (target.enabled) 1f else 0f
             wetMix += (tWet - wetMix) * kBypass.toFloat()
             val tMode = if (target.activeMode == EqMode.PARAMETRIC) 1f else 0f
             modeMix += (tMode - modeMix) * kBypass.toFloat()
+            val tAb = if (target.abBypass && target.enabled) 1f else 0f
+            abMix += (tAb - abMix) * kBypass.toFloat()
+            val abActive = target.enabled && target.abBypass
+            val tAbMatch = 10.0.pow(
+                (if (abActive) EqualizerDsp.abMatchGainDb(target, sampleRate) else 0f) / 20.0,
+            ).toFloat()
+            smoothedAbMatch += (tAbMatch - smoothedAbMatch) * kParam.toFloat()
+            appliedAbMatch = smoothedAbMatch
 
             val x = (0.2 * sin(2.0 * PI * 440.0 * n / sampleRate)).toFloat()
             var g = x * EqualizerSettings.preampLinearFor(target.graphic.preampDb)
@@ -396,8 +403,11 @@ class ParametricDspTest {
             pz2 = paramCoeff.b2 * px - paramCoeff.a2 * py
             val p = px + (py - px) * paramBlend
             val wet = g + (p - g) * modeMix
+            val mixed = x + (wet - x) * wetMix
+            val compared = x * appliedAbMatch
+            val finalMixed = mixed + (compared - mixed) * abMix
             out[n] = ring[n % delay]
-            ring[n % delay] = x + (wet - x) * wetMix
+            ring[n % delay] = finalMixed
         }
         return out
     }

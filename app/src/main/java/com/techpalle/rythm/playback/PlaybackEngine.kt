@@ -163,6 +163,9 @@ class PlaybackEngine(
     /** True once the player held a real queue in this engine instance. */
     private var hasLoadedQueue = false
 
+    /** Latest master EQ switch; system effects are only announced while on. */
+    private var soundEnabled = false
+
     var settings: PlaybackSettings = PlaybackSettings()
         private set
 
@@ -324,6 +327,9 @@ class PlaybackEngine(
      */
     private fun applySoundSettings(next: SoundIntelligenceSettings) {
         val normalized = next.normalized()
+        soundEnabled = normalized.enabled
+        // EQ off is a clean path: no DSP session is announced to system effects.
+        systemAudioEffects.updateEnabled(settings.allowSystemSoundEffects && soundEnabled)
         activeDeck.equalizer.updateSettings(normalized)
         standbyDeck.equalizer.updateSettings(normalized)
         AudioPipelineDiagnostics.onProcessorActivity(
@@ -394,8 +400,8 @@ class PlaybackEngine(
             Log.d(TAG, "applySettings $normalized (was $settings)")
             settings = normalized
         }
-        systemAudioEffects.updateEnabled(normalized.allowSystemSoundEffects)
-        if (normalized.allowSystemSoundEffects) {
+        systemAudioEffects.updateEnabled(normalized.allowSystemSoundEffects && soundEnabled)
+        if (normalized.allowSystemSoundEffects && soundEnabled) {
             val sessionId = player.audioSessionId
             if (sessionId > 0 && player.playbackState != Player.STATE_IDLE) {
                 systemAudioEffects.onSessionAvailable(sessionId)

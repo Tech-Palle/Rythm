@@ -74,6 +74,8 @@ class EqualizerDsp {
         val enabled: Boolean,
         val mode: EqMode,
         val abBypass: Boolean,
+        /** Linear gain applied to the dry signal during A/B compare so both sides match loudness. */
+        val abMatchGain: Float,
         val bandDb: FloatArray,
         val preampLinear: Float,
         val bassDb: Float,
@@ -111,8 +113,11 @@ class EqualizerDsp {
     private var smoothedPreamp = 1f
     private var smoothedBassDb = 0f
     private var smoothedSideGain = 1f
-    private var wetMix = 1f
+    private var wetMix = 0f
     private var modeMix = 0f
+    private var abMix = 0f
+    private var smoothedAbMatch = 1f
+    private var appliedAbMatch = 1f
     private var appliedPreamp = 1f
     private var appliedBassDb = 0f
     private var appliedSideGain = 1f
@@ -203,14 +208,17 @@ class EqualizerDsp {
             gain[i] = f.gainDb
             q[i] = f.q
         }
-        val neutral = settings.isNeutral() && !graphic.limiterEnabled
+        val neutral = settings.isNeutral()
         val presetTrim = presetTrimDb(graphic, sampleRate)
+        val abActive = settings.enabled && settings.abBypass && !neutral
+        val abMatch = 10.0.pow((if (abActive) abMatchGainDb(settings, sampleRate) else 0f) / 20.0).toFloat()
         return TargetParams(
-            // A neutral EQ with the limiter off is mathematically dry: target
-            // wet mix 0 so the processor can settle into a true raw bypass.
-            enabled = settings.enabled && !settings.abBypass && !neutral,
+            // Master switch off is handled as a raw bypass before the DSP; a
+            // neutral curve with limiter off settles to wet mix 0 (dry).
+            enabled = settings.enabled && !neutral,
             mode = settings.activeMode,
             abBypass = settings.abBypass,
+            abMatchGain = abMatch,
             bandDb = FloatArray(BAND_COUNT) { graphic.bands.getOrElse(it) { 0f } },
             // Named presets carry an automatic peak-normalisation trim so
             // their shaped response cannot exceed 0 dBFS at unity input. The
@@ -219,7 +227,8 @@ class EqualizerDsp {
             preampLinear = 10.0.pow((graphic.preampDb + presetTrim) / 20.0).toFloat(),
             bassDb = EqualizerSettings.bassBoostDbFor(graphic.bassBoost),
             sideGain = EqualizerSettings.sideGainFor(graphic.soundstageWidth),
-            limiterEnabled = graphic.limiterEnabled,
+            // Master switch off bypasses the limiter too (full bypass).
+            limiterEnabled = settings.enabled && graphic.limiterEnabled,
             paramCount = count,
             paramEnabled = enabled,
             paramTypes = types,
@@ -246,8 +255,8 @@ class EqualizerDsp {
         streamPositionUs = positionUs.coerceAtLeast(0L)
     }
 
-    /** True when the processed path is currently pure dry (no EQ and no limiter). */
-    fun isDryBypassNow(): Boolean = wetMix <= 0f && !limiterOn
+    /** True when the processed path is currently pure dry (no EQ, A/B gain or limiter). */
+    fun isDryBypassNow(): Boolean = wetMix <= 0f && abMix <= 0f && !limiterOn
 
     /** Applies the current target immediately without smoothing (test/startup helper). */
     fun snapToTarget() {
@@ -264,6 +273,9 @@ class EqualizerDsp {
         appliedSideGain = snapshot.sideGain
         wetMix = if (snapshot.enabled) 1f else 0f
         modeMix = if (snapshot.mode == EqMode.PARAMETRIC) 1f else 0f
+        abMix = if (snapshot.abBypass && snapshot.enabled) 1f else 0f
+        smoothedAbMatch = snapshot.abMatchGain
+        appliedAbMatch = snapshot.abMatchGain
         limiterOn = snapshot.limiterEnabled
         snapParametric(snapshot)
         if (configured) recomputeCoefficients(force = true)
@@ -344,6 +356,9 @@ class EqualizerDsp {
         limiterOn = target.limiterEnabled
         wetMix = if (target.enabled) 1f else 0f
         modeMix = if (target.mode == EqMode.PARAMETRIC) 1f else 0f
+        abMix = if (target.abBypass && target.enabled) 1f else 0f
+        smoothedAbMatch = target.abMatchGain
+        appliedAbMatch = target.abMatchGain
         for (i in 0 until BAND_COUNT) {
             smoothedBandDb[i] = target.bandDb[i]
             appliedBandDb[i] = target.bandDb[i]
@@ -391,6 +406,11 @@ class EqualizerDsp {
         val targetMode = if (snapshot.mode == EqMode.PARAMETRIC) 1f else 0f
         modeMix += (targetMode - modeMix) * bypassSmoothK
         if (abs(modeMix - targetMode) < 0.0002f) modeMix = targetMode
+        val targetAb = if (snapshot.abBypass && snapshot.enabled) 1f else 0f
+        abMix += (targetAb - abMix) * bypassSmoothK
+        if (abs(abMix - targetAb) < 0.0002f) abMix = targetAb
+        smoothedAbMatch += (snapshot.abMatchGain - smoothedAbMatch) * paramSmoothK
+        appliedAbMatch = smoothedAbMatch
         limiterOn = snapshot.limiterEnabled
 
         if (abs(smoothedPreamp - appliedPreamp) > 0.0001f) {
@@ -633,12 +653,17 @@ class EqualizerDsp {
         val sideGain = appliedSideGain.toDouble()
         val wet = wetMix.toDouble()
         val mix = modeMix.toDouble()
+        val ab = abMix.toDouble()
+        val abGain = appliedAbMatch.toDouble()
         val count = paramActiveCount
         val stereo = channelCount == 2
         var base = frameOffset
         for (frame in 0 until frames) {
             // Both filter banks always run so their state stays warm across
-            // mode switches; modeMix cross-fades between them smoothly.
+            // mode switches; modeMix cross-fades between them smoothly. Only
+            // the selected mode reaches the output; graphic bass/width stay in
+            // the graphic path and parametric filters/preamps stay in the
+            // parametric path.
             for (ch in 0 until channelCount) {
                 val input = samples[base + ch].toDouble()
                 var graphicValue = input * preamp
@@ -656,7 +681,15 @@ class EqualizerDsp {
                 bassZ1[ch] = bassB1 * bx - bassA1 * by + bassZ2[ch]
                 bassZ2[ch] = bassB2 * bx - bassA2 * by
                 graphicScratch[ch] = by
-
+            }
+            if (stereo) {
+                val mid = (graphicScratch[0] + graphicScratch[1]) * 0.5
+                val side = (graphicScratch[0] - graphicScratch[1]) * 0.5 * sideGain
+                graphicScratch[0] = mid + side
+                graphicScratch[1] = mid - side
+            }
+            for (ch in 0 until channelCount) {
+                val input = samples[base + ch].toDouble()
                 var paramValue = input * paramPreamp
                 val pz1 = paramZ1[ch]
                 val pz2 = paramZ2[ch]
@@ -672,30 +705,31 @@ class EqualizerDsp {
                     paramValue = if (blend >= 1.0) y else x + (y - x) * blend
                 }
                 parametricScratch[ch] = paramValue
-                wetScratch[ch] = when {
+            }
+
+            // Dry/wet master blend, mode selection and A/B matched-loudness
+            // compare. A/B keeps the dry signal at the processed average level.
+            var peak = 0.0
+            for (ch in 0 until channelCount) {
+                val dry = samples[base + ch].toDouble()
+                val selected = when {
                     mix <= 0.0 -> graphicScratch[ch]
                     mix >= 1.0 -> parametricScratch[ch]
                     else -> graphicScratch[ch] + (parametricScratch[ch] - graphicScratch[ch]) * mix
                 }
-            }
-            if (stereo) {
-                val mid = (wetScratch[0] + wetScratch[1]) * 0.5
-                val side = (wetScratch[0] - wetScratch[1]) * 0.5 * sideGain
-                wetScratch[0] = mid + side
-                wetScratch[1] = mid - side
-            }
-
-            // Dry/wet bypass blend (stationary when wetMix is 0 or 1).
-            var peak = 0.0
-            for (ch in 0 until channelCount) {
-                val dry = samples[base + ch].toDouble()
                 val mixed = when {
                     wet <= 0.0 -> dry
-                    wet >= 1.0 -> wetScratch[ch]
-                    else -> dry + (wetScratch[ch] - dry) * wet
+                    wet >= 1.0 -> selected
+                    else -> dry + (selected - dry) * wet
                 }
-                mixedScratch[ch] = mixed
-                peak = max(peak, abs(mixed))
+                val compared = dry * abGain
+                val finalMixed = when {
+                    ab <= 0.0 -> mixed
+                    ab >= 1.0 -> compared
+                    else -> mixed + (compared - mixed) * ab
+                }
+                mixedScratch[ch] = finalMixed
+                peak = max(peak, abs(finalMixed))
             }
             if (peak > 1.0) ClipMonitor.noteClip()
 
@@ -841,6 +875,40 @@ class EqualizerDsp {
                 magnitude *= bassShelfLinearMagnitude(bassDb, f, fs)
             }
             return 20.0 * kotlin.math.log10(magnitude.coerceAtLeast(1e-9))
+        }
+
+        /**
+         * Average broadband gain in dB of the active processed path (graphic
+         * bands + bass + preamp/trim, or parametric filters + total preamp),
+         * used only for A/B compare loudness matching. Width is spatial and
+         * excluded. Evaluated on a log-frequency grid at the stream rate.
+         */
+        fun abMatchGainDb(settings: SoundIntelligenceSettings, sampleRate: Int): Float {
+            val clean = settings.normalized()
+            if (!clean.enabled || clean.isNeutral()) return 0f
+            val fs = sampleRate.coerceAtLeast(8_000)
+            val maxHz = minOf(20_000.0, fs * NYQUIST_FRACTION * 0.998)
+            if (maxHz <= 21.0) return 0f
+            val graphic = clean.activeMode == EqMode.GRAPHIC
+            val trim = if (graphic) presetTrimDb(clean.graphic, fs) else 0f
+            val graphicPreamp = if (graphic) clean.graphic.preampDb + trim else 0f
+            val paramHeadroom = if (!graphic) computeAutoHeadroom(clean.parametric, fs) else null
+            val points = 128
+            var powerSum = 0.0
+            for (i in 0 until points) {
+                val t = (i + 0.5) / points
+                val hz = (20.0 * (maxHz / 20.0).pow(t)).toFloat()
+                val db = if (graphic) {
+                    rawGraphicMagnitudeDb(clean.graphic, hz.toDouble(), fs.toDouble()) + graphicPreamp
+                } else {
+                    val p = clean.parametric
+                    parametricFiltersResponseDb(p.filters, hz, fs) + (paramHeadroom?.totalPreampDb ?: 0f)
+                }
+                val finite = if (db.isFinite()) db else 0.0
+                powerSum += 10.0.pow(finite / 10.0)
+            }
+            val avgDb = 10.0 * log10((powerSum / points).coerceAtLeast(1e-12))
+            return avgDb.coerceIn(-36.0, 12.0).toFloat()
         }
 
         private fun graphicMagnitudeDb(

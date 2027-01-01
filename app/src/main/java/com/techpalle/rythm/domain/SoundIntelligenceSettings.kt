@@ -40,8 +40,8 @@ data class ParametricFilter(
         const val MIN_FREQUENCY_HZ = 20f
         const val MAX_FREQUENCY_HZ = 20_000f
         const val NYQUIST_FRACTION = 0.45f
-        const val MIN_GAIN_DB = -15f
-        const val MAX_GAIN_DB = 15f
+        const val MIN_GAIN_DB = -12f
+        const val MAX_GAIN_DB = 12f
         const val MIN_Q = 0.1f
         const val MAX_Q = 10f
         const val DEFAULT_Q = 1.41f
@@ -76,15 +76,16 @@ data class ParametricFilter(
  * Saved parametric state. The three preamp values are deliberately separate:
  * - [profilePreampDb] comes from an imported profile's `Preamp:` line,
  * - [userPreampDb] is the user's own manual preamp (accepted as set),
- * - automatic safety headroom is derived from the response and is applied
- *   only when [autoHeadroomEnabled] is on (default off).
+ * - automatic safety headroom is always derived from the response, so the
+ *   total preamp is profile + user + safety headroom. [autoHeadroomEnabled]
+ *   is kept for schema compatibility and always normalizes to true.
  */
 @Serializable
 data class ParametricSettings(
     val filters: List<ParametricFilter> = ParametricSettings.defaultFilters(),
     val profilePreampDb: Float = 0f,
     val userPreampDb: Float = 0f,
-    val autoHeadroomEnabled: Boolean = false,
+    val autoHeadroomEnabled: Boolean = true,
     val profileName: String? = null,
     val profileSource: String? = null,
 ) {
@@ -95,7 +96,7 @@ data class ParametricSettings(
             filters = clean,
             profilePreampDb = normalizePreamp(profilePreampDb, PROFILE_PREAMP_MIN_DB, PROFILE_PREAMP_MAX_DB),
             userPreampDb = normalizePreamp(userPreampDb, USER_PREAMP_MIN_DB, USER_PREAMP_MAX_DB),
-            autoHeadroomEnabled = autoHeadroomEnabled,
+            autoHeadroomEnabled = true,
             profileName = profileName?.take(MAX_LABEL_CHARS)?.ifBlank { null },
             profileSource = profileSource?.take(MAX_LABEL_CHARS)?.ifBlank { null },
         )
@@ -136,7 +137,7 @@ data class ParametricSettings(
     fun reset(): ParametricSettings = ParametricSettings()
 
     companion object {
-        const val MAX_FILTER_COUNT = 16
+        const val MAX_FILTER_COUNT = 10
         const val MIN_FILTER_COUNT = 10
         const val HEADROOM_GRID_POINTS = 2048
         const val HEADROOM_MIN_DB = -24f

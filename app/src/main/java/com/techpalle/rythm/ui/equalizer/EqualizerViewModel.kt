@@ -104,7 +104,6 @@ class EqualizerViewModel(
 
     private var loaded = false
     private var editedLocally = false
-    private var persistJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -290,12 +289,9 @@ class EqualizerViewModel(
             _settings.value = next
             // Immediate DSP apply (no DataStore wait); refreshes resolved profile UI.
             outputProfileController?.applyGlobal(next)
-            // Debounced disk persistence; UI never waits for disk.
-            persistJob?.cancel()
-            persistJob = viewModelScope.launch {
-                delay(350)
-                sortPreferences.saveSoundIntelligenceSettings(next)
-            }
+            // Coalesced IO writer: persisted immediately, latest value wins,
+            // and the UI never waits for disk.
+            sortPreferences.enqueueSoundIntelligenceSettings(next)
         }
     }
 }

@@ -13,7 +13,8 @@ import kotlinx.serialization.json.Json
 data class SoundIntelligenceSettings(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     val activeMode: EqMode = EqMode.GRAPHIC,
-    val enabled: Boolean = true,
+    /** Master switch. New users start with the equalizer off. */
+    val enabled: Boolean = false,
     val abBypass: Boolean = false,
     val graphic: EqualizerSettings = EqualizerSettings(),
     val parametric: ParametricSettings = ParametricSettings(),
@@ -54,13 +55,12 @@ data class SoundIntelligenceSettings(
         graphic.bands.all { kotlin.math.abs(it) < 0.001f } &&
             kotlin.math.abs(graphic.preampDb) < 0.001f &&
             graphic.bassBoost <= 0.001f &&
-            kotlin.math.abs(graphic.soundstageWidth - EqualizerSettings.NEUTRAL_SOUNDSTAGE_WIDTH) < 0.001f
+            graphic.soundstageWidth <= 0.001f
     } else {
+        val headroom = computeAutoHeadroom(parametric, 48_000)
         parametric.filters.none {
             it.enabled && (it.type == ParametricFilterType.NOTCH || kotlin.math.abs(it.gainDb) >= 0.001f)
-        } &&
-            kotlin.math.abs(parametric.profilePreampDb) < 0.001f &&
-            kotlin.math.abs(parametric.userPreampDb) < 0.001f
+        } && kotlin.math.abs(headroom.totalPreampDb) < 0.001f
     }
 
     fun withGraphic(update: (EqualizerSettings) -> EqualizerSettings): SoundIntelligenceSettings =
@@ -70,8 +70,11 @@ data class SoundIntelligenceSettings(
         normalized().copy(parametric = update(parametric).normalized())
 
     companion object {
-        /** v1 = legacy EqualizerSettings JSON; v2 = versioned dual-mode container. */
-        const val CURRENT_SCHEMA_VERSION = 2
+        /**
+         * v1 = legacy EqualizerSettings JSON; v2 = dual-mode container;
+         * v3 = soundstage width 0 = no effect and safety headroom always on.
+         */
+        const val CURRENT_SCHEMA_VERSION = 3
         const val MAX_IMPORTED_PROFILES = 16
         val DEFAULT = SoundIntelligenceSettings()
     }
@@ -98,17 +101,21 @@ object SoundIntelligenceCodec {
         // Legacy v1 payloads are objects whose keys describe graphic bands.
         if (trimmed.startsWith("{") && !trimmed.contains("\"schemaVersion\"")) {
             val legacy = EqualizerSettingsCodec.decode(trimmed)
-            return SoundIntelligenceSettings(enabled = legacy.enabled, graphic = legacy).normalized()
+            val migrated = legacy.copy(soundstageWidth = migrateWidth(legacy.soundstageWidth))
+            return SoundIntelligenceSettings(enabled = migrated.enabled, graphic = migrated).normalized()
         }
         return runCatching {
             val decoded = json.decodeFromString(SoundIntelligenceSettings.serializer(), trimmed)
             when {
                 decoded.schemaVersion > SoundIntelligenceSettings.CURRENT_SCHEMA_VERSION ->
                     SoundIntelligenceSettings.DEFAULT
-                decoded.schemaVersion < 2 -> {
-                    // Earlier container (if any) with no dual-mode schema: keep defaults.
+                decoded.schemaVersion < 2 ->
                     SoundIntelligenceSettings.DEFAULT
-                }
+                decoded.schemaVersion == 2 -> decoded.copy(
+                    graphic = decoded.graphic.copy(
+                        soundstageWidth = migrateWidth(decoded.graphic.soundstageWidth),
+                    ),
+                ).normalized()
                 else -> decoded.normalized()
             }
         }.getOrDefault(SoundIntelligenceSettings.DEFAULT)
@@ -117,4 +124,17 @@ object SoundIntelligenceCodec {
     /** Explicit migration entry point used by DataStore and tests. */
     fun migrateLegacyGraphic(legacyJson: String?): SoundIntelligenceSettings =
         decode(legacyJson)
+
+    /**
+     * v2 soundstage mapping: 20 % was neutral, 0 % narrowed and 100 % widened.
+     * v3 maps 0 % to no effect and 100 % to the widest setting. The old neutral
+     * value and every narrowing value become 0 (no effect); wider values keep
+     * their proportion above neutral.
+     */
+    private fun migrateWidth(oldPercent: Float): Float {
+        if (!oldPercent.isFinite() || oldPercent <= 20f) return 0f
+        return ((oldPercent - 20f) / 80f * 100f).coerceIn(0f, 100f).let {
+            kotlin.math.round(it).toFloat()
+        }
+    }
 }

@@ -27,7 +27,7 @@ import org.junit.Test
 class EqualizerAudioProcessorTest {
 
     private fun flat(limiter: Boolean = false): EqualizerSettings =
-        EqualizerSettings(bassBoost = 0f, limiterEnabled = limiter)
+        EqualizerSettings(enabled = true, bassBoost = 0f, limiterEnabled = limiter)
 
     private fun configure(
         settings: EqualizerSettings,
@@ -195,6 +195,53 @@ class EqualizerAudioProcessorTest {
         }
         val level = rms(second, 1, 0, 12_000, 22_000)
         assertEquals(0.05 / sqrt(2.0), level, 0.002)
+    }
+
+    @Test
+    fun `master switch off with limiter on is a bit exact bypass in pcm16 and float`() {
+        // PCM16: no limiter, no gain change, no dither - exact input bytes back.
+        val pcm = AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT)
+        val heavy = flat(limiter = true).copy(
+            enabled = false,
+            bands = List(10) { 12f },
+            bassBoost = 100f,
+            soundstageWidth = 100f,
+            preampDb = 12f,
+        )
+        val processor16 = configure(heavy, pcm)
+        val frames = 1_000
+        val input16 = ByteBuffer.allocateDirect(frames * 4).order(ByteOrder.nativeOrder())
+        for (f in 0 until frames) {
+            input16.putShort(((f * 19) % 30000 - 15000).toShort())
+            input16.putShort(((f * 31) % 30000 - 15000).toShort())
+        }
+        input16.flip()
+        val expected = ByteArray(input16.remaining())
+        input16.duplicate().get(expected)
+        processor16.queueInput(input16)
+        val out = processor16.getOutput()
+        val actual = ByteArray(out.remaining())
+        out.get(actual)
+        assertTrue("PCM16 master-off bypass bytes must be identical", expected.contentEquals(actual))
+
+        // Float: bit-exact passthrough, including values above 1.0.
+        val flt = AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT)
+        val processorFloat = configure(heavy, flt)
+        val inputF = ByteBuffer.allocateDirect(frames * 8).order(ByteOrder.nativeOrder())
+        for (f in 0 until frames) {
+            inputF.putFloat(1.5f)
+            inputF.putFloat(-1.5f)
+        }
+        inputF.flip()
+        processorFloat.queueInput(inputF)
+        val outF = processorFloat.getOutput()
+        val copy = ByteBuffer.allocateDirect(outF.remaining()).order(ByteOrder.nativeOrder())
+        while (outF.hasRemaining()) copy.put(outF)
+        copy.flip()
+        repeat(frames) {
+            assertEquals(1.5f, copy.float, 0f)
+            assertEquals(-1.5f, copy.float, 0f)
+        }
     }
 
     @Test

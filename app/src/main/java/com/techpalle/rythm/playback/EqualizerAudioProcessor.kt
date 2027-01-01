@@ -70,13 +70,19 @@ class EqualizerAudioProcessor(
         AudioPipelineDiagnostics.onProcessorActivity(
             active = !wantsBypass,
             detail = "mode=${normalized.activeMode} enabled=${normalized.enabled} " +
-                "neutral=${normalized.isNeutral()} limiter=${normalized.graphic.limiterEnabled}",
+                "neutral=${normalized.isNeutral()} ab=${normalized.abBypass} " +
+                "limiter=${normalized.graphic.limiterEnabled}",
         )
     }
 
+    /**
+     * Master switch off is a full bypass: no filter, gain, limiter or dither.
+     * A neutral curve with the limiter off is also raw dry. A/B compare is
+     * never a bypass because the dry side is loudness-matched in the DSP; a
+     * neutral curve with the limiter on still runs the limiter.
+     */
     private fun isBypassTarget(settings: SoundIntelligenceSettings): Boolean =
-        (!settings.enabled || settings.abBypass || settings.isNeutral()) &&
-            !settings.graphic.limiterEnabled
+        !settings.enabled || (settings.isNeutral() && !settings.graphic.limiterEnabled)
 
     /** True while the processor is copying raw input samples without any DSP. */
     internal fun isRawBypassing(): Boolean = bypassAtFlush && wantsBypass

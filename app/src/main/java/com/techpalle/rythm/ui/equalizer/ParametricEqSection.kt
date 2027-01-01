@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -26,26 +27,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +64,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -115,7 +113,6 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Graphic / Parametric mode selector and smooth A/B bypass toggle. */
@@ -124,16 +121,17 @@ internal fun SoundModeRow(
     palette: LibraryPalette,
     state: SoundIntelligenceSettings,
     onEvent: (EqualizerEvent) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier
-                .background(palette.progressTrack.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                .padding(3.dp),
+                .background(palette.miniFill, RoundedCornerShape(24.dp))
+                .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(24.dp))
+                .padding(4.dp),
         ) {
             for (mode in listOf(EqMode.GRAPHIC, EqMode.PARAMETRIC)) {
                 val selected = state.activeMode == mode
@@ -146,32 +144,36 @@ internal fun SoundModeRow(
                     fontFamily = OutfitFamily,
                     fontWeight = FontWeight.Medium,
                     fontSize = 12.sp,
+                    letterSpacing = 0.25.sp,
+                    maxLines = 1,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(if (selected) palette.accent else Color.Transparent)
                         .selectable(
                             selected = selected,
+                            enabled = enabled,
                             role = Role.RadioButton,
                             onClick = { onEvent(EqualizerEvent.ModeChanged(mode)) },
                         )
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                 )
             }
         }
         Spacer(Modifier.weight(1f))
-        val abLabel = stringResource(
-            if (state.abBypass) R.string.si_ab_bypassed else R.string.si_ab_compare,
-        )
         Text(
-            text = abLabel,
+            text = stringResource(R.string.si_ab_compare),
             color = if (state.abBypass) palette.accent else palette.secondaryText,
             fontFamily = OutfitFamily,
-            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            letterSpacing = 0.25.sp,
             maxLines = 1,
         )
-        EqualizerSwitch(
+        Spacer(Modifier.width(8.dp))
+        OptionSwitch(
             checked = state.abBypass,
             onCheckedChange = { onEvent(EqualizerEvent.AbBypassChanged(it)) },
+            enabled = enabled,
             palette = palette,
             contentDescription = stringResource(R.string.si_ab_compare),
         )
@@ -312,6 +314,8 @@ internal fun ParametricSection(
     onImportClick: () -> Unit,
     onExportClick: () -> Unit,
     onFullScreenClick: () -> Unit,
+    onResetClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val parametric = state.parametric
     val displayFilters = editor.displayFilters(parametric.filters)
@@ -331,104 +335,165 @@ internal fun ParametricSection(
         onDispose { editor.cancelDrag(latestState) }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(palette.glassFill, RoundedCornerShape(24.dp))
-                .border(0.7.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(24.dp))
+                .background(palette.miniFill, RoundedCornerShape(24.dp))
+                .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(24.dp))
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
                         text = stringResource(R.string.si_parametric_title),
                         color = palette.primaryText,
                         fontFamily = OutfitFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 16.sp,
+                        lineHeight = 22.sp,
                     )
                     Text(
                         text = stringResource(R.string.si_parametric_subtitle),
                         color = palette.secondaryText,
                         fontFamily = OutfitFamily,
-                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        letterSpacing = 0.1.sp,
                     )
                 }
-                IconButton(
-                    onClick = onFullScreenClick,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(palette.rowHighlightFill, CircleShape)
-                        .border(1.dp, palette.glassBorder, CircleShape),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Fullscreen,
-                        contentDescription = stringResource(R.string.si_fullscreen),
-                        tint = palette.secondaryText,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    Row(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .clip(CircleShape)
+                            .background(palette.progressTrack, CircleShape)
+                            .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), CircleShape)
+                            .clickable(enabled = enabled, role = Role.Button, onClick = onResetClick)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.RestartAlt,
+                            contentDescription = null,
+                            tint = if (enabled) palette.accent else palette.secondaryText.copy(alpha = 0.4f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.si_reset_parametric),
+                            color = if (enabled) palette.secondaryText else palette.secondaryText.copy(alpha = 0.4f),
+                            fontFamily = OutfitFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            letterSpacing = 0.25.sp,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(palette.progressTrack, CircleShape)
+                            .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), CircleShape)
+                            .clickable(enabled = enabled, role = Role.Button, onClick = onFullScreenClick),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Fullscreen,
+                            contentDescription = stringResource(R.string.si_fullscreen),
+                            tint = if (enabled) palette.secondaryText else palette.secondaryText.copy(alpha = 0.4f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
-            ParametricResponseGraph(
-                filters = displayFilters,
-                palette = palette,
-                selectedFilter = editor.selectedFilter,
-                live = editor.dragging,
-                onSelect = { editor.selectedFilter = it },
-                onTap = { editor.selectedFilter = it },
-                onDragStart = { editor.dragStart(state, it) },
-                onPreview = { index, hz, db -> editor.previewFilter(state, index, hz, db) },
-                onDragEnd = { editor.commit(state) },
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(190.dp),
-            )
-            PreampSummary(palette, headroom)
-            if (headroom.clipWarning) {
-                ClipWarning(palette)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.progressTrack.copy(alpha = 0.7f))
+                    .border(1.dp, palette.glassBorder.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                    .padding(8.dp),
+            ) {
+                ParametricResponseGraph(
+                    filters = displayFilters,
+                    palette = palette,
+                    selectedFilter = editor.selectedFilter,
+                    live = editor.dragging,
+                    enabled = enabled,
+                    onSelect = { editor.selectedFilter = it },
+                    onTap = { editor.selectedFilter = it },
+                    onDragStart = { editor.dragStart(state, it) },
+                    onPreview = { index, hz, db -> editor.previewFilter(state, index, hz, db) },
+                    onDragEnd = { editor.commit(state) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp),
+                )
+                // Reset action inside graph (matches requested UI).
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(palette.miniFill.copy(alpha = 0.92f), CircleShape)
+                        .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), CircleShape)
+                        .clickable(enabled = enabled, role = Role.Button, onClick = onResetClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.RestartAlt,
+                        contentDescription = stringResource(R.string.si_reset_parametric),
+                        tint = if (enabled) palette.secondaryText else palette.secondaryText.copy(alpha = 0.4f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallActionButton(
-                    label = stringResource(R.string.si_import),
-                    icon = Icons.Filled.FileUpload,
-                    palette = palette,
-                    onClick = onImportClick,
-                    modifier = Modifier.weight(1f),
-                )
-                SmallActionButton(
-                    label = stringResource(R.string.si_export),
-                    icon = Icons.Filled.FileDownload,
-                    palette = palette,
-                    onClick = onExportClick,
-                    modifier = Modifier.weight(1f),
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PreampSummary(palette, headroom)
+                if (headroom.clipWarning) {
+                    ClipWarning(palette)
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ActionChip(
-                palette = palette,
-                text = stringResource(
-                    if (advanced) R.string.si_hide_advanced_controls else R.string.si_advanced_controls,
-                ),
-                icon = Icons.Filled.Settings,
-                onClick = { advanced = !advanced },
-                modifier = Modifier.weight(1f),
-            )
-        }
+        ActionChip(
+            palette = palette,
+            text = stringResource(
+                if (advanced) R.string.si_hide_advanced_controls else R.string.si_advanced_controls,
+            ),
+            icon = Icons.Filled.Settings,
+            onClick = { advanced = !advanced },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (advanced) {
-            AdvancedFilterList(
-                palette = palette,
-                filters = displayFilters,
-                selectedFilter = editor.selectedFilter,
-                onSelectFilter = { index ->
-                    editor.selectedFilter = if (editor.selectedFilter == index) -1 else index
-                },
-                onEvent = onEvent,
-            )
-            SavedProfilesRow(palette = palette, state = state, onEvent = onEvent)
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                AdvancedFilterList(
+                    palette = palette,
+                    filters = displayFilters,
+                    selectedFilter = editor.selectedFilter,
+                    onSelectFilter = { index ->
+                        editor.selectedFilter = index
+                    },
+                    enabled = enabled,
+                    onResetClick = onResetClick,
+                    onEvent = onEvent,
+                )
+            }
         }
     }
 }
@@ -439,6 +504,7 @@ internal fun ParametricToneSection(
     palette: LibraryPalette,
     state: SoundIntelligenceSettings,
     onEvent: (EqualizerEvent) -> Unit,
+    enabled: Boolean = true,
 ) {
     val parametric = state.parametric
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -446,15 +512,16 @@ internal fun ParametricToneSection(
             text = stringResource(R.string.si_section_preamp),
             style = StitchType.meta.copy(
                 color = palette.secondaryText,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.25.sp,
             ),
             modifier = Modifier.padding(start = 4.dp),
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(palette.glassFill, RoundedCornerShape(24.dp))
-                .border(0.7.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(24.dp)),
+                .background(palette.miniFill, RoundedCornerShape(24.dp))
+                .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(24.dp)),
         ) {
             val valueText = formatDb(parametric.userPreampDb)
             Column(
@@ -473,7 +540,7 @@ internal fun ParametricToneSection(
                             imageVector = Icons.Filled.GraphicEq,
                             contentDescription = null,
                             tint = palette.secondaryText,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -482,6 +549,7 @@ internal fun ParametricToneSection(
                             fontFamily = OutfitFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 16.sp,
+                            lineHeight = 22.sp,
                         )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -489,7 +557,7 @@ internal fun ParametricToneSection(
                         text = valueText,
                         color = palette.secondaryText,
                         fontFamily = SpaceMonoFamily,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         maxLines = 1,
                     )
                 }
@@ -501,43 +569,17 @@ internal fun ParametricToneSection(
                     palette = palette,
                     label = stringResource(R.string.si_user_preamp),
                     valueDescription = valueText,
+                    enabled = enabled,
                     onValueChange = { onEvent(EqualizerEvent.UserPreampChanged(it)) },
                 )
             }
-            HorizontalDivider(thickness = 0.5.dp, color = palette.glassBorder.copy(alpha = 0.4f))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.si_auto_headroom_toggle),
-                        color = palette.primaryText,
-                        fontFamily = OutfitFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 16.sp,
-                    )
-                    Text(
-                        text = stringResource(R.string.si_auto_headroom_toggle_desc),
-                        color = palette.secondaryText,
-                        fontFamily = OutfitFamily,
-                        fontSize = 12.sp,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                EqualizerSwitch(
-                    checked = parametric.autoHeadroomEnabled,
-                    onCheckedChange = { onEvent(EqualizerEvent.AutoHeadroomChanged(it)) },
-                    palette = palette,
-                    contentDescription = stringResource(R.string.si_auto_headroom_toggle),
-                )
-            }
-            HorizontalDivider(thickness = 0.5.dp, color = palette.glassBorder.copy(alpha = 0.4f))
+            // Safety headroom is always on and shown in the preamp summary;
+            // there is no toggle to disable it.
+            HorizontalDivider(thickness = 1.dp, color = palette.glassBorder.copy(alpha = 0.4f))
             LimiterRow(
                 palette = palette,
                 checked = state.graphic.limiterEnabled,
+                enabled = enabled,
                 onCheckedChange = { onEvent(EqualizerEvent.LimiterChanged(it)) },
             )
         }
@@ -556,6 +598,7 @@ internal fun ParametricFullScreen(
     editor: ParametricEditorState,
     onEvent: (EqualizerEvent) -> Unit,
     onExit: () -> Unit,
+    onResetClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -690,7 +733,7 @@ internal fun ParametricFullScreen(
                     .clip(CircleShape)
                     .background(palette.glassFill.copy(alpha = 0.92f), CircleShape)
                     .border(1.dp, palette.glassBorder, CircleShape)
-                    .clickable(role = Role.Button, onClick = { onEvent(EqualizerEvent.ParametricReset) })
+                    .clickable(role = Role.Button, onClick = onResetClick)
                     .semantics { contentDescription = resetLabel },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1010,11 +1053,11 @@ private fun ActionChip(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.rowHighlightFill)
-            .border(1.dp, palette.glassBorder, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(24.dp))
+            .background(palette.miniFill)
+            .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(24.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -1025,20 +1068,27 @@ private fun ActionChip(
                 tint = if (enabled) palette.accent else palette.secondaryText,
                 modifier = Modifier.size(16.dp),
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(4.dp))
         }
         Text(
             text = text,
             color = if (enabled) palette.primaryText else palette.secondaryText,
             fontFamily = OutfitFamily,
+            fontWeight = FontWeight.Medium,
             fontSize = 12.sp,
+            letterSpacing = 0.25.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 @Composable
 private fun PreampSummary(palette: LibraryPalette, headroom: AutoHeadroom) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(
+        modifier = Modifier.padding(horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         SummaryLine(
             palette,
             stringResource(R.string.si_profile_preamp),
@@ -1088,12 +1138,23 @@ private fun SummaryLine(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, color = palette.secondaryText, fontFamily = OutfitFamily, fontSize = 12.sp)
+        Text(
+            label,
+            color = palette.secondaryText,
+            fontFamily = OutfitFamily,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            letterSpacing = 0.1.sp,
+        )
+        Spacer(Modifier.width(8.dp))
         Text(
             value,
             color = if (highlight) palette.accent else palette.primaryText,
             fontFamily = SpaceMonoFamily,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            letterSpacing = 0.25.sp,
+            maxLines = 1,
         )
     }
 }
@@ -1149,45 +1210,6 @@ private fun filterTypeLabelRes(type: ParametricFilterType): Int = when (type) {
     ParametricFilterType.LOW_SHELF -> R.string.si_filter_type_low_shelf
     ParametricFilterType.HIGH_SHELF -> R.string.si_filter_type_high_shelf
     ParametricFilterType.NOTCH -> R.string.si_filter_type_notch
-}
-
-@Composable
-private fun SmallActionButton(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector?,
-    palette: LibraryPalette,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.rowHighlightFill)
-            .border(1.dp, palette.glassBorder, RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (enabled) palette.accent else palette.secondaryText,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(
-            text = label,
-            color = if (enabled) palette.primaryText else palette.secondaryText,
-            fontFamily = OutfitFamily,
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
 }
 
 /** Plot rectangle inside the graph: leaves room for dB labels on the left and Hz labels below. */
@@ -1282,6 +1304,7 @@ private fun ParametricResponseGraph(
     onPreview: (Int, Float, Float) -> Unit,
     onDragEnd: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onTap: ((Int) -> Unit)? = null,
     onTapEmpty: () -> Unit = {},
     onDragStart: (Int) -> Unit = {},
@@ -1337,21 +1360,22 @@ private fun ParametricResponseGraph(
     val labelPaint = remember(density, palette.secondaryText) {
         android.graphics.Paint().apply {
             isAntiAlias = true
-            textSize = with(density) { 10.sp.toPx() }
-            color = palette.secondaryText.copy(alpha = 0.82f).toArgb()
+            textSize = with(density) { 9.sp.toPx() }
+            color = palette.secondaryText.toArgb()
         }
     }
     val labelStrongPaint = remember(density, palette.secondaryText) {
         android.graphics.Paint().apply {
             isAntiAlias = true
-            textSize = with(density) { 10.sp.toPx() }
-            color = palette.secondaryText.copy(alpha = 0.96f).toArgb()
+            textSize = with(density) { 9.sp.toPx() }
+            color = palette.secondaryText.toArgb()
         }
     }
     val nodeNumPaint = remember(density, palette.onAccent) {
         android.graphics.Paint().apply {
             isAntiAlias = true
-            textSize = with(density) { 9.sp.toPx() }
+            textSize = with(density) { 8.sp.toPx() }
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             color = palette.onAccent.toArgb()
             textAlign = android.graphics.Paint.Align.CENTER
         }
@@ -1393,10 +1417,9 @@ private fun ParametricResponseGraph(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(palette.progressTrack.copy(alpha = 0.55f))
-            .border(0.7.dp, palette.glassBorder.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
             .semantics { contentDescription = graphDescription }
-            .pointerInput(Unit) {
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
                 val hitRadiusPx = with(density) { 20.dp.toPx() }
                 val slop = viewConfiguration.touchSlop
                 awaitEachGesture {
@@ -1580,12 +1603,11 @@ private fun ParametricResponseGraph(
                 val y = plot.y(filter.gainDb)
                 val selected = index == selectedFilter
                 val p = if (selected && activeDrag == null) pulse.value else 1f
-                val radius = (if (selected) 9.dp.toPx() else 6.dp.toPx()) * p
+                val radius = (if (selected) 9.5.dp.toPx() else 7.5.dp.toPx()) * p
                 if (selected) {
-                    drawCircle(accent.copy(alpha = 0.16f), radius = radius + 8.dp.toPx(), center = Offset(x, y))
-                    drawCircle(accent.copy(alpha = 0.32f), radius = radius + 3.dp.toPx(), center = Offset(x, y))
+                    drawCircle(accent.copy(alpha = 0.16f), radius = radius + 7.dp.toPx(), center = Offset(x, y))
                 }
-                drawCircle(palette.background, radius = radius + 2.dp.toPx(), center = Offset(x, y))
+                drawCircle(palette.background, radius = radius + 1.5.dp.toPx(), center = Offset(x, y))
                 drawCircle(accent, radius = radius, center = Offset(x, y))
                 val ty = y - (nodeNumPaint.descent() + nodeNumPaint.ascent()) / 2f
                 drawContext.canvas.nativeCanvas.drawText("${index + 1}", x, ty, nodeNumPaint)
@@ -1622,25 +1644,45 @@ private fun AdvancedFilterList(
     filters: List<ParametricFilter>,
     selectedFilter: Int,
     onSelectFilter: (Int) -> Unit,
+    enabled: Boolean,
+    onResetClick: () -> Unit,
     onEvent: (EqualizerEvent) -> Unit,
 ) {
     val atLimit = filters.size >= ParametricSettings.MAX_FILTER_COUNT
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallActionButton(
-                label = stringResource(R.string.si_add_filter),
-                icon = Icons.Filled.Add,
-                palette = palette,
-                onClick = { onEvent(EqualizerEvent.ParametricFilterAdded) },
-                modifier = Modifier.weight(1f),
-                enabled = !atLimit,
+    var pendingRemove by remember { mutableStateOf<Int?>(null) }
+    val activeIndex = selectedFilter.takeIf { it in filters.indices } ?: 0
+    val active = filters.getOrNull(activeIndex)
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Add Filter (matches HTML)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.miniFill)
+                .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                .clickable(enabled = enabled && !atLimit, role = Role.Button) {
+                    onEvent(EqualizerEvent.ParametricFilterAdded)
+                }
+                .padding(vertical = 8.dp, horizontal = 16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = null,
+                tint = if (enabled && !atLimit) palette.accent else palette.secondaryText.copy(alpha = 0.4f),
+                modifier = Modifier.size(16.dp),
             )
-            SmallActionButton(
-                label = stringResource(R.string.si_reset_parametric),
-                icon = Icons.Filled.RestartAlt,
-                palette = palette,
-                onClick = { onEvent(EqualizerEvent.ParametricReset) },
-                modifier = Modifier.weight(1f),
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = stringResource(R.string.si_add_filter),
+                color = if (enabled && !atLimit) palette.primaryText else palette.secondaryText.copy(alpha = 0.4f),
+                fontFamily = OutfitFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                letterSpacing = 0.25.sp,
             )
         }
         if (atLimit) {
@@ -1652,60 +1694,137 @@ private fun AdvancedFilterList(
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
-        filters.forEachIndexed { index, filter ->
-            val expanded = selectedFilter == index
+
+        // Active Filter Editor (matches HTML)
+        if (active != null) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(palette.glassFill)
-                    .border(0.7.dp, palette.glassBorder, RoundedCornerShape(18.dp))
-                    .padding(12.dp),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.miniFill)
+                    .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelectFilter(index) },
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = stringResource(R.string.si_filter_number, index + 1),
+                            text = stringResource(R.string.si_filter_number, activeIndex + 1),
                             color = palette.primaryText,
                             fontFamily = OutfitFamily,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
+                            fontSize = 16.sp,
+                            lineHeight = 22.sp,
                             maxLines = 1,
                         )
                         Text(
-                            text = "${formatFrequency(filter.frequencyHz)} · ${formatDb(filter.gainDb)} · Q ${formatQ(filter.q)}",
+                            text = "${formatFrequency(active.frequencyHz)} · ${formatDb(active.gainDb)} · Q ${formatQ(active.q)}",
                             color = palette.secondaryText,
                             fontFamily = SpaceMonoFamily,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    EqualizerSwitch(
-                        checked = filter.enabled,
+                    OptionSwitch(
+                        checked = active.enabled,
                         onCheckedChange = {
-                            onEvent(EqualizerEvent.ParametricFilterChanged(index, filter.copy(enabled = it)))
+                            onEvent(EqualizerEvent.ParametricFilterChanged(activeIndex, active.copy(enabled = it)))
                         },
+                        enabled = enabled,
                         palette = palette,
                         contentDescription = stringResource(R.string.si_filter_enabled),
                     )
                 }
-                if (expanded) {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = palette.glassBorder.copy(alpha = 0.5f),
-                        modifier = Modifier.padding(vertical = 10.dp),
-                    )
-                    FilterControls(palette, index, filter, onEvent)
+                FilterControls(palette, activeIndex, active, enabled, onEvent) { pendingRemove = activeIndex }
+            }
+        }
+
+        // Filter Bank List (matches HTML)
+        if (filters.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.miniFill)
+                    .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
+            ) {
+                filters.forEachIndexed { index, filter ->
+                    val selected = index == activeIndex
+                    if (index > 0) HorizontalDivider(thickness = 1.dp, color = palette.glassBorder.copy(alpha = 0.4f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = enabled) { onSelectFilter(index) }
+                            .background(if (selected) palette.accent.copy(alpha = 0.08f) else Color.Transparent)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = "${index + 1}",
+                            color = if (selected) palette.accent else palette.secondaryText,
+                            fontFamily = SpaceMonoFamily,
+                            fontSize = 11.sp,
+                            modifier = Modifier.width(16.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.si_filter_number, index + 1),
+                                color = if (selected) palette.primaryText else palette.secondaryText,
+                                fontFamily = OutfitFamily,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = "${formatFrequency(filter.frequencyHz)} · ${formatDb(filter.gainDb)} · Q ${formatQ(filter.q)}",
+                                color = palette.secondaryText,
+                                fontFamily = SpaceMonoFamily,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        OptionSwitch(
+                            checked = filter.enabled,
+                            onCheckedChange = {
+                                onEvent(EqualizerEvent.ParametricFilterChanged(index, filter.copy(enabled = it)))
+                            },
+                            enabled = enabled,
+                            palette = palette,
+                            contentDescription = stringResource(R.string.si_filter_enabled),
+                        )
+                    }
                 }
             }
         }
+    }
+    pendingRemove?.let { index ->
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            containerColor = palette.miniFill,
+            title = { Text(stringResource(R.string.output_remove_filter_title), color = palette.primaryText) },
+            text = { Text(stringResource(R.string.output_remove_filter_body, index + 1), color = palette.secondaryText) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onEvent(EqualizerEvent.ParametricFilterRemoved(index))
+                    pendingRemove = null
+                }) { Text(stringResource(R.string.output_delete), color = palette.accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemove = null }) {
+                    Text(stringResource(R.string.si_import_cancel), color = palette.secondaryText)
+                }
+            },
+        )
     }
 }
 
@@ -1714,7 +1833,9 @@ private fun FilterControls(
     palette: LibraryPalette,
     index: Int,
     filter: ParametricFilter,
+    enabled: Boolean,
     onEvent: (EqualizerEvent) -> Unit,
+    onRequestRemove: () -> Unit,
 ) {
     val types = listOf(
         ParametricFilterType.PEAKING to R.string.si_filter_type_peaking,
@@ -1722,11 +1843,13 @@ private fun FilterControls(
         ParametricFilterType.HIGH_SHELF to R.string.si_filter_type_high_shelf,
         ParametricFilterType.NOTCH to R.string.si_filter_type_notch,
     )
+    val isNotch = filter.type == ParametricFilterType.NOTCH
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(palette.progressTrack, RoundedCornerShape(10.dp)),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .background(palette.progressTrack, RoundedCornerShape(24.dp))
+            .border(1.dp, palette.glassBorder.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+            .padding(4.dp),
     ) {
         for ((type, labelRes) in types) {
             val selected = filter.type == type
@@ -1734,21 +1857,24 @@ private fun FilterControls(
                 text = stringResource(labelRes),
                 color = if (selected) palette.onAccent else palette.secondaryText,
                 fontFamily = OutfitFamily,
-                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+                letterSpacing = 0.25.sp,
                 maxLines = 1,
+                textAlign = TextAlign.Center,
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(if (selected) palette.accent else Color.Transparent)
-                    .clickable(role = Role.RadioButton) {
-                        onEvent(EqualizerEvent.ParametricFilterChanged(index, filter.copy(type = type)))
+                    .clickable(enabled = enabled, role = Role.RadioButton) {
+                        // Notch has no gain; clear the gain field when switching to it.
+                        val gain = if (type == ParametricFilterType.NOTCH) 0f else filter.gainDb
+                        onEvent(EqualizerEvent.ParametricFilterChanged(index, filter.copy(type = type, gainDb = gain)))
                     }
                     .padding(vertical = 6.dp),
-                textAlign = TextAlign.Center,
             )
         }
     }
-    Spacer(Modifier.height(8.dp))
 
     // Draft text fields: nothing is applied until the tick button is tapped.
     var freqText by remember(index, filter.frequencyHz) { mutableStateOf(formatHzInput(filter.frequencyHz)) }
@@ -1761,80 +1887,97 @@ private fun FilterControls(
         val hz = freqText.trim().replace(',', '.').toFloatOrNull()
         val gain = gainText.trim().replace(',', '.').toFloatOrNull()
         val q = qText.trim().replace(',', '.').toFloatOrNull()
-        if (hz == null || gain == null || q == null ||
-            !hz.isFinite() || !gain.isFinite() || !q.isFinite() ||
-            hz <= 0f || q <= 0f
-        ) {
+        // Reject out-of-range values instead of silently clamping them.
+        val freqOk = hz != null && hz.isFinite() &&
+            hz >= ParametricFilter.MIN_FREQUENCY_HZ && hz <= ParametricFilter.MAX_FREQUENCY_HZ
+        val gainOk = gain != null && gain.isFinite() &&
+            gain >= ParametricFilter.MIN_GAIN_DB && gain <= ParametricFilter.MAX_GAIN_DB
+        val qOk = q != null && q.isFinite() &&
+            q >= ParametricFilter.MIN_Q && q <= ParametricFilter.MAX_Q
+        if (!freqOk || (!isNotch && !gainOk) || !qOk) {
             invalid = true
             return
         }
-        val clamped = filter.copy(
-            frequencyHz = roundedFrequency(
-                hz.coerceIn(
-                    ParametricFilter.MIN_FREQUENCY_HZ,
-                    ParametricFilter.MAX_FREQUENCY_HZ,
-                ),
-            ),
-            gainDb = gain.coerceIn(
-                ParametricFilter.MIN_GAIN_DB,
-                ParametricFilter.MAX_GAIN_DB,
-            ),
-            q = q.coerceIn(ParametricFilter.MIN_Q, ParametricFilter.MAX_Q),
+        val applied = filter.copy(
+            frequencyHz = roundedFrequency(hz!!),
+            gainDb = if (isNotch) 0f else gain!!,
+            q = q!!,
         ).normalized()
         invalid = false
-        freqText = formatHzInput(clamped.frequencyHz)
-        gainText = formatGainInput(clamped.gainDb)
-        qText = formatQInput(clamped.q)
-        onEvent(EqualizerEvent.ParametricFilterChanged(index, clamped))
+        freqText = formatHzInput(applied.frequencyHz)
+        gainText = formatGainInput(applied.gainDb)
+        qText = formatQInput(applied.q)
+        onEvent(EqualizerEvent.ParametricFilterChanged(index, applied))
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        NumericField(stringResource(R.string.si_filter_frequency), freqText, palette, Modifier.weight(1.15f)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        NumericField(
+            label = stringResource(R.string.si_filter_frequency),
+            value = freqText,
+            palette = palette,
+            modifier = Modifier.weight(1f),
+            enabled = enabled,
+        ) {
             freqText = it
             invalid = false
         }
-        NumericField(stringResource(R.string.si_filter_gain), gainText, palette, Modifier.weight(1f)) {
+        NumericField(
+            label = stringResource(R.string.si_filter_gain),
+            value = if (isNotch) "—" else gainText,
+            palette = palette,
+            modifier = Modifier.weight(1f),
+            enabled = enabled && !isNotch,
+        ) {
             gainText = it
             invalid = false
         }
     }
-    Spacer(Modifier.height(6.dp))
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        NumericField(stringResource(R.string.si_filter_q), qText, palette, Modifier.weight(1f)) {
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        NumericField(
+            label = stringResource(R.string.si_filter_q),
+            value = qText,
+            palette = palette,
+            modifier = Modifier.weight(1f),
+            enabled = enabled,
+        ) {
             qText = it
             invalid = false
         }
-        IconButton(
-            onClick = { submit() },
+        Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(44.dp)
                 .clip(CircleShape)
-                .background(palette.accent, CircleShape)
+                .background(if (enabled) palette.accent else palette.progressTrack, CircleShape)
+                .clickable(enabled = enabled, role = Role.Button) { submit() }
                 .semantics { contentDescription = applyLabel },
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
-                tint = palette.onAccent,
-                modifier = Modifier.size(22.dp),
+                tint = if (enabled) palette.onAccent else palette.secondaryText,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
-    Spacer(Modifier.height(4.dp))
     Text(
         text = stringResource(
             if (invalid) R.string.si_filter_invalid_values else R.string.si_apply_filter_hint,
         ),
         color = if (invalid) palette.accent else palette.secondaryText,
         fontFamily = OutfitFamily,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.25.sp,
     )
-    Spacer(Modifier.height(6.dp))
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button) { onEvent(EqualizerEvent.ParametricFilterRemoved(index)) }
-            .padding(vertical = 4.dp),
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onRequestRemove)
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -1843,12 +1986,13 @@ private fun FilterControls(
             tint = palette.secondaryText,
             modifier = Modifier.size(16.dp),
         )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(6.dp))
         Text(
             text = stringResource(R.string.si_remove_filter),
             color = palette.secondaryText,
             fontFamily = OutfitFamily,
             fontSize = 12.sp,
+            letterSpacing = 0.25.sp,
         )
     }
 }
@@ -1859,81 +2003,55 @@ private fun NumericField(
     value: String,
     palette: LibraryPalette,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        singleLine = true,
-        modifier = modifier,
-        textStyle = androidx.compose.ui.text.TextStyle(
-            fontFamily = SpaceMonoFamily,
-            fontSize = 12.sp,
-            color = palette.primaryText,
-        ),
-    )
-}
-
-@Composable
-private fun SavedProfilesRow(
-    palette: LibraryPalette,
-    state: SoundIntelligenceSettings,
-    onEvent: (EqualizerEvent) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.si_saved_profiles),
-            style = StitchType.meta.copy(color = palette.secondaryText, fontWeight = FontWeight.SemiBold),
-        )
-        if (state.importedProfiles.isEmpty()) {
-            Text(
-                text = stringResource(R.string.si_no_saved_profiles),
-                color = palette.secondaryText,
-                fontFamily = OutfitFamily,
-                fontSize = 12.sp,
-            )
-            return@Column
-        }
-        for (profile in state.importedProfiles) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(palette.rowHighlightFill)
-                    .border(1.dp, palette.glassBorder, RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button) {
-                        onEvent(EqualizerEvent.ProfileSelected(profile.name))
-                    }
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        profile.name,
-                        color = palette.primaryText,
-                        fontFamily = OutfitFamily,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(R.string.si_attribution, profile.name, profile.source),
-                        color = palette.secondaryText,
-                        fontFamily = SpaceMonoFamily,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+    Box(modifier = modifier.padding(top = 8.dp)) {
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            enabled = enabled,
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(
+                fontFamily = SpaceMonoFamily,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                letterSpacing = 0.25.sp,
+                color = if (enabled) palette.primaryText else palette.secondaryText,
+            ),
+            cursorBrush = SolidColor(palette.accent),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = if (enabled) palette.glassBorder else palette.glassBorder.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(20.dp),
+                        )
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                ) {
+                    inner()
                 }
-            }
-        }
+            },
+        )
         Text(
-            text = stringResource(R.string.si_clear_attribution),
+            text = label,
             color = palette.secondaryText,
             fontFamily = OutfitFamily,
+            fontWeight = FontWeight.Medium,
             fontSize = 12.sp,
-            modifier = Modifier.clickable { onEvent(EqualizerEvent.ProfileCleared) },
+            lineHeight = 16.sp,
+            letterSpacing = 0.25.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(y = (-8).dp)
+                .padding(start = 12.dp)
+                .background(palette.miniFill)
+                .padding(horizontal = 6.dp),
         )
     }
 }

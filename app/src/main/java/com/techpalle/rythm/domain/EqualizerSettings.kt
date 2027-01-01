@@ -19,6 +19,11 @@ enum class EqPreset(val bands: List<Float>?) {
     BASS_BOOST(listOf(8f, 7f, 5f, 2.5f, 0f, 0f, 0.5f, 1f, 1f, 0.5f)),
     VOCAL(listOf(-2f, -1.5f, 0f, 1.5f, 3f, 4.5f, 4f, 2.5f, 1f, 0f)),
     ACOUSTIC(listOf(2.5f, 2f, 1f, 0.5f, 1f, 1.5f, 2.5f, 3f, 3.5f, 2f)),
+    ROCK(listOf(5f, 4f, 3f, 1f, -1f, -1f, 1f, 3f, 4f, 3f)),
+    ELECTRONIC(listOf(5f, 4f, 1f, 0f, -1.5f, 1f, 0.5f, 1.5f, 4f, 4.5f)),
+    JAZZ(listOf(3f, 2f, 1f, 2f, -1f, -1f, 0f, 1.5f, 3f, 2.5f)),
+    CLASSICAL(listOf(3f, 2.5f, 1.5f, 0f, -0.5f, -0.5f, 0f, 1.5f, 2.5f, 3f)),
+    LATE_NIGHT(listOf(-3f, -2f, -1f, 0f, 1f, 1.5f, 1.5f, 1f, 0f, -1f)),
     CUSTOM(null),
 }
 
@@ -28,15 +33,17 @@ enum class EqPreset(val bands: List<Float>?) {
  * write and on read so corrupt or out-of-range stored data falls back safely.
  *
  * Tone mapping (shared with the DSP and the frequency-response preview):
- * - Bass boost 0..100 % maps linearly to 0..+8 dB on a 100 Hz low shelf.
- * - Soundstage width 0..100 % is a mid/side side-gain: 20 % is neutral
- *   (side gain 1.0, original stereo image), 0 % narrows (side gain 0.5) and
- *   100 % widens (side gain 1.8). Mid is never changed.
- * - Preamp -24..+12 dB maps to linear amplitude 10^(dB/20).
+ * - Bass boost 0..100 % maps linearly to 0..+8 dB on a 100 Hz low shelf;
+ *   0 % is no effect.
+ * - Soundstage width 0..100 % is a mid/side side-gain: 0 % is neutral
+ *   (side gain 1.0, no effect) and 100 % widens (side gain 1.8). Mid is never
+ *   changed, so mono input stays unchanged.
+ * - Preamp -24..+12 dB maps to linear amplitude 10^(dB/20); 0 dB is no effect.
+ * - New users start with the master switch off and a flat curve.
  */
 @Serializable
 data class EqualizerSettings(
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val bands: List<Float> = DEFAULT_BANDS,
     val preset: EqPreset = EqPreset.FLAT,
     /** Bass boost in percent, 0..100. */
@@ -113,17 +120,17 @@ data class EqualizerSettings(
         const val BAND_MIN_DB = -12f
         const val BAND_MAX_DB = 12f
         const val BAND_STEP_DB = 0.5f
-        const val DEFAULT_BASS_BOOST = 35f
-        const val DEFAULT_SOUNDSTAGE_WIDTH = 20f
+        const val DEFAULT_BASS_BOOST = 0f
+        const val DEFAULT_SOUNDSTAGE_WIDTH = 0f
         const val PREAMP_MIN_DB = -24f
         const val PREAMP_MAX_DB = 12f
         const val PREAMP_STEP_DB = 0.5f
         const val DEFAULT_PREAMP_DB = 0f
         /** Maximum low-shelf boost at 100 % bass boost. */
         const val BASS_MAX_DB = 8f
-        /** Neutral soundstage width percent: reproduces the original stereo image. */
-        const val NEUTRAL_SOUNDSTAGE_WIDTH = 20f
-        const val MIN_SIDE_GAIN = 0.5f
+        /** Neutral soundstage width percent: 0 means no effect. */
+        const val NEUTRAL_SOUNDSTAGE_WIDTH = 0f
+        const val MIN_SIDE_GAIN = 1f
         const val MAX_SIDE_GAIN = 1.8f
         /** Output limiter ceiling in dBFS. */
         const val LIMITER_CEILING_DB = -1f
@@ -164,10 +171,10 @@ data class EqualizerSettings(
         }
 
         /**
-         * Mid/side side gain for a width percent. 20 % is unity (neutral image),
-         * 0 % is 0.5 (narrower), 100 % is 1.8 (wider). Piecewise linear and
-         * monotonic; mid stays unchanged so mono compatibility is preserved
-         * (mono input has zero side signal at every setting).
+         * Mid/side side gain for a width percent: 0 % is unity (no effect) and
+         * 100 % is 1.8 (wider). Linear and monotonic; mid stays unchanged so
+         * mono compatibility is preserved (mono input has zero side signal at
+         * every setting).
          */
         fun sideGainFor(percent: Float): Float {
             val p = if (percent.isNaN() || percent.isInfinite()) {
@@ -175,11 +182,7 @@ data class EqualizerSettings(
             } else {
                 percent.coerceIn(0f, 100f)
             }
-            return if (p <= NEUTRAL_SOUNDSTAGE_WIDTH) {
-                MIN_SIDE_GAIN + (1f - MIN_SIDE_GAIN) * (p / NEUTRAL_SOUNDSTAGE_WIDTH)
-            } else {
-                1f + (MAX_SIDE_GAIN - 1f) * ((p - NEUTRAL_SOUNDSTAGE_WIDTH) / (100f - NEUTRAL_SOUNDSTAGE_WIDTH))
-            }
+            return 1f + (MAX_SIDE_GAIN - 1f) * (p / 100f)
         }
 
         /** Band label as shown in the UI: "31", "62", ..., "1k", ..., "16k". */

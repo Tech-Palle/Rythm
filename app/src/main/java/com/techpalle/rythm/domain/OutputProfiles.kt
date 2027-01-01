@@ -45,15 +45,18 @@ data class DeviceRecord(
     )
 }
 
-/** Persisted, migration-safe output detection and profile state. */
+/**
+ * Persisted, migration-safe output detection and profile state.
+ *
+ * Auto-detection is always on and profile switching follows Auto-switch
+ * profiles; there are no separate Auto-detect or Restore-last-profile flags.
+ */
 @Serializable
 data class OutputProfileSettings(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
-    val autoDetect: Boolean = true,
     val autoSwitch: Boolean = true,
     /** Ask once the first time a profile would be applied to a new device. */
     val askBeforeFirstApply: Boolean = true,
-    val restoreLastProfile: Boolean = true,
     val devices: List<DeviceRecord> = emptyList(),
     val profiles: List<DeviceProfile> = emptyList(),
     /** User-chosen profile per category (used only when no device profile exists). */
@@ -69,10 +72,8 @@ data class OutputProfileSettings(
     } else {
         OutputProfileSettings(
             schemaVersion = CURRENT_SCHEMA_VERSION,
-            autoDetect = autoDetect,
             autoSwitch = autoSwitch,
             askBeforeFirstApply = askBeforeFirstApply,
-            restoreLastProfile = restoreLastProfile,
             devices = devices.take(MAX_DEVICES).map { it.normalized() },
             profiles = profiles.take(MAX_PROFILES).map { it.normalized() },
             categoryProfileIds = categoryProfileIds.entries.take(MAX_PROFILES).associate { it.key to it.value },
@@ -110,13 +111,27 @@ object OutputProfileSettingsCodec {
     }
 }
 
+/** How the active settings were selected for the current output. */
+enum class ProfileMatch {
+    /** Profile assigned to this exact device. */
+    EXACT_DEVICE,
+    /** Profile assigned to the whole output category (for example all Bluetooth). */
+    CATEGORY,
+    /** No profile matched; global settings are active. */
+    GLOBAL,
+    /** No output or profile switching is off. */
+    NONE,
+}
+
 /** Resolution outcome for one output snapshot; never mutates global settings. */
 data class ProfileResolution(
     val device: DeviceRecord? = null,
     val profile: DeviceProfile? = null,
+    val match: ProfileMatch = ProfileMatch.NONE,
     val confidence: IdentityConfidence = IdentityConfidence.UNKNOWN,
     val askRequired: Boolean = false,
     val applied: Boolean = false,
-    val reason: String = "global",
+    /** Stable status code mapped to strings by the UI. */
+    val reason: String = "no_connected_output",
     val effectiveSettings: SoundIntelligenceSettings = SoundIntelligenceSettings.DEFAULT,
 )
