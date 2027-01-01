@@ -164,10 +164,8 @@ class EqualizerViewModel(
             is EqualizerEvent.EnabledChanged -> current.withEnabled(event.enabled)
             is EqualizerEvent.BandChanged ->
                 current.withGraphic { it.withBand(event.index, event.db) }
-            is EqualizerEvent.PresetSelected ->
-                current.withGraphic { it.selectPreset(event.preset) }
-            EqualizerEvent.ResetFlat ->
-                current.withGraphic { it.resetFlat() }
+            is EqualizerEvent.PresetSelected -> selectPresetModeAware(current, event.preset)
+            EqualizerEvent.ResetFlat -> resetFlatModeAware(current)
             is EqualizerEvent.BassBoostChanged ->
                 current.withGraphic { it.withBassBoost(event.percent) }
             is EqualizerEvent.SoundstageChanged ->
@@ -325,4 +323,32 @@ internal fun selectImportedProfile(
         .withParametric { existing.settings }
         .withMode(EqMode.PARAMETRIC)
         .withEnabled(true)
+}
+
+/**
+ * Shared Presets row is shown in both modes but edits the graphic bank.
+ * In Parametric mode a preset tap first switches to Graphic (F-05) so the
+ * radio moves and the preset is audible instead of silently editing the
+ * non-playing bank. Graphic bands are never copied into parametric filters.
+ */
+internal fun selectPresetModeAware(
+    current: SoundIntelligenceSettings,
+    preset: EqPreset,
+): SoundIntelligenceSettings {
+    val base = if (current.activeMode == EqMode.PARAMETRIC) {
+        current.withMode(EqMode.GRAPHIC)
+    } else {
+        current
+    }
+    return base.withGraphic { it.selectPreset(preset) }
+}
+
+/** "Reset flat" in Parametric mode first switches to Graphic, then clears bands. */
+internal fun resetFlatModeAware(current: SoundIntelligenceSettings): SoundIntelligenceSettings {
+    val base = if (current.activeMode == EqMode.PARAMETRIC) {
+        current.withMode(EqMode.GRAPHIC)
+    } else {
+        current
+    }
+    return base.withGraphic { it.resetFlat() }
 }

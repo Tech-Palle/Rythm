@@ -241,7 +241,12 @@ fun EqualizerScreen(
                                 enabled = state.enabled,
                                 showPresetGain = false,
                                 onResetClick = { confirmResetFlat = true },
-                                onSaveClick = { showSavePresetDialog = true },
+                                // Graphic presets edit the graphic bank; switch to
+                                // Graphic first so Save never edits the non-playing bank.
+                                onSaveClick = {
+                                    onEvent(EqualizerEvent.ModeChanged(EqMode.GRAPHIC))
+                                    showSavePresetDialog = true
+                                },
                                 onEvent = onEvent,
                             )
                             ParametricSection(

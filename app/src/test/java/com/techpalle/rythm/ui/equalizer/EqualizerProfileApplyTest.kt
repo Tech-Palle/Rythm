@@ -1,6 +1,8 @@
 package com.techpalle.rythm.ui.equalizer
 
 import com.techpalle.rythm.domain.EqMode
+import com.techpalle.rythm.domain.EqPreset
+import com.techpalle.rythm.domain.EqualizerSettings
 import com.techpalle.rythm.domain.ParametricFilter
 import com.techpalle.rythm.domain.ParametricFilterType
 import com.techpalle.rythm.domain.ParametricProfile
@@ -52,5 +54,41 @@ class EqualizerProfileApplyTest {
         val missing = selectImportedProfile(off, "does not exist")
         assertFalse(missing.enabled)
         assertEquals(off, missing)
+    }
+
+    @Test
+    fun `tapping a preset chip in parametric mode switches to graphic and applies the preset`() {
+        val parametric = SoundIntelligenceSettings(
+            enabled = true,
+            activeMode = EqMode.PARAMETRIC,
+            graphic = EqualizerSettings().selectPreset(EqPreset.FLAT),
+        )
+        val next = selectPresetModeAware(parametric, EqPreset.BASS_BOOST)
+        assertEquals(EqMode.GRAPHIC, next.activeMode)
+        assertEquals(EqPreset.BASS_BOOST, next.graphic.preset)
+        assertEquals(EqPreset.BASS_BOOST.bands, next.graphic.bands)
+        // The parametric bank is untouched (no graphic bands routed into filters).
+        assertEquals(parametric.parametric, next.parametric)
+    }
+
+    @Test
+    fun `reset flat in parametric mode switches to graphic and clears bands`() {
+        val parametric = SoundIntelligenceSettings(
+            enabled = true,
+            activeMode = EqMode.PARAMETRIC,
+            graphic = EqualizerSettings().selectPreset(EqPreset.BASS_BOOST),
+        )
+        val next = resetFlatModeAware(parametric)
+        assertEquals(EqMode.GRAPHIC, next.activeMode)
+        assertEquals(EqPreset.FLAT, next.graphic.preset)
+        assertEquals(EqualizerSettings.DEFAULT_BANDS, next.graphic.bands)
+    }
+
+    @Test
+    fun `preset tap in graphic mode keeps graphic mode`() {
+        val graphic = SoundIntelligenceSettings(enabled = true, activeMode = EqMode.GRAPHIC)
+        val next = selectPresetModeAware(graphic, EqPreset.VOCAL)
+        assertEquals(EqMode.GRAPHIC, next.activeMode)
+        assertEquals(EqPreset.VOCAL, next.graphic.preset)
     }
 }
