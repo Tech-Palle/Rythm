@@ -442,6 +442,9 @@
     <string name="eq_clipping">Clipping</string>
     <string name="eq_limiter">Output limiter</string>
     <string name="eq_limiter_desc">Prevent digital clipping on boost</string>
+    <string name="eq_always_on_limiter">Always-on limiter</string>
+    <string name="eq_always_on_limiter_desc">Keep the limiter active even when the EQ is off</string>
+    <string name="eq_preset_gain">Preset gain %1$s</string>
     <string name="eq_percent_value">%1$d%%</string>
     <string-array name="eq_band_labels">
         <item>31</item>

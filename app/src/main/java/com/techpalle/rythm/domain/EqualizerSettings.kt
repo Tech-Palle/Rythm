@@ -16,7 +16,10 @@ import kotlinx.serialization.json.Json
 enum class EqPreset(val bands: List<Float>?) {
     FLAT(listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
     WARM_STUDIO(listOf(4f, 3f, 2f, 1f, 0f, 0f, 1f, 2f, 3f, 2f)),
-    BASS_BOOST(listOf(8f, 7f, 5f, 2.5f, 0f, 0f, 0.5f, 1f, 1f, 0.5f)),
+    // Softened from [8, 7, 5, 2.5, ...] so the max band boost is ~+6 dB and the
+    // low-to-mid spread stays near 12 dB peak but the K-weighted loudness gain
+    // is modest; the loudness trim + limiter handle the rest.
+    BASS_BOOST(listOf(5.5f, 5f, 3.5f, 2f, 0f, 0f, 0.5f, 1f, 1f, 0.5f)),
     VOCAL(listOf(-2f, -1.5f, 0f, 1.5f, 3f, 4.5f, 4f, 2.5f, 1f, 0f)),
     ACOUSTIC(listOf(2.5f, 2f, 1f, 0.5f, 1f, 1.5f, 2.5f, 3f, 3.5f, 2f)),
     CUSTOM(null),
@@ -113,7 +116,10 @@ data class EqualizerSettings(
         const val BAND_MIN_DB = -12f
         const val BAND_MAX_DB = 12f
         const val BAND_STEP_DB = 0.5f
-        const val DEFAULT_BASS_BOOST = 35f
+        // Flat must be flat: the bass shelf defaults to neutral (0 %). Users
+        // who explicitly raised it keep their saved value; this default only
+        // affects fresh installs / missing keys.
+        const val DEFAULT_BASS_BOOST = 0f
         const val DEFAULT_SOUNDSTAGE_WIDTH = 20f
         const val PREAMP_MIN_DB = -24f
         const val PREAMP_MAX_DB = 12f

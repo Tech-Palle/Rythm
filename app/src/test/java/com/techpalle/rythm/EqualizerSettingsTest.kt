@@ -16,7 +16,7 @@ class EqualizerSettingsTest {
         assertTrue(defaults.enabled)
         assertEquals(EqualizerSettings.DEFAULT_BANDS, defaults.bands)
         assertEquals(EqPreset.FLAT, defaults.preset)
-        assertEquals(35f, defaults.bassBoost, 0.001f)
+        assertEquals(0f, defaults.bassBoost, 0.001f)
         assertEquals(20f, defaults.soundstageWidth, 0.001f)
         assertEquals(0f, defaults.preampDb, 0.001f)
         assertTrue(defaults.limiterEnabled)
@@ -26,7 +26,7 @@ class EqualizerSettingsTest {
     fun `preset tables match the specification`() {
         assertEquals(listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f), EqPreset.FLAT.bands)
         assertEquals(listOf(4f, 3f, 2f, 1f, 0f, 0f, 1f, 2f, 3f, 2f), EqPreset.WARM_STUDIO.bands)
-        assertEquals(listOf(8f, 7f, 5f, 2.5f, 0f, 0f, 0.5f, 1f, 1f, 0.5f), EqPreset.BASS_BOOST.bands)
+        assertEquals(listOf(5.5f, 5f, 3.5f, 2f, 0f, 0f, 0.5f, 1f, 1f, 0.5f), EqPreset.BASS_BOOST.bands)
         assertEquals(listOf(-2f, -1.5f, 0f, 1.5f, 3f, 4.5f, 4f, 2.5f, 1f, 0f), EqPreset.VOCAL.bands)
         assertEquals(listOf(2.5f, 2f, 1f, 0.5f, 1f, 1.5f, 2.5f, 3f, 3.5f, 2f), EqPreset.ACOUSTIC.bands)
         assertEquals(null, EqPreset.CUSTOM.bands)
@@ -195,7 +195,7 @@ class EqualizerSettingsTest {
         assertFalse(partial.enabled)
         assertEquals(EqualizerSettings.DEFAULT_BANDS, partial.bands)
         assertEquals(EqPreset.FLAT, partial.preset)
-        assertEquals(35f, partial.bassBoost, 0.001f)
+        assertEquals(0f, partial.bassBoost, 0.001f)
 
         val wild = EqualizerSettingsCodec.decode(
             "{\"bands\":[99,-99,3.3],\"bassBoost\":300,\"soundstageWidth\":-4,\"preampDb\":44,\"preset\":\"WARM_STUDIO\"}",

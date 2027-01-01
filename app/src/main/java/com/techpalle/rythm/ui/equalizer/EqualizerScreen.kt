@@ -226,6 +226,7 @@ fun EqualizerScreen(
                             ToneSection(
                                 palette = palette,
                                 state = state.graphic,
+                                alwaysOnLimiter = state.alwaysOnLimiter,
                                 onEvent = onEvent,
                             )
                         } else {
@@ -429,6 +430,22 @@ private fun PresetsSection(
                 )
             }
         }
+        val presetGainDb = EqualizerDsp.presetTrimDb(state, 48_000)
+        // Show the actual applied trim (one decimal); do NOT route through
+        // formatPreampDb, which quantises to the 0.5 dB preamp step.
+        val presetGainText = String.format(java.util.Locale.US, "%.1f dB", presetGainDb)
+        Text(
+            text = stringResource(
+                R.string.eq_preset_gain,
+                presetGainText,
+            ),
+            style = StitchType.meta.copy(
+                color = palette.secondaryText,
+                fontWeight = FontWeight.Medium,
+            ),
+            fontSize = 11.sp,
+            modifier = Modifier.padding(start = 4.dp),
+        )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -728,6 +745,7 @@ private fun BandFader(
 private fun ToneSection(
     palette: LibraryPalette,
     state: EqualizerSettings,
+    alwaysOnLimiter: Boolean,
     onEvent: (EqualizerEvent) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -796,7 +814,55 @@ private fun ToneSection(
                 checked = state.limiterEnabled,
                 onCheckedChange = { onEvent(EqualizerEvent.LimiterChanged(it)) },
             )
+            HorizontalDivider(thickness = 0.5.dp, color = palette.glassBorder.copy(alpha = 0.4f))
+            AlwaysOnLimiterRow(
+                palette = palette,
+                checked = alwaysOnLimiter,
+                onCheckedChange = { onEvent(EqualizerEvent.AlwaysOnLimiterChanged(it)) },
+            )
         }
+    }
+}
+
+@Composable
+private fun AlwaysOnLimiterRow(
+    palette: LibraryPalette,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.VerifiedUser,
+            contentDescription = null,
+            tint = palette.secondaryText,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.eq_always_on_limiter),
+                color = palette.primaryText,
+                fontFamily = OutfitFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+            )
+            Text(
+                text = stringResource(R.string.eq_always_on_limiter_desc),
+                color = palette.secondaryText,
+                fontFamily = OutfitFamily,
+                fontSize = 13.sp,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        EqualizerSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            palette = palette,
+            contentDescription = stringResource(R.string.eq_always_on_limiter),
+        )
     }
 }
 

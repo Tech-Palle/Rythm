@@ -70,13 +70,13 @@ class EqualizerAudioProcessor(
         AudioPipelineDiagnostics.onProcessorActivity(
             active = !wantsBypass,
             detail = "mode=${normalized.activeMode} enabled=${normalized.enabled} " +
-                "neutral=${normalized.isNeutral()} limiter=${normalized.graphic.limiterEnabled}",
+                "neutral=${normalized.isNeutral()} limiter=${normalized.effectiveLimiterEnabled()} " +
+                "alwaysOn=${normalized.alwaysOnLimiter}",
         )
     }
 
     private fun isBypassTarget(settings: SoundIntelligenceSettings): Boolean =
-        (!settings.enabled || settings.abBypass || settings.isNeutral()) &&
-            !settings.graphic.limiterEnabled
+        settings.isBypassTarget()
 
     /** True while the processor is copying raw input samples without any DSP. */
     internal fun isRawBypassing(): Boolean = bypassAtFlush && wantsBypass

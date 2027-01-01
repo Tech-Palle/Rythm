@@ -502,7 +502,7 @@ class EqualizerDspTest {
     }
 
     @Test
-    fun `limiter stays independent from master enable and disable`() {
+    fun `limiter bypasses with master off unless always-on limiter is enabled`() {
         val base = flat(limiter = true).copy(
             enabled = false,
             bands = List(10) { 12f },
@@ -510,16 +510,36 @@ class EqualizerDspTest {
             preampDb = 6f,
         )
         val input = { t: Double -> floatArrayOf(sine(1_000.0, 0.95, t)) }
-        val limited = render(base, durationSec = 0.5) { _, t -> input(t) }
-        val unlimited = render(base.withLimiterEnabled(false), durationSec = 0.5) { _, t ->
-            input(t)
+        // New contract: EQ master off -> whole tone+limiter chain is bypassed,
+        // even if the graphic limiter switch is on. Dry peak (~0.95) passes.
+        val masterOff = render(base, durationSec = 0.5) { _, t -> input(t) }
+        val offPeak = peak(masterOff, 2_000)
+        assertTrue("master off should pass dry peak ~0.95, got $offPeak", offPeak > 0.9)
+        assertTrue(offPeak < 1.05)
+
+        // The separate always-on setting keeps the limiter in the path.
+        val fs = 48_000
+        val frames = fs / 2
+        val dsp = EqualizerDsp()
+        dsp.setTarget(
+            com.techpalle.rythm.domain.SoundIntelligenceSettings(
+                enabled = false,
+                graphic = base,
+                alwaysOnLimiter = true,
+            ),
+        )
+        dsp.configure(fs, 1)
+        val out = FloatArray(frames)
+        var f = 0
+        while (f < frames) {
+            val n = min(256, frames - f)
+            val slice = FloatArray(n) { sine(1_000.0, 0.95, (f + it).toDouble() / fs) }
+            dsp.process(slice, n)
+            System.arraycopy(slice, 0, out, f, n)
+            f += n
         }
-        val limitedPeak = peak(limited, 2_000)
-        val unlimitedPeak = peak(unlimited, 2_000)
-        assertTrue("bypassed limiter peak $limitedPeak", limitedPeak <= ceiling + 0.002)
-        assertTrue("disabled limiter should pass dry peak ~0.95, got $unlimitedPeak", unlimitedPeak > 0.9)
-        // Master disabled still bypasses equalizer boosts (dry peak is 0.95, not > 1).
-        assertTrue(unlimitedPeak < 1.05)
+        val alwaysOnPeak = peak(out, 2_000)
+        assertTrue("always-on limiter should clamp, got $alwaysOnPeak", alwaysOnPeak <= ceiling + 0.002)
     }
 
     @Test

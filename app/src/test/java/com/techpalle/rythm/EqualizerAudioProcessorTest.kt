@@ -172,8 +172,10 @@ class EqualizerAudioProcessorTest {
             sine(1_000.0, 0.92, f, 44_100)
         }
         val outPeak = peak(out)
-        assertTrue("limiter peak $outPeak above ceiling", outPeak <= EqualizerDsp.LIMITER_CEILING + 0.003)
-        assertTrue("limiter did not engage: $outPeak", outPeak > EqualizerDsp.LIMITER_CEILING - 0.02)
+        // 44.1 kHz streams get the extra resampler-headroom margin (-2.5 dBFS).
+        val expectedCeiling = Math.pow(10.0, (-1.0 - 1.5) / 20.0).toFloat()
+        assertTrue("limiter peak $outPeak above ceiling $expectedCeiling", outPeak <= expectedCeiling + 0.003)
+        assertTrue("limiter did not engage: $outPeak", outPeak > expectedCeiling - 0.02)
         assertTrue(out.all { it.isFinite() })
     }
 

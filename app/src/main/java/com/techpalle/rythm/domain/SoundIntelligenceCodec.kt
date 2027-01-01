@@ -17,6 +17,12 @@ data class SoundIntelligenceSettings(
     val abBypass: Boolean = false,
     val graphic: EqualizerSettings = EqualizerSettings(),
     val parametric: ParametricSettings = ParametricSettings(),
+    /**
+     * When true the output limiter stays active even with the EQ master off.
+     * Default false: with the EQ off the whole processor is raw bypass, so the
+     * output stays bit-identical to the source.
+     */
+    val alwaysOnLimiter: Boolean = false,
     /** Saved imported profiles with attribution; never silently overwritten. */
     val importedProfiles: List<ParametricProfile> = emptyList(),
 ) {
@@ -27,6 +33,7 @@ data class SoundIntelligenceSettings(
         abBypass = abBypass,
         graphic = graphic.normalized(),
         parametric = parametric.normalized(),
+        alwaysOnLimiter = alwaysOnLimiter,
         importedProfiles = importedProfiles.take(MAX_IMPORTED_PROFILES).map {
             it.copy(
                 name = it.name.take(ParametricSettings.MAX_LABEL_CHARS),
@@ -35,6 +42,22 @@ data class SoundIntelligenceSettings(
             )
         },
     )
+
+    /**
+     * Single source of truth for whether the look-ahead limiter runs.
+     * - EQ on: follows the graphic limiter switch (default on).
+     * - EQ off: runs only when [alwaysOnLimiter] is explicitly enabled.
+     */
+    fun effectiveLimiterEnabled(): Boolean =
+        graphic.limiterEnabled && (enabled || alwaysOnLimiter)
+
+    /**
+     * True when the processor can copy input bytes untouched: EQ master off
+     * (unless the always-on limiter is active), A/B bypass, or a fully neutral
+     * tone stack with the limiter inactive.
+     */
+    fun isBypassTarget(): Boolean =
+        (!enabled || abBypass || isNeutral()) && !effectiveLimiterEnabled()
 
     fun withMode(mode: EqMode): SoundIntelligenceSettings =
         normalized().copy(activeMode = mode)

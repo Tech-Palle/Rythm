@@ -129,6 +129,31 @@ class BypassDitherChainTest {
     }
 
     @Test
+    fun `EQ off bypasses the limiter unless always-on limiter is enabled`() {
+        val rng = java.util.Random(7)
+        val input = ShortArray(4800) { rng.nextInt(65536).toShort() }
+        val off = com.techpalle.rythm.domain.SoundIntelligenceSettings(
+            enabled = false,
+            graphic = EqualizerSettings(bassBoost = 0f, limiterEnabled = true),
+            alwaysOnLimiter = false,
+        )
+        val p1 = EqualizerAudioProcessor()
+        p1.updateSettings(off)
+        p1.configure(AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT))
+        p1.flush()
+        assertTrue("EQ off + limiter switch on must still raw-bypass by default", p1.isRawBypassing())
+        val out1 = queueShorts(p1, input)
+        for (i in input.indices) assertEquals("bypass sample $i", input[i], out1[i])
+
+        val alwaysOn = off.copy(alwaysOnLimiter = true)
+        val p2 = EqualizerAudioProcessor()
+        p2.updateSettings(alwaysOn)
+        p2.configure(AudioFormat(48_000, 1, C.ENCODING_PCM_16BIT))
+        p2.flush()
+        assertFalse("always-on limiter must keep the DSP active with EQ off", p2.isRawBypassing())
+    }
+
+    @Test
     fun `silence through active PCM16 path has TPDF dither floor and is exact zero with dither off`() {
         val frames = 48_000
         val silence = ShortArray(frames)
