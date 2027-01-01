@@ -27,7 +27,7 @@ class EqualizerSettingsTest {
     fun `preset tables match the specification`() {
         assertEquals(listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f), EqPreset.FLAT.bands)
         assertEquals(listOf(4f, 3f, 2f, 1f, 0f, 0f, 1f, 2f, 3f, 2f), EqPreset.WARM_STUDIO.bands)
-        assertEquals(listOf(8f, 7f, 5f, 2.5f, 0f, 0f, 0.5f, 1f, 1f, 0.5f), EqPreset.BASS_BOOST.bands)
+        assertEquals(listOf(5.5f, 5f, 3.5f, 2f, 0f, 0f, 0.5f, 1f, 1f, 0.5f), EqPreset.BASS_BOOST.bands)
         assertEquals(listOf(-2f, -1.5f, 0f, 1.5f, 3f, 4.5f, 4f, 2.5f, 1f, 0f), EqPreset.VOCAL.bands)
         assertEquals(listOf(2.5f, 2f, 1f, 0.5f, 1f, 1.5f, 2.5f, 3f, 3.5f, 2f), EqPreset.ACOUSTIC.bands)
         assertEquals(null, EqPreset.CUSTOM.bands)

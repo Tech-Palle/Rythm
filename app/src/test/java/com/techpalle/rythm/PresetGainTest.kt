@@ -82,6 +82,18 @@ class PresetGainTest {
     }
 
     @Test
+    fun `preset band boosts stay around six dB maximum`() {
+        for (p in EqPreset.entries) {
+            val bands = p.bands ?: continue
+            val maxBoost = bands.maxOrNull() ?: 0f
+            assertTrue("$p max band boost $maxBoost exceeds +6 dB", maxBoost <= 6.001f)
+        }
+        // Bass Boost keeps its bass-forward character after softening.
+        val bass = EqPreset.BASS_BOOST.bands!!
+        assertTrue(bass[0] >= 5f && bass[1] >= 4.5f && bass[4] == 0f)
+    }
+
+    @Test
     fun `custom and flat curves keep their exact user gain and are not auto trimmed`() {
         val custom = EqualizerSettings(
             enabled = true,
