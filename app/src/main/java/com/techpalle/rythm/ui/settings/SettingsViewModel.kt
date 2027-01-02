@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.techpalle.rythm.data.SortPreferences
 import com.techpalle.rythm.domain.LibraryFilterSettings
 import com.techpalle.rythm.domain.PlaybackSettings
-import com.techpalle.rythm.domain.repository.MusicRepository
 import com.techpalle.rythm.ui.theme.AppColorPalettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +16,6 @@ data class SettingsUiState(
     val ignoreShortClipsSeconds: Int = LibraryFilterSettings.DEFAULT_IGNORE_SHORT_CLIPS_SECONDS,
     val skipCallRecordings: Boolean = LibraryFilterSettings.DEFAULT_SKIP_CALL_RECORDINGS,
     val doNotRecordHistory: Boolean = false,
-    val isRescanning: Boolean = false,
     val gapless: Boolean = PlaybackSettings.DEFAULT_GAPLESS,
     val crossfadeSeconds: Float = PlaybackSettings.DEFAULT_CROSSFADE_SECONDS,
     val resumeOnHeadsetConnect: Boolean = false,
@@ -32,7 +30,6 @@ sealed interface SettingsEvent {
     data class SkipCallRecordingsChanged(val enabled: Boolean) : SettingsEvent
     data class DoNotRecordHistoryChanged(val enabled: Boolean) : SettingsEvent
     data object ClearHistory : SettingsEvent
-    data object Rescan : SettingsEvent
     data class GaplessChanged(val enabled: Boolean) : SettingsEvent
     data class CrossfadeChanged(val seconds: Float) : SettingsEvent
     data class ResumeOnHeadsetConnectChanged(val enabled: Boolean) : SettingsEvent
@@ -44,7 +41,6 @@ sealed interface SettingsEvent {
 
 class SettingsViewModel(
     private val sortPreferences: SortPreferences,
-    private val musicRepository: MusicRepository,
     private val clearHistory: suspend () -> Unit = {},
 ) : ViewModel() {
 
@@ -65,11 +61,6 @@ class SettingsViewModel(
         viewModelScope.launch {
             sortPreferences.observeDoNotRecordHistory().collect { doNotRecord ->
                 _uiState.update { it.copy(doNotRecordHistory = doNotRecord) }
-            }
-        }
-        viewModelScope.launch {
-            musicRepository.isLoading.collect { loading ->
-                _uiState.update { it.copy(isRescanning = loading) }
             }
         }
         viewModelScope.launch {
@@ -109,9 +100,6 @@ class SettingsViewModel(
             }
             SettingsEvent.ClearHistory -> {
                 viewModelScope.launch { runCatching { clearHistory() } }
-            }
-            SettingsEvent.Rescan -> {
-                viewModelScope.launch { musicRepository.refresh() }
             }
             is SettingsEvent.GaplessChanged -> {
                 _uiState.update { it.copy(gapless = event.enabled) }

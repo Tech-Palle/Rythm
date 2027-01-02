@@ -484,3 +484,34 @@ screens; no redesign and no changes to protected screens.
 - Verification (local, macOS): `:app:compileDebugKotlin`, `:app:compileDebugUnitTestKotlin`, `:app:compileDebugAndroidTestKotlin` PASS. `:app:testDebugUnitTest` PASS (unit suite green; includes HomeLogicTest/LibraryIdentityTest and updated FavouriteRepositoryTest). `:app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.techpalle.rythm.data.local.MigrationTest` PASS (3/3: v1->4, v2->4, v3->4 data preserved/backfill path validated).
 - Emulator upgrade smoke (Pixel 10 Pro AVD API 37, emulator-5554): installed debug 1.1.0 over v1.0.0 app data (3 favourites, playlist "Road Trip" 4 items, crossfade 8s). After upgrade DB version=4, backup+verified marker present, favorites/playlist rows/order preserved, `song_id` backfilled for matched rows, DataStore prefs preserved (crossfade 16 half-seconds, gapless false, repeat OFF, resume false, ignore 30s). Home rendered with live data; playback produced counted play_event/stats; skip recorded; force-stop during playback finalized event without double count on relaunch.
 - Not verified: release signing, physical-device audio/headset behavior, crossfade audio overlap on real device, full lint run, full connected androidTest suite, MigrationTestHelper schema-hash validation (replaced with direct Room migration test due kotlinx-serialization test-runtime mismatch), process-kill during first-launch migration (backup/verify path exercised in normal upgrade only).
+
+## 2027-01-02 — Equalizer cleanup, Settings limiter, uniform headers, app color startup
+
+- [x] Equalizer: removed "Hot signal — limiter active" badge and `ClipMonitor`
+      UI polling; removed "Preset gain" label and `eq_preset_gain`.
+- [x] Equalizer: Save and Reset flat share `PresetActionPill` (same pill
+      fill/border/padding/icon accent, single line, no wrapping); title row is
+      weighted so Reset never wraps.
+- [x] Moved Always-on limiter out of Graphic and Parametric tone sections into
+      Settings > Audio; label now "Always-on limiter" (no "(EQ off)"); wired
+      through `RythmNavHost` from `equalizerState`/`onEqualizerEvent` so
+      `EqualizerViewModel` stays the single source for DSP + persistence.
+- [x] Removed Settings Rescan button and its dead state/event/repository
+      wiring plus `settings_rescan`.
+- [x] Unified Library, Playlists, Favourites and Settings headers through
+      `LibraryHeader`: no logo, same 24 sp serif title, 20 dp insets, 40 dp
+      row, 16 dp gap, divider and 40 dp trailing action; removed duplicate
+      `WaveformMark` in `PlaylistScreen`.
+- [x] App color startup: synchronous `rythm_fast_prefs` mirror in
+      `SortPreferences` seeds `MainActivity`'s initial app color;
+      `RythmColorRevealHost` shows only the shared neutral background while
+      the color is null and starts from the first non-null value, so default
+      Coral never flashes before a saved custom color. Circular reveal kept
+      for later changes.
+- [x] Verification (macOS host, JBR 21 + SDK android-37.2):
+      `assembleDebug`, `testDebugUnitTest` (390 tests, 0 failures/errors) and
+      `lintDebug` (0 errors; warnings pre-existing) — BUILD SUCCESSFUL.
+- [ ] Owner device pass: verify Equalizer preset row pills on narrow screens,
+      Always-on limiter toggle in Settings > Audio persists and affects DSP,
+      header spacing/alignment across all four tabs in light/dark themes, and
+      cold-start app color shows no Coral flash with a custom color saved.

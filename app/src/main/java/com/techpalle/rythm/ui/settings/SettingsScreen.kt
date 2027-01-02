@@ -43,9 +43,9 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -55,10 +55,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,7 +75,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -94,6 +89,7 @@ import com.techpalle.rythm.domain.LibraryFilterSettings
 import com.techpalle.rythm.domain.PlaybackSettings
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.listBottomPadding
+import com.techpalle.rythm.ui.library.LibraryHeader
 import com.techpalle.rythm.ui.library.WaveformMark
 import com.techpalle.rythm.ui.theme.AppColorPalettes
 import com.techpalle.rythm.ui.theme.LibraryPalette
@@ -115,6 +111,8 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     state: SettingsUiState = SettingsUiState(),
     onEvent: (SettingsEvent) -> Unit = {},
+    alwaysOnLimiter: Boolean = false,
+    onAlwaysOnLimiterChanged: (Boolean) -> Unit = {},
     playerSkinName: String = "AURA",
     onOpenNowPlayingStyle: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
@@ -155,7 +153,22 @@ fun SettingsScreen(
         )
     }
     Column(Modifier.fillMaxSize().background(palette.background)) {
-        SettingsHeader(palette)
+        LibraryHeader(
+            title = stringResource(R.string.settings_title),
+            trailing = {
+                Text(
+                    text = stringResource(R.string.settings_version),
+                    color = palette.secondaryText,
+                    fontFamily = SpaceMonoFamily,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .background(palette.glassFill, CircleShape)
+                        .border(0.5.dp, palette.glassBorder.copy(alpha = 0.6f), CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            },
+        )
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -169,11 +182,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             item {
-                LibraryStatusCard(
-                    palette = palette,
-                    rescanning = state.isRescanning,
-                    onRescan = { onEvent(SettingsEvent.Rescan) },
-                )
+                LibraryStatusCard(palette = palette)
             }
 
             item {
@@ -280,6 +289,15 @@ fun SettingsScreen(
                     SettingsDivider(palette)
                     SettingsToggleRow(
                         palette = palette,
+                        icon = Icons.Outlined.Shield,
+                        title = stringResource(R.string.eq_always_on_limiter),
+                        description = stringResource(R.string.eq_always_on_limiter_desc),
+                        checked = alwaysOnLimiter,
+                        onCheckedChange = onAlwaysOnLimiterChanged,
+                    )
+                    SettingsDivider(palette)
+                    SettingsToggleRow(
+                        palette = palette,
                         icon = Icons.Filled.Tune,
                         title = stringResource(R.string.settings_system_effects),
                         description = stringResource(R.string.settings_system_effects_desc),
@@ -344,58 +362,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsHeader(palette: LibraryPalette) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .background(palette.tabUnselectedFill, RoundedCornerShape(6.dp))
-                .border(1.dp, palette.glassBorder, RoundedCornerShape(6.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            WaveformMark(color = palette.accent)
-        }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.settings_title),
-            color = palette.primaryText,
-            fontFamily = PlayfairDisplayFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 24.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() },
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.settings_version),
-            color = palette.secondaryText,
-            fontFamily = SpaceMonoFamily,
-            fontSize = 11.sp,
-            modifier = Modifier
-                .background(palette.glassFill, CircleShape)
-                .border(0.5.dp, palette.glassBorder.copy(alpha = 0.6f), CircleShape)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        )
-        }
-        HorizontalDivider(thickness = 0.5.dp, color = palette.glassBorder.copy(alpha = 0.6f))
-    }
-}
-
-@Composable
-private fun LibraryStatusCard(
-    palette: LibraryPalette,
-    rescanning: Boolean,
-    onRescan: () -> Unit,
-) {
+private fun LibraryStatusCard(palette: LibraryPalette) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -429,30 +396,6 @@ private fun LibraryStatusCard(
                 color = palette.secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Row(
-            modifier = Modifier
-                .clickable(enabled = !rescanning, role = Role.Button, onClick = onRescan)
-                .background(palette.rowHighlightFill, CircleShape)
-                .border(1.dp, palette.glassBorder, CircleShape)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Refresh,
-                contentDescription = null,
-                tint = palette.accent,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = stringResource(R.string.settings_rescan),
-                fontFamily = OutfitFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 12.sp,
-                color = palette.primaryText,
             )
         }
     }

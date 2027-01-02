@@ -333,3 +333,48 @@ host used JBR 21 (`~/Library/Java/JavaVirtualMachines/jbr-21.0.11`) and
 - Verified on device `6LVGKN75CQKBKVLV`; evidence in
   `C:\Users\srinivas\Desktop\rythm-final\merge-report\` and
   `work\merge_*` in the audit workspace. Full suite: 390 unit tests, lint 0 errors.
+
+## UI fixes: Equalizer cleanup, Settings limiter, tab headers, color startup (2027-01-02)
+
+- **Equalizer** (`ui/equalizer/EqualizerScreen.kt`, `ParametricEqSection.kt`):
+  removed the "Hot signal — limiter active" badge (`eq_clipping`) and the
+  `ClipMonitor` UI polling (`ClipMonitor` and `EqualizerDsp.presetTrimDb` stay
+  for DSP/tests); removed the "Preset gain" label (`eq_preset_gain`). Save and
+  Reset flat share `PresetActionPill` (same pill fill/border/padding, 14 dp
+  accent icon, Outfit Medium 12 sp, `maxLines = 1`, `softWrap = false`); the
+  left title row is weighted so Reset flat never wraps or gets squeezed.
+- **Always-on limiter**: removed from both Graphic and Parametric tone sections.
+  It now lives in Settings > Audio as a `SettingsToggleRow` labeled "Always-on
+  limiter" (`eq_always_on_limiter`, description unchanged). `RythmNavHost`
+  passes `equalizerState.alwaysOnLimiter` and forwards changes through
+  `EqualizerEvent.AlwaysOnLimiterChanged`, so `EqualizerViewModel` stays the
+  single source of truth (immediate DSP apply + coalesced DataStore write) and
+  Settings never writes DataStore behind its back. `LimiterRow` dropped its
+  unused `titleRes`/`descRes` parameters.
+- **Settings Rescan removed**: deleted the Rescan button from
+  `LibraryStatusCard`, `SettingsEvent.Rescan`, `SettingsUiState.isRescanning`,
+  the `musicRepository.isLoading` collector and the `SettingsViewModel`
+  `musicRepository` dependency; MainActivity factory and `settings_rescan`
+  string removed.
+- **Uniform tab headers**: `LibraryHeader` is now the single tab header for
+  Library (via `LibraryTopHeader` with `belowTitle` tabs), Playlists,
+  Favourites and Settings. No logo mark; title uses `HomeType.headerTitle`
+  (Playfair SemiBold 24 sp / lineHeight 30 sp / -0.25 sp); 20 dp side and top
+  padding, 40 dp title row, 16 dp gap, 1 dp `palette.divider`, 40 dp circular
+  trailing action (Settings keeps its version pill as trailing). Removed the
+  duplicate private `WaveformMark` in `PlaylistScreen`; the shared
+  `WaveformMark` stays for the Settings library card and About screen.
+- **App color startup flash**: `SortPreferences` mirrors the saved app color
+  into `rythm_fast_prefs` (`appColorSnapshot()` / `cacheAppColor()`), updated
+  by `saveAppColor` and by the DataStore emission in `MainActivity`.
+  `MainActivity` seeds `observeAppColor()` with the synchronous snapshot;
+  `RythmColorRevealHost` draws only the neutral background while `appColorId`
+  is null (all palettes share the same `#141414`/`#F5F1EB` background) and
+  initializes its shown color from the first non-null value, so the default
+  Coral palette never paints before a custom color loads. Later color changes
+  keep the circular reveal.
+- **Verification**: macOS host, JBR 21 + Android SDK `android-37.2`:
+  `assembleDebug`, `testDebugUnitTest` (390 tests, 0 failures/errors) and
+  `lintDebug` (0 errors; 171 pre-existing warnings, 6 hints) pass. No
+  device/emulator available: header spacing, pill layout, Settings toggle,
+  and color startup behavior are code-reviewed, not device-verified.

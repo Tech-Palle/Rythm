@@ -263,7 +263,6 @@
     <string name="settings_version">v1.1.0</string>
     <string name="settings_offline_library">Offline Library</string>
     <string name="settings_library_summary">862 tracks · 18.4 GB</string>
-    <string name="settings_rescan">Rescan</string>
     <string name="settings_section_library">Library &amp; Scanning</string>
     <string name="settings_ignore_short_clips">Ignore short clips</string>
     <string name="settings_ignore_short_clips_desc">Ignore clips shorter than %1$d sec</string>
@@ -445,12 +444,10 @@
     <string name="eq_bass_boost">Bass boost</string>
     <string name="eq_soundstage_width">Soundstage width</string>
     <string name="eq_preamp">Preamp</string>
-    <string name="eq_clipping">Hot signal — limiter active</string>
     <string name="eq_limiter">Output limiter</string>
     <string name="eq_limiter_desc">Prevent digital clipping on boost</string>
-    <string name="eq_always_on_limiter">Always-on limiter (EQ off)</string>
+    <string name="eq_always_on_limiter">Always-on limiter</string>
     <string name="eq_always_on_limiter_desc">Keep the limiter active even when the EQ is off</string>
-    <string name="eq_preset_gain">Preset gain %1$s</string>
     <string name="eq_percent_value">%1$d%%</string>
     <string-array name="eq_band_labels">
         <item>31</item>

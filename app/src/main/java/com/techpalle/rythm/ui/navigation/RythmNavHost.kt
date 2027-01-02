@@ -622,6 +622,10 @@ fun RythmNavHost(
                             SettingsScreen(
                                 state = settingsState,
                                 onEvent = onSettingsEvent,
+                                alwaysOnLimiter = equalizerState.alwaysOnLimiter,
+                                onAlwaysOnLimiterChanged = {
+                                    onEqualizerEvent(EqualizerEvent.AlwaysOnLimiterChanged(it))
+                                },
                                 playerSkinName = playerSkinName,
                                 onOpenNowPlayingStyle = { navController.navigateForward(NowPlayingStyleRoute) },
                                 onOpenAbout = { navController.navigateForward(AboutRoute) },

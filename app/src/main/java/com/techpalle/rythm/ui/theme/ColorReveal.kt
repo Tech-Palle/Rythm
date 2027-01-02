@@ -5,6 +5,7 @@ import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -47,28 +48,31 @@ private const val REVEAL_OVERSHOOT = 1.25f
  * until it covers the top-right corner. Inside the circle the new theme shows
  * through, led by a glow and ring in the new accent color, so the wave stays
  * clearly visible even when the old and new themes share neutral surfaces. A
- * null [appColorId] means the stored color is not loaded yet; the first loaded
- * value is applied without a reveal.
+ * null [appColorId] means the stored color is not loaded yet; only the neutral
+ * window surface is drawn until the first value arrives, which is applied
+ * directly without a reveal.
  */
 @Composable
 fun RythmColorRevealHost(
     appColorId: String?,
     content: @Composable () -> Unit,
 ) {
+    if (appColorId == null) {
+        // Surface tokens are identical across palettes, so this never shows the
+        // default accent while the persisted color is still loading.
+        RythmTheme(appColorId = AppColorPalettes.default.id, animateTokens = false) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        }
+        return
+    }
     val view = LocalView.current
-    var shownColorId by remember { mutableStateOf(AppColorPalettes.default.id) }
-    var initialized by remember { mutableStateOf(false) }
+    var shownColorId by remember { mutableStateOf(appColorId) }
     var snapshot by remember { mutableStateOf<ImageBitmap?>(null) }
     var revealing by remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
 
     LaunchedEffect(appColorId) {
-        val targetId = appColorId ?: return@LaunchedEffect
-        if (!initialized) {
-            shownColorId = targetId
-            initialized = true
-            return@LaunchedEffect
-        }
+        val targetId = appColorId
         if (targetId == shownColorId) return@LaunchedEffect
 
         // A tap during a running reveal settles it at once, then starts a new reveal

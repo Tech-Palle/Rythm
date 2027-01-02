@@ -2,7 +2,6 @@ package com.techpalle.rythm.ui.library
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -62,62 +60,53 @@ import com.techpalle.rythm.ui.components.glassSurface
 import com.techpalle.rythm.ui.theme.HomeType
 import com.techpalle.rythm.ui.theme.OutfitFamily
 import com.techpalle.rythm.ui.theme.homePalette
-import com.techpalle.rythm.ui.theme.PlayfairDisplayFamily
-import com.techpalle.rythm.ui.theme.RythmMotion
 import com.techpalle.rythm.ui.theme.libraryPalette
 
 private val HeaderSide = 20.dp
+private val HeaderTop = 20.dp
+private val HeaderRowHeight = 40.dp
 
-/** Gradient Library header: waveform mark, serif title and a trailing action. */
+/**
+ * Shared tab header: serif title with an optional trailing action and bottom
+ * hairline divider. Library, Playlists, Favourites and Settings all use this
+ * component so title size, insets and spacing stay identical across tabs.
+ */
 @Composable
 fun LibraryHeader(
     title: String,
-    onSearchClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onSearchClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    belowTitle: (@Composable () -> Unit)? = null,
 ) {
     val palette = libraryPalette()
-
-    Box(
+    Column(
         modifier
             .fillMaxWidth()
             .background(palette.background),
     ) {
         Row(
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
-                .padding(horizontal = HeaderSide),
+                .padding(start = HeaderSide, end = HeaderSide, top = HeaderTop)
+                .height(HeaderRowHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .glassSurface(
-                        shape = RoundedCornerShape(10.dp),
-                        fill = palette.glassFill,
-                        borderColor = palette.glassBorder,
-                        highlightColor = palette.glassHighlight,
-                        elevation = 0.dp,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                WaveformMark(color = palette.accent)
-            }
-            Spacer(Modifier.width(12.dp))
             Text(
                 text = title,
-                fontFamily = PlayfairDisplayFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 28.sp,
+                style = HomeType.headerTitle,
                 color = palette.primaryText,
                 maxLines = 1,
-                modifier = Modifier.weight(1f),
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
             )
-            Spacer(Modifier.width(8.dp))
             if (trailing != null) {
+                Spacer(Modifier.width(8.dp))
                 trailing()
-            } else {
+            } else if (onSearchClick != null) {
+                Spacer(Modifier.width(8.dp))
                 Box(
                     Modifier
                         .size(40.dp)
@@ -129,7 +118,7 @@ fun LibraryHeader(
                             elevation = 0.dp,
                         )
                         .clip(CircleShape)
-                        .clickable(onClick = onSearchClick),
+                        .clickable(role = Role.Button, onClick = onSearchClick),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -141,10 +130,18 @@ fun LibraryHeader(
                 }
             }
         }
+        if (belowTitle != null) {
+            Spacer(Modifier.height(16.dp))
+            belowTitle()
+            Spacer(Modifier.height(12.dp))
+        } else {
+            Spacer(Modifier.height(16.dp))
+        }
+        HorizontalDivider(thickness = 1.dp, color = palette.divider)
     }
 }
 
-/** Five-bar audio mark drawn inside the header button (no icon dependency). */
+/** Five-bar audio mark used by the Settings library card and About screen. */
 @Composable
 internal fun WaveformMark(color: Color) {
     Canvas(Modifier.size(20.dp)) {
@@ -327,9 +324,8 @@ fun LibraryTabStrip(
 }
 
 /**
- * Library top header styled after the Home design: 32 dp rounded logo, Playfair
- * "Library" title, 40 dp circular search button and pill category tabs (For You,
- * Songs, Albums, Artists, Genres, Files) with a bottom hairline divider.
+ * Library top header: shared title row with the circular search button and
+ * pill category tabs (For You, Songs, Albums, Artists, Genres, Files).
  */
 @Composable
 fun LibraryTopHeader(
@@ -341,102 +337,55 @@ fun LibraryTopHeader(
     modifier: Modifier = Modifier,
 ) {
     val palette = homePalette()
-    Column(modifier.fillMaxWidth().background(palette.background)) {
-        Spacer(Modifier.height(20.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+    LibraryHeader(
+        title = title,
+        onSearchClick = onSearchClick,
+        modifier = modifier,
+        belowTitle = {
             Row(
-                modifier = Modifier.weight(1f),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = HeaderSide, end = HeaderSide),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(palette.card)
-                        .border(1.dp, palette.border, RoundedCornerShape(6.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    WaveformMark(color = palette.primary)
-                }
-                Text(
-                    text = title,
-                    style = HomeType.headerTitle,
-                    color = palette.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(palette.card)
-                    .border(1.dp, palette.border, CircleShape)
-                    .clickable(role = Role.Button, onClick = onSearchClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.search),
-                    tint = palette.text,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            labels.forEachIndexed { index, labelRes ->
-                val selected = index == selectedIndex
-                val shape = RoundedCornerShape(999.dp)
-                val fill by animateColorAsState(
-                    targetValue = if (selected) palette.tabSelectedFill else palette.tabUnselectedFill,
-                    animationSpec = tween(100),
-                    label = "libraryTabFill",
-                )
-                val textColor by animateColorAsState(
-                    targetValue = if (selected) palette.tabSelectedText else palette.tabUnselectedText,
-                    animationSpec = tween(100),
-                    label = "libraryTabText",
-                )
-                val borderColor by animateColorAsState(
-                    targetValue = if (selected) palette.tabSelectedBorder else palette.tabUnselectedBorder,
-                    animationSpec = tween(100),
-                    label = "libraryTabBorder",
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(shape)
-                        .background(fill)
-                        .border(1.dp, borderColor, shape)
-                        .clickable(role = Role.Tab) { onSelect(index) }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(labelRes),
-                        style = HomeType.tab,
-                        color = textColor,
-                        maxLines = 1,
+                labels.forEachIndexed { index, labelRes ->
+                    val selected = index == selectedIndex
+                    val shape = RoundedCornerShape(999.dp)
+                    val fill by animateColorAsState(
+                        targetValue = if (selected) palette.tabSelectedFill else palette.tabUnselectedFill,
+                        animationSpec = tween(100),
+                        label = "libraryTabFill",
                     )
+                    val textColor by animateColorAsState(
+                        targetValue = if (selected) palette.tabSelectedText else palette.tabUnselectedText,
+                        animationSpec = tween(100),
+                        label = "libraryTabText",
+                    )
+                    val borderColor by animateColorAsState(
+                        targetValue = if (selected) palette.tabSelectedBorder else palette.tabUnselectedBorder,
+                        animationSpec = tween(100),
+                        label = "libraryTabBorder",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(shape)
+                            .background(fill)
+                            .border(1.dp, borderColor, shape)
+                            .clickable(role = Role.Tab) { onSelect(index) }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(labelRes),
+                            style = HomeType.tab,
+                            color = textColor,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        HorizontalDivider(color = palette.headerDivider, thickness = 1.dp)
-    }
+        },
+    )
 }

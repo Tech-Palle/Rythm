@@ -1,6 +1,7 @@
 package com.techpalle.rythm.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -39,6 +40,9 @@ private val Context.sortDataStore: DataStore<Preferences> by preferencesDataStor
  */
 class SortPreferences(context: Context) {
     private val dataStore = context.applicationContext.sortDataStore
+    /** Small synchronous mirror for values needed on the very first frame. */
+    private val fastPrefs: SharedPreferences = context.applicationContext
+        .getSharedPreferences(FAST_PREFS_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
@@ -181,8 +185,22 @@ class SortPreferences(context: Context) {
         prefs[APP_COLOR_KEY] ?: "coral"
     }
 
+    /**
+     * Last persisted app color for the very first frame, or null before the
+     * mirror has ever been populated (fresh install or upgrade from a build
+     * that only stored it in DataStore).
+     */
+    fun appColorSnapshot(): String? = fastPrefs.getString(APP_COLOR_PREF, null)
+
+    /** Updates the synchronous startup mirror; no-op when already current. */
+    fun cacheAppColor(id: String) {
+        if (fastPrefs.getString(APP_COLOR_PREF, null) == id) return
+        fastPrefs.edit().putString(APP_COLOR_PREF, id).apply()
+    }
+
     suspend fun saveAppColor(id: String) {
         dataStore.edit { prefs -> prefs[APP_COLOR_KEY] = id }
+        cacheAppColor(id)
     }
 
     /** Settings > Library & Scanning short-clips threshold, shared by every screen. */
@@ -331,6 +349,8 @@ class SortPreferences(context: Context) {
     private fun playlistSongAscKey(id: Long) = booleanPreferencesKey("sort_playlist_${id}_songs_asc")
 
     private companion object {
+        const val FAST_PREFS_NAME = "rythm_fast_prefs"
+        const val APP_COLOR_PREF = "app_color"
         val PLAYLIST_KEY = stringPreferencesKey("sort_playlists_key")
         val PLAYLIST_ASC = booleanPreferencesKey("sort_playlists_asc")
         val PLAYLIST_GRID_VIEW = booleanPreferencesKey("playlist_grid_view")
