@@ -140,9 +140,16 @@ class MainActivity : ComponentActivity() {
         RythmApp.activityCreatedInProcess = true
         val isFreshLaunch = savedInstanceState == null || firstActivityInProcess
 
+        // Read the saved app color synchronously before the first frame so the
+        // default palette never flashes while DataStore loads asynchronously.
+        val cachedAppColor = container.sortPreferences.appColorSnapshot()
+
         setContent {
             val appColorId: String? by container.sortPreferences.observeAppColor()
-                .collectAsStateWithLifecycle<String?>(initialValue = null)
+                .collectAsStateWithLifecycle<String?>(initialValue = cachedAppColor)
+            LaunchedEffect(appColorId) {
+                appColorId?.let(container.sortPreferences::cacheAppColor)
+            }
             RythmColorRevealHost(appColorId = appColorId) {
                 val dbState by container.databaseHolder.state.collectAsStateWithLifecycle()
                 when (val state = dbState) {
@@ -226,7 +233,6 @@ class MainActivity : ComponentActivity() {
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
                             return SettingsViewModel(
                                 sortPreferences = container.sortPreferences,
-                                musicRepository = container.musicRepository,
                                 clearHistory = { container.playTracker.clearHistory() },
                             ) as T
                         }

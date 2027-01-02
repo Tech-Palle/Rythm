@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import com.techpalle.rythm.ui.components.LocalSnackbarHostState
 import com.techpalle.rythm.ui.components.RythmMessage
@@ -60,6 +59,7 @@ import com.techpalle.rythm.ui.components.StitchSongRow
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.formatTotalDuration
 import com.techpalle.rythm.ui.components.listBottomPadding
+import com.techpalle.rythm.ui.library.LibraryHeader
 import com.techpalle.rythm.ui.library.LibrarySort
 import com.techpalle.rythm.ui.library.SortChoice
 import com.techpalle.rythm.ui.library.librarySortIcon
@@ -136,8 +136,10 @@ fun FavouritesScreen(
                 .background(screenPalette().background)
                 .padding(padding),
         ) {
-            FavouritesHeader(onSearchClick = onSearchClick)
-            HorizontalDivider(color = screenPalette().divider)
+            LibraryHeader(
+                title = stringResource(R.string.favourites_title),
+                onSearchClick = onSearchClick,
+            )
             Spacer(Modifier.height(12.dp))
             StitchCountActions(
                 countText = summary,
@@ -298,19 +300,6 @@ fun FavouritesScreen(
             deleteCandidate = null
             onDelete(song)
         },
-    )
-}
-
-/** Shared top header matching the Library screen. */
-@Composable
-private fun FavouritesHeader(
-    onSearchClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    com.techpalle.rythm.ui.library.LibraryHeader(
-        title = stringResource(R.string.favourites_title),
-        onSearchClick = onSearchClick,
-        modifier = modifier,
     )
 }
 

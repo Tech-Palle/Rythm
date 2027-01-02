@@ -94,12 +94,12 @@ fun homePalette(): HomePalette {
 
 /** Type scale for the For You home screen (Home HTML tokens, Outfit/Playfair/Space Mono). */
 object HomeType {
-    /** `headline-lg-mobile` used as the compact header title (leading-none). */
+    /** `headline-lg-mobile` used as the shared tab header title. */
     val headerTitle: TextStyle = TextStyle(
         fontFamily = PlayfairDisplayFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 24.sp,
-        lineHeight = 24.sp,
+        lineHeight = 30.sp,
         letterSpacing = (-0.25).sp,
     )
 

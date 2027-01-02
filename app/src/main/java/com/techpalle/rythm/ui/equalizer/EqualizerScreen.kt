@@ -93,7 +93,6 @@ import com.techpalle.rythm.domain.EqualizerSettings
 import com.techpalle.rythm.domain.EqPreset
 import com.techpalle.rythm.domain.ProfileImportResult
 import com.techpalle.rythm.domain.SoundIntelligenceSettings
-import com.techpalle.rythm.playback.ClipMonitor
 import com.techpalle.rythm.playback.EqualizerDsp
 import com.techpalle.rythm.ui.components.bottomOverscrollStretch
 import com.techpalle.rythm.ui.components.listBottomPadding
@@ -153,13 +152,6 @@ fun EqualizerScreen(
     var confirmResetFlat by remember { mutableStateOf(false) }
     var confirmResetParametric by remember { mutableStateOf(false) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
-    var clipping by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            clipping = ClipMonitor.isClipping()
-            delay(100)
-        }
-    }
     LaunchedEffect(state.activeMode) {
         if (state.activeMode != EqMode.PARAMETRIC) parametricFullScreen = false
     }
@@ -187,7 +179,6 @@ fun EqualizerScreen(
                 EqualizerHeader(
                     palette = palette,
                     enabled = state.enabled,
-                    clipping = clipping,
                     onBack = onBack,
                     onEnabledChange = { onEvent(EqualizerEvent.EnabledChanged(it)) },
                 )
@@ -230,7 +221,6 @@ fun EqualizerScreen(
                             ToneSection(
                                 palette = palette,
                                 state = state.graphic,
-                                alwaysOnLimiter = state.alwaysOnLimiter,
                                 enabled = state.enabled,
                                 onEvent = onEvent,
                             )
@@ -239,7 +229,6 @@ fun EqualizerScreen(
                                 palette = palette,
                                 state = state.graphic,
                                 enabled = state.enabled,
-                                showPresetGain = false,
                                 onResetClick = { confirmResetFlat = true },
                                 // Graphic presets edit the graphic bank; switch to
                                 // Graphic first so Save never edits the non-playing bank.
@@ -371,7 +360,6 @@ fun EqualizerScreen(
 private fun EqualizerHeader(
     palette: LibraryPalette,
     enabled: Boolean,
-    clipping: Boolean,
     onBack: () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
 ) {
@@ -427,20 +415,6 @@ private fun EqualizerHeader(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            if (clipping) {
-                Text(
-                    text = stringResource(R.string.eq_clipping),
-                    color = palette.accent,
-                    fontFamily = SpaceMonoFamily,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .background(palette.accent.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
-                        .border(1.dp, palette.accent.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-            }
             Text(
                 text = stringResource(
                     if (enabled) R.string.eq_status_on else R.string.eq_status_off,
@@ -556,21 +530,21 @@ private fun PresetsSection(
     palette: LibraryPalette,
     state: EqualizerSettings,
     enabled: Boolean,
-    showPresetGain: Boolean = true,
     onResetClick: () -> Unit,
     onSaveClick: () -> Unit,
     onEvent: (EqualizerEvent) -> Unit,
 ) {
-    val presetGainDb = remember(state.bands, state.preset) {
-        EqualizerDsp.presetTrimDb(state)
-    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
                     text = stringResource(R.string.eq_section_presets),
                     style = StitchType.meta.copy(
@@ -578,6 +552,9 @@ private fun PresetsSection(
                         fontWeight = FontWeight.Medium,
                         letterSpacing = 0.25.sp,
                     ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (state.preset == EqPreset.CUSTOM) {
                     Text(
@@ -586,74 +563,33 @@ private fun PresetsSection(
                         fontFamily = SpaceMonoFamily,
                         fontSize = 11.sp,
                         lineHeight = 14.sp,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .background(palette.miniFill, RoundedCornerShape(6.dp))
                             .border(1.dp, palette.accent.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
-                if (showPresetGain && presetGainDb < -0.05f) {
-                    Text(
-                        text = stringResource(
-                            R.string.eq_preset_gain,
-                            String.format(java.util.Locale.US, "%.1f dB", presetGainDb),
-                        ),
-                        color = palette.secondaryText,
-                        fontFamily = SpaceMonoFamily,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                    )
-                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(palette.miniFill)
-                        .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), CircleShape)
-                        .clickable(enabled = enabled, role = Role.Button, onClick = onSaveClick)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = null,
-                        tint = palette.accent,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.output_save_preset),
-                        color = palette.primaryText,
-                        fontFamily = OutfitFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        letterSpacing = 0.25.sp,
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(enabled = enabled, role = Role.Button, onClick = onResetClick)
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.RestartAlt,
-                        contentDescription = null,
-                        tint = palette.secondaryText,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.eq_reset_flat),
-                        color = palette.secondaryText,
-                        fontFamily = OutfitFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        letterSpacing = 0.25.sp,
-                    )
-                }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PresetActionPill(
+                    palette = palette,
+                    icon = Icons.Filled.Add,
+                    label = stringResource(R.string.output_save_preset),
+                    enabled = enabled,
+                    onClick = onSaveClick,
+                )
+                PresetActionPill(
+                    palette = palette,
+                    icon = Icons.Filled.RestartAlt,
+                    label = stringResource(R.string.eq_reset_flat),
+                    enabled = enabled,
+                    onClick = onResetClick,
+                )
             }
         }
         FlowRow(
@@ -692,6 +628,44 @@ private fun PresetsSection(
                 }
             }
         }
+    }
+}
+
+/** Pill action shared by Save and Reset flat so both look identical and never wrap. */
+@Composable
+private fun PresetActionPill(
+    palette: LibraryPalette,
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(palette.miniFill)
+            .border(1.dp, palette.glassBorder.copy(alpha = 0.7f), CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = palette.accent,
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = label,
+            color = palette.primaryText,
+            fontFamily = OutfitFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            letterSpacing = 0.25.sp,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
@@ -977,7 +951,6 @@ private fun BandFader(
 private fun ToneSection(
     palette: LibraryPalette,
     state: EqualizerSettings,
-    alwaysOnLimiter: Boolean,
     enabled: Boolean,
     onEvent: (EqualizerEvent) -> Unit,
 ) {
@@ -1052,16 +1025,6 @@ private fun ToneSection(
                 enabled = enabled,
                 onCheckedChange = { onEvent(EqualizerEvent.LimiterChanged(it)) },
             )
-            HorizontalDivider(thickness = 1.dp, color = palette.glassBorder.copy(alpha = 0.4f))
-            // Stays usable with the master switch off: that is when it matters.
-            LimiterRow(
-                palette = palette,
-                checked = alwaysOnLimiter,
-                enabled = true,
-                titleRes = R.string.eq_always_on_limiter,
-                descRes = R.string.eq_always_on_limiter_desc,
-                onCheckedChange = { onEvent(EqualizerEvent.AlwaysOnLimiterChanged(it)) },
-            )
         }
     }
 }
@@ -1135,9 +1098,8 @@ internal fun LimiterRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
-    @StringRes titleRes: Int = R.string.eq_limiter,
-    @StringRes descRes: Int = R.string.eq_limiter_desc,
 ) {
+    val title = stringResource(R.string.eq_limiter)
     Row(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1151,7 +1113,7 @@ internal fun LimiterRow(
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = stringResource(titleRes),
+                text = title,
                 color = palette.primaryText,
                 fontFamily = OutfitFamily,
                 fontWeight = FontWeight.SemiBold,
@@ -1159,7 +1121,7 @@ internal fun LimiterRow(
                 lineHeight = 22.sp,
             )
             Text(
-                text = stringResource(descRes),
+                text = stringResource(R.string.eq_limiter_desc),
                 color = palette.secondaryText,
                 fontFamily = OutfitFamily,
                 fontWeight = FontWeight.Normal,
@@ -1174,7 +1136,7 @@ internal fun LimiterRow(
             onCheckedChange = onCheckedChange,
             enabled = enabled,
             palette = palette,
-            contentDescription = stringResource(titleRes),
+            contentDescription = title,
         )
     }
 }

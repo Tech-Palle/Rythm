@@ -12,7 +12,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,9 +89,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -424,10 +421,8 @@ fun PlaylistScreen(
 /** Shared top header matching the Library screen, with Add action. */
 @Composable
 private fun StitchPlaylistsHeader(onAdd: () -> Unit) {
-    val palette = com.techpalle.rythm.ui.theme.libraryPalette()
     com.techpalle.rythm.ui.library.LibraryHeader(
         title = stringResource(R.string.playlists_title),
-        onSearchClick = onAdd,
         trailing = {
             Box(
                 Modifier
@@ -446,30 +441,6 @@ private fun StitchPlaylistsHeader(onAdd: () -> Unit) {
             }
         },
     )
-}
-
-/** Five-bar audio mark drawn in the header (no extra icon dependency). */
-@Composable
-private fun WaveformMark(color: Color) {
-    Canvas(Modifier.size(20.dp)) {
-        val barWidth = 2.dp.toPx()
-        val gap = 3.dp.toPx()
-        val heights = listOf(0.40f, 0.85f, 0.55f, 1.00f, 0.50f)
-        val totalWidth = heights.size * barWidth + (heights.size - 1) * gap
-        val startX = (size.width - totalWidth) / 2f
-        heights.forEachIndexed { index, fraction ->
-            val barHeight = size.height * fraction
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(
-                    x = startX + index * (barWidth + gap),
-                    y = (size.height - barHeight) / 2f,
-                ),
-                size = Size(barWidth, barHeight),
-                cornerRadius = CornerRadius(barWidth / 2f),
-            )
-        }
-    }
 }
 
 /** "N playlists" count plus a single view-toggle icon and the sort button. */
